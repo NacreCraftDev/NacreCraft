@@ -1,6 +1,6 @@
 # NacreCraft
 
-**NacreCraft main site: <https://nacrecraft.dpdns.org/>**
+**NacreCraft main site: <https://docs.nacrecraft.dpdns.org/>**
 
 An open-source, cross-platform Minecraft client and server rewritten from scratch in C# targeting .NET 10. It matches vanilla Minecraft 26.2 (protocol 776) exactly, sharing a single kernel between client and server.
 
