@@ -207,11 +207,11 @@ public sealed class ChunkStageScheduler
     private void Report()
     {
         var now = Environment.TickCount64;
-        Log.Info($"[chunk-stage] queued={Volatile.Read(ref _queued)} running={Volatile.Read(ref _running)} " +
-            $"deferred={_deferred.Count} poolThreads={WorkerPools.Cpu.ThreadCount} " +
-            $"stages={Interlocked.Read(ref _stages)} chunks={Interlocked.Read(ref _chunks)} " +
-            $"runningTop={Describe(_executing, now)} waitingTop={Describe(_waiting, now)} " +
-            $"deferredTop={DescribeDeferred(now)}");
+        //Log.Info($"[chunk-stage] queued={Volatile.Read(ref _queued)} running={Volatile.Read(ref _running)} " +
+        //    $"deferred={_deferred.Count} poolThreads={WorkerPools.Cpu.ThreadCount} " +
+        //    $"stages={Interlocked.Read(ref _stages)} chunks={Interlocked.Read(ref _chunks)} " +
+        //    $"runningTop={Describe(_executing, now)} waitingTop={Describe(_waiting, now)} " +
+        //    $"deferredTop={DescribeDeferred(now)}");
         //The report doubles as the retry tick: parked chunks whose neighbours moved on are queued again here even when
         //no chunk finished in the meantime
 #if NC_STAGE_DEPS

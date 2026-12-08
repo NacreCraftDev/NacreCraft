@@ -72,6 +72,13 @@ public sealed class BlockTextureCollector
                 result.Add(new TextureStitcher.SpriteInput(spriteName, width, height, data));
             }
         }
+
+        //The missing-model cube needs the builtin checkerboard even when the asset scan only covered block textures
+        if (!result.Exists(sprite => sprite.Name == "minecraft:missingno"))
+        {
+            var (pixels, width, height) = MissingTextureAtlasSprite.GenerateMissingImage();
+            result.Add(new TextureStitcher.SpriteInput("minecraft:missingno", width, height, pixels));
+        }
         return result;
     }
 

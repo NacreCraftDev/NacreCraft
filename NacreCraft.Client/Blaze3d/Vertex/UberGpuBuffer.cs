@@ -69,7 +69,7 @@ public sealed class UberGpuBuffer<T> : IDisposable where T : notnull
         if (_staged.Count == 0) return true;
 
         var complete = true;
-        var pending = new List<T>();
+        var uploaded = new List<T>();
         foreach (var (key, entry) in _staged)
         {
             //The key's previous range is dead as soon as new bytes are staged for it
@@ -80,7 +80,6 @@ public sealed class UberGpuBuffer<T> : IDisposable where T : notnull
             {
                 //No heap could take it; keep the bytes staged so the caller can retry
                 complete = false;
-                pending.Add(key);
                 continue;
             }
 
@@ -88,9 +87,11 @@ public sealed class UberGpuBuffer<T> : IDisposable where T : notnull
             _allocations[key] = allocation;
             entry.Callback?.BufferHasBeenUploaded(key);
             entry.Handle.Dispose();
+            uploaded.Add(key);
         }
 
-        foreach (var key in pending) _staged.Remove(key);
+        //Uploaded handles are closed now, so their entries have to leave the stage; failed ones stay for the retry
+        foreach (var key in uploaded) _staged.Remove(key);
         RecycleEmptyHeaps();
         return complete;
     }

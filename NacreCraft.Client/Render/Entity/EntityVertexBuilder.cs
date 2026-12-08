@@ -1,6 +1,7 @@
 using System.Numerics;
 using NacreCraft.Client.Blaze3d.Vertex;
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 
 namespace NacreCraft.Client.Render.Entity;
 
@@ -62,3 +63,4 @@ public sealed class EntityVertexBuilder
         AddVertex(Vector3.Transform(quad.P3, pose), color, quad.Uv3.X, quad.Uv3.Y, overlay, light, normal);
     }
 }
+

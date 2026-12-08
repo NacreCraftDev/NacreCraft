@@ -142,7 +142,7 @@ public static class ModScanner
         }
     }
 
-    //ValidateManifest: the structural half of the manifest v2 contract, checked on the parsed document
+    //ValidateManifest: the structural half of the manifest contract, checked on the parsed document
     //before the typed model, so every rejection names the field rather than a deserialize stack; warnings never block
     private static bool ValidateManifest(byte[] manifestBytes, string dllPath, List<string>? problems, List<string>? warnings)
     {
@@ -161,15 +161,10 @@ public static class ModScanner
             return ValidateRoot(document.RootElement, dllPath, problems, warnings);
     }
 
-    //ValidateRoot: one manifest document against the v2 field rules; false means the mod is skipped
+    //ValidateRoot: one manifest document against the field rules; false means the mod is skipped
     private static bool ValidateRoot(JsonElement root, string dllPath, List<string>? problems, List<string>? warnings)
     {
         var ok = true;
-
-        if (!root.TryGetProperty("schemaVersion", out var schema))
-            Fail("Mod manifest schemaVersion missing");
-        else if (schema.ValueKind != JsonValueKind.Number || schema.GetDouble() != 2)
-            Fail($"Mod manifest schemaVersion {schema.GetRawText()} unsupported (2 required)");
 
         if (!TryText(root, "id", out var id))
             Fail("Mod manifest id empty");

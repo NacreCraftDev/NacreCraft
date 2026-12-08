@@ -75,10 +75,6 @@ public sealed class ModManifest
     [JsonPropertyName("entry")]
     public string Entry { get; set; } = string.Empty;
 
-    //SchemaVersion: the manifest contract version; the loader reads schema 2 only and rejects anything else
-    [JsonPropertyName("schemaVersion")]
-    public int SchemaVersion { get; set; }
-
     //Entrypoints: the phase table, mapping a phase name to the entrypoint type full names of that phase
     //Phases are preLaunch/main/client/server; the loader invokes preLaunch and main itself, ModApi drives client and server later
     [JsonPropertyName("entrypoints")]

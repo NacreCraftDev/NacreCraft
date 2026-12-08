@@ -12,6 +12,8 @@ public abstract class MaterialBaker
     private readonly Material.Baked _missingSpriteForceTranslucent;
     private readonly Dictionary<Material, Material.Baked?> _bakedMaterials = new();
     private readonly HashSet<string> _missingReferences = new();
+    //Chunk meshing bakes models from several workers, so the material caches need exclusive access
+    private readonly object _sync = new();
 
     protected MaterialBaker(TextureAtlasSprite missingSprite)
     {
@@ -24,11 +26,17 @@ public abstract class MaterialBaker
 
     public Material.Baked Get(Material material, ModelDebugName name)
     {
-        if (_bakedMaterials.TryGetValue(material, out var cached))
-            return cached ?? ReplacementForMissingMaterial(material);
+        lock (_sync)
+        {
+            if (_bakedMaterials.TryGetValue(material, out var cached))
+                return cached ?? ReplacementForMissingMaterial(material);
+        }
 
         var baked = Bake(material);
-        _bakedMaterials[material] = baked;
+        lock (_sync)
+        {
+            _bakedMaterials[material] = baked;
+        }
         return baked ?? ReplacementForMissingMaterial(material);
     }
 
@@ -36,7 +44,10 @@ public abstract class MaterialBaker
     {
         var material = slots.GetMaterial(id);
         if (material is not null) return Get(material, name);
-        _missingReferences.Add($"{name.DebugName()}:{id}");
+        lock (_sync)
+        {
+            _missingReferences.Add($"{name.DebugName()}:{id}");
+        }
         return _missingSprite;
     }
 

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using NacreCraft.Client.Blaze3d.Vertex;
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 
 namespace NacreCraft.Client.Render.World;
 
@@ -81,3 +82,4 @@ public sealed class ChunkVertexBufferBuilder
         Array.Resize(ref _buffer, size);
     }
 }
+

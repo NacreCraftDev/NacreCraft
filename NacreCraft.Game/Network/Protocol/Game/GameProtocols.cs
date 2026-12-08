@@ -151,6 +151,7 @@ public static class GameProtocols
             .AddPacket(GamePacketTypes.ClientboundSetHealth, ClientboundSetHealthPacket.StreamCodec)
             .AddPacket(GamePacketTypes.ClientboundSetHeldSlot, ClientboundSetHeldSlotPacket.StreamCodec)
             .AddPacket(GamePacketTypes.ClientboundSetPlayerInventory, ClientboundSetPlayerInventoryPacket.StreamCodec)
+            .AddPacket(GamePacketTypes.ClientboundSetSimulationDistance, ClientboundSetSimulationDistancePacket.StreamCodec)
             .AddPacket(GamePacketTypes.ClientboundSetSubtitleText, ClientboundSetSubtitleTextPacket.StreamCodec)
             .AddPacket(GamePacketTypes.ClientboundSetTime, ClientboundSetTimePacket.StreamCodec)
             .AddPacket(GamePacketTypes.ClientboundSetTitleText, ClientboundSetTitleTextPacket.StreamCodec)

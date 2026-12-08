@@ -1,0 +1,102 @@
+<Project>
+
+  <!--
+    NacreCraft.Runtime overlay.
+
+    The Start projects are the installer entry points. On Windows their Release output is
+    self-contained and the stock CoreCLR is replaced with the NacreCraft.Runtime build from its
+    GitHub release. The package carries coreclr, the JIT, System.Private.CoreLib, the GC and the
+    diagnostics tools. Only a self-contained output can use an app-local CLR; a framework-dependent
+    application resolves the shared runtime from the machine and would ignore these files.
+
+    The overlay runs twice: after Build for the bin/<configuration>/<tfm>/<rid> directory, so a
+    directly launched executable uses the custom runtime, and after Publish for the publish
+    directory used by the installer.
+
+    Properties:
+      NcRuntimeOverlay        false turns the overlay off (default true).
+      NcRuntimeReleaseTag     release tag to download (default v10.0.13-nc.2).
+      NcRuntimeZipUrl         full asset URL; overrides the tag-based URL.
+      NcRuntimeZip            local zip path; the download is skipped when the file exists.
+      NcRuntimeForceDownload  true downloads the asset again even when the cached zip exists.
+      NcRuntimeBaseUrl        release download base URL.
+      NcRuntimeCacheDir       download and extraction cache, under obj by default.
+  -->
+  <PropertyGroup>
+    <NcRuntimeOverlay Condition="'$(NcRuntimeOverlay)' == ''">true</NcRuntimeOverlay>
+    <NcRuntimeReleaseTag Condition="'$(NcRuntimeReleaseTag)' == ''">v10.0.13-nc.2</NcRuntimeReleaseTag>
+    <NcRuntimeBaseUrl Condition="'$(NcRuntimeBaseUrl)' == ''">https://github.com/NacreCraftDev/NacreCraft.Runtime/releases/download</NcRuntimeBaseUrl>
+    <NcRuntimeAssetName Condition="'$(NcRuntimeAssetName)' == ''">NacreCraft.Runtime-$(NcRuntimeReleaseTag)-win-x64.zip</NcRuntimeAssetName>
+    <NcRuntimeZipUrl Condition="'$(NcRuntimeZipUrl)' == ''">$(NcRuntimeBaseUrl)/$(NcRuntimeReleaseTag)/$(NcRuntimeAssetName)</NcRuntimeZipUrl>
+    <NcRuntimeCacheDir Condition="'$(NcRuntimeCacheDir)' == ''">$(BaseIntermediateOutputPath)nc-runtime\$(NcRuntimeReleaseTag)\</NcRuntimeCacheDir>
+    <NcRuntimeExtractDir Condition="'$(NcRuntimeExtractDir)' == ''">$(NcRuntimeCacheDir)extracted\</NcRuntimeExtractDir>
+    <NcRuntimeZip Condition="'$(NcRuntimeZip)' == ''">$(NcRuntimeCacheDir)$(NcRuntimeAssetName)</NcRuntimeZip>
+  </PropertyGroup>
+
+  <!--Release builds are the installer payloads. On Windows they target the only platform the custom
+      runtime supports, and the runtime pack matches the 10.0.13 sources of the custom CoreLib.-->
+  <PropertyGroup Condition="'$(NcRuntimeOverlay)' != 'false' and ('$(Configuration)' == 'Release' or '$(Configuration)' == 'ReleaseNoMods') and $([MSBuild]::IsOSPlatform('Windows'))">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained Condition="'$(RuntimeIdentifier)' == 'win-x64'">true</SelfContained>
+    <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == '' and '$(RuntimeIdentifier)' == 'win-x64'">10.0.13</RuntimeFrameworkVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <NcRuntimeActive Condition="'$(NcRuntimeOverlay)' != 'false' and '$(RuntimeIdentifier)' == 'win-x64' and '$(SelfContained)' == 'true'">true</NcRuntimeActive>
+  </PropertyGroup>
+
+  <!--Download and unpack once. Both the build and publish overlays consume the extracted files.-->
+  <Target Name="NcPrepareRuntime" Condition="'$(NcRuntimeActive)' == 'true'">
+    <MakeDir Directories="$(NcRuntimeCacheDir)" />
+    <Delete Files="$(NcRuntimeZip)" Condition="'$(NcRuntimeForceDownload)' == 'true'" />
+    <Delete Files="$(NcRuntimeZip).partial" Condition="!Exists('$(NcRuntimeZip)')" />
+    <Exec Condition="!Exists('$(NcRuntimeZip)')"
+          Command="curl.exe -L --fail --retry 5 --retry-delay 3 --connect-timeout 30 --max-time 1800 -o &quot;$(NcRuntimeZip).partial&quot; &quot;$(NcRuntimeZipUrl)&quot;" />
+    <Move Condition="!Exists('$(NcRuntimeZip)') and Exists('$(NcRuntimeZip).partial')"
+          SourceFiles="$(NcRuntimeZip).partial"
+          DestinationFiles="$(NcRuntimeZip)" />
+    <RemoveDir Directories="$(NcRuntimeExtractDir)" />
+    <Unzip SourceFiles="$(NcRuntimeZip)"
+           DestinationFolder="$(NcRuntimeExtractDir)" />
+    <Error Condition="!Exists('$(NcRuntimeExtractDir)coreclr.dll')"
+           Text="The NacreCraft.Runtime package $(NcRuntimeZip) does not contain coreclr.dll." />
+  </Target>
+
+  <Target Name="NcCheckRuntimeOverlay" AfterTargets="DeployManagedAssembliesToPublish;DeployKernelAssembliesToPublish"
+          Condition="'$(NcRuntimeOverlay)' != 'false' and '$(RuntimeIdentifier)' == 'win-x64' and '$(SelfContained)' != 'true'">
+    <Error Text="NacreCraft.Runtime overlay needs a self-contained win-x64 publish. Pass -r win-x64 --self-contained true, or set -p:NcRuntimeOverlay=false to publish without the custom runtime." />
+  </Target>
+
+  <!--The Release build output is run directly during development, so replace the runtime there too.-->
+  <Target Name="NcOverlayRuntimeOnBuild" AfterTargets="DeployManagedAssemblies;DeployKernelAssemblies"
+          DependsOnTargets="NcPrepareRuntime"
+          Condition="'$(NcRuntimeActive)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <NcBuildRuntimePayload Include="$(NcRuntimeExtractDir)*.dll" />
+      <NcBuildRuntimePayload Include="$(NcRuntimeExtractDir)*.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NcBuildRuntimePayload)" DestinationFolder="$(OutputPath)" />
+    <Error Condition="!Exists('$(OutputPath)coreclr.dll')"
+           Text="coreclr.dll was not copied to $(OutputPath)." />
+    <Message Importance="high"
+             Text="NacreCraft.Runtime $(NcRuntimeReleaseTag): copied @(NcBuildRuntimePayload->Count()) file(s) to $(OutputPath)" />
+  </Target>
+
+  <!--The publish directory is what the installer archives; publish may have copied a fresh runtime pack over the build output.-->
+  <Target Name="NcOverlayRuntime" AfterTargets="DeployManagedAssembliesToPublish;DeployKernelAssembliesToPublish"
+          DependsOnTargets="NcPrepareRuntime"
+          Condition="'$(NcRuntimeActive)' == 'true'">
+    <Error Condition="'$(PublishSingleFile)' == 'true'"
+           Text="NacreCraft.Runtime overlay cannot be used with PublishSingleFile: the CLR is embedded in the bundle." />
+    <ItemGroup>
+      <NcPublishRuntimePayload Include="$(NcRuntimeExtractDir)*.dll" />
+      <NcPublishRuntimePayload Include="$(NcRuntimeExtractDir)*.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NcPublishRuntimePayload)" DestinationFolder="$(PublishDir)" />
+    <Error Condition="!Exists('$(PublishDir)coreclr.dll')"
+           Text="coreclr.dll was not copied to $(PublishDir)." />
+    <Message Importance="high"
+             Text="NacreCraft.Runtime $(NcRuntimeReleaseTag): copied @(NcPublishRuntimePayload->Count()) file(s) to $(PublishDir)" />
+  </Target>
+
+</Project>

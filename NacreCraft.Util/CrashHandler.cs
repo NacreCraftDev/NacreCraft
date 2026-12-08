@@ -69,8 +69,9 @@ public static class CrashHandler
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
         //Vanilla preloads the report path at startup so a report can still be built once the process is in a bad state
         CrashReport.Preload();
-        //A stack overflow is the one failure the managed path cannot catch; the native layer reports that case instead
-        NativeStackGuard.Register();
+        //Hardware faults end the process before managed code can run; the native layer writes those reports. Stack
+        //overflow is owned by the runtime's own stack guard, not registered here
+        NativeCrashHandler.Register();
     }
 
     //CrashReportFilename report filename, maps to vanilla crash-<time>-<role>.txt
@@ -84,8 +85,8 @@ public static class CrashHandler
 
     //Save writes the report into crash-reports/ and logs the path
     //When writing fails, dumps the whole report into the log; the scene must not be lost to disk issues
-    //showWindow drives the native error window once the file is on disk; the stack overflow path turns it off, because
-    //there the native layer reports on its own and a managed wait would only stall the handover
+    //showWindow drives the native error window once the file is on disk; a caller that cannot afford the blocking wait,
+    //such as the watchdog, passes false
     public static string? Save(CrashReport report, IReadOnlyList<string>? extraComments = null,
         ReportType? reportType = null, bool showWindow = true)
     {

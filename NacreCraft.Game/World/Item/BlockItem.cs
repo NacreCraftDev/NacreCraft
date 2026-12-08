@@ -8,7 +8,7 @@ namespace NacreCraft.Game.World.Items;
 
 //BlockItem block item, maps to vanilla net.minecraft.world.item.BlockItem
 //Holds the associated block; use_item_on places the default state of PlacedBlock
-public sealed class BlockItem : Item
+public class BlockItem : Item
 {
     private readonly string _name;
 

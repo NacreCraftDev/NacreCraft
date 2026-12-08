@@ -53,30 +53,30 @@ public static class NativeRelaunch
     /// <summary>
     /// RelaunchIfNeeded restarts this process once so the native layer is loaded from its first instruction
     /// Returns without doing anything when the layer is already in, when the platform cannot carry it, or when another
-    /// profiler has claimed the process; in those cases this process simply goes on without the early stack check
+    /// profiler has claimed the process; in those cases this process simply goes on without the native crash reports
     /// When it does restart, this never returns: the parent waits for the child and exits with the child's code
     /// </summary>
     public static void RelaunchIfNeeded()
     {
-        //--no-restart keeps the process in place; the early stack check stays off for this run
+        //--no-restart keeps the process in place; the native crash report path stays off for this run
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "--no-restart") >= 0) return;
 
         //Restarted once already: if the layer is still missing, restarting again would loop forever
         if (Environment.GetEnvironmentVariable(AttachedFlag) == "1") return;
 
-        //Another profiler already holds this process. It is not ours to displace, so the check stays off and the server
-        //carries on; this is the case when the hook layer has been attached for runtime injection
+        //Another profiler already holds this process. It is not ours to displace, so the crash report path stays off and
+        //the server carries on; this is the case when the hook layer has been attached for runtime injection
         var existing = Environment.GetEnvironmentVariable("CORECLR_PROFILER_PATH");
         if (!string.IsNullOrEmpty(existing))
         {
-            Log.Warning($"Another profiler already holds this process ({existing}), the early stack check stays off");
+            Log.Warning($"Another profiler already holds this process ({existing}), the native crash report path stays off");
             return;
         }
 
         var library = FindNativeLibrary();
         if (library is null)
         {
-            Log.Warning("The native layer was not found next to the program, the early stack check stays off");
+            Log.Warning("The native layer was not found next to the program, the native crash report path stays off");
             return;
         }
 
@@ -101,18 +101,9 @@ public static class NativeRelaunch
         startInfo.Environment["CORECLR_PROFILER_PATH"] = library;
         startInfo.Environment[AttachedFlag] = "1";
 
-        //The reserve the machine-code guard keeps above the guard page; the native side falls back to the same value
-        //when this is absent. The guard is on by default and NCN_STACK_CHECK=0 turns it off for a comparison run; both
-        //settings are inherited by the child untouched, so a measurement sets them on the parent process
-        if (!startInfo.Environment.TryGetValue("NCN_STACK_RESERVE", out var reserve) || string.IsNullOrEmpty(reserve))
-            startInfo.Environment["NCN_STACK_RESERVE"] = (512 * 1024).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-        //The rewrite list is left alone: the layer decides on its own when the variable is absent, and that default
-        //covers every assembly except the framework ones, mods included
-
         EnableVirtualTerminal();
 
-        Log.Info("Restarting with the native layer so stack depth is checked before the stack runs out");
+        Log.Info("Restarting with the native layer so crash reports and runtime rewrites are available");
         using var child = Process.Start(startInfo);
         if (child is null)
         {

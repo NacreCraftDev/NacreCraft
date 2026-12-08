@@ -1,0 +1,13 @@
+taint for D:\Programming\C#\NetCraft\NetCraft\NacreCraft.Server
+
+  PotatoIcon.ApplyToTaskbar -> PotatoIcon.CreateIcon -> Marshal.AllocHGlobal
+    sink ServerGui/PotatoIcon.cs:179:23  Marshal.AllocHGlobal(buffer.Length)
+
+  PotatoIcon.ApplyToTaskbar -> PotatoIcon.CreateIcon -> Marshal.Copy
+    sink ServerGui/PotatoIcon.cs:182:13  Marshal.Copy(buffer, 0, pointer, buffer.Length)
+
+  PotatoIcon.CreateIcon -> Marshal.AllocHGlobal
+    sink ServerGui/PotatoIcon.cs:179:23  Marshal.AllocHGlobal(buffer.Length)
+
+  PotatoIcon.CreateIcon -> Marshal.Copy
+    sink ServerGui/PotatoIcon.cs:182:13  Marshal.Copy(buffer, 0, pointer, buffer.Length)

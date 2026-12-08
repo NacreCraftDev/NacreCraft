@@ -24,6 +24,9 @@
 
   <Import Project="..\NacreCraft.KernelDeploy.targets" />
 
+  <!--The Release publish of this entry point replaces the stock CLR with NacreCraft.Runtime-->
+  <Import Project="..\NacreCraft.RuntimeOverlay.targets" />
+
   <Target Name="KillRunningClient" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec Command="taskkill /F /IM NacreCraft.ClientStart.exe /T"
           Condition="$([MSBuild]::IsOSPlatform('Windows'))"

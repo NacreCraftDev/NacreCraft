@@ -15,6 +15,7 @@ using NacreCraft.Client.Blaze3d.Preprocessor;
 using NacreCraft.Client.Blaze3d.Util;
 using NacreCraft.Client.Render;
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 using NacreCraft.Client.Render.Texture;
 using NacreCraft.Client.Render.Texture.Atlas;
 using NacreCraft.Client.Render.Item;
@@ -114,3 +115,4 @@ public sealed class VertexConsumer3D : VertexConsumer
     public int VertexCount => Vertices.Count / 10;
     public void Clear() => Vertices.Clear();
 }
+

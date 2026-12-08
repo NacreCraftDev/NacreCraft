@@ -1,5 +1,7 @@
 using NacreCraft.Client.Blaze3d.Systems;
+using NacreCraft.Client.Blaze3d.Vertex;
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -52,3 +54,4 @@ public sealed class BlockModelLighter
         outputInstance.Color = -1;
     }
 }
+

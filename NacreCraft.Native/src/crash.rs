@@ -23,6 +23,12 @@ const STD_ERROR_HANDLE: u32 = 0xFFFF_FFF4u32 as u32;
 /// How many machine words of raw stack are recorded around the faulting frame
 const STACK_WORDS: usize = 8;
 
+/// How many bytes on each side of the faulting instruction the report keeps
+const CODE_WINDOW_BYTES: usize = 32;
+
+/// The Windows page size on x64, used to bound a read that would cross into the next page
+const PAGE_SIZE: usize = 0x1000;
+
 /// Registers is the subset both platforms can supply
 /// Every x86-64 fault path carries these, so one report body serves both
 #[derive(Clone, Copy, Default)]
@@ -47,6 +53,30 @@ pub struct Registers {
     pub r15: u64,
 }
 
+/// CodeWindow is the machine code immediately before and after the faulting instruction
+///
+/// `before` holds the bytes leading up to RIP, oldest first; `after` starts at RIP. They are kept apart because a
+/// window that crosses into an unreadable page is the fault signature itself, and a single buffer would lose that.
+pub struct CodeWindow {
+    pub rip: u64,
+    pub before: Vec<u8>,
+    pub after: Vec<u8>,
+    /// Why a side of the window is short, empty when both hold the full request
+    pub note: String,
+}
+
+/// MemoryRegion is one VirtualQuery result carried into the report
+pub struct MemoryRegion {
+    /// What address this describes: "RIP", "access" or "RSP"
+    pub label: &'static str,
+    pub address: u64,
+    pub state: u32,
+    pub protect: u32,
+    pub kind: u32,
+    pub allocation_base: u64,
+    pub region_size: u64,
+}
+
 /// Fault is everything the platform layer managed to read before the process goes down
 pub struct Fault {
     /// Platform fault code: an NTSTATUS on Windows, a signal number on Linux
@@ -65,6 +95,10 @@ pub struct Fault {
     /// Load address and image size of that module, zero when it could not be resolved
     pub module_base: u64,
     pub module_size: u64,
+    /// Bytes around the faulting instruction, when they could be read
+    pub code_window: Option<CodeWindow>,
+    /// VirtualQuery answers for the addresses that matter to this fault
+    pub memory: Vec<MemoryRegion>,
 }
 
 /// name_of gives the faults worth naming; anything else is still reported by its code alone
@@ -103,6 +137,151 @@ fn name_of(code: u32) -> Option<&'static str> {
 /// its own handler instead of this one, which formats more than fits there
 pub fn handles(code: u32) -> bool {
     name_of(code).is_some()
+}
+
+/// hex_bytes formats one machine-code window the way a disassembler listing would
+fn hex_bytes(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        return "(unreadable)".to_string();
+    }
+
+    let mut text = String::with_capacity(bytes.len() * 3);
+    for (index, byte) in bytes.iter().enumerate() {
+        if index > 0 {
+            text.push(' ');
+        }
+        text.push_str(&format!("{byte:02X}"));
+    }
+    text
+}
+
+/// state_name spells one MEM_* state
+fn state_name(state: u32) -> &'static str {
+    match state {
+        0x1000 => "MEM_COMMIT",
+        0x2000 => "MEM_RESERVE",
+        0x10000 => "MEM_FREE",
+        _ => "MEM_UNKNOWN",
+    }
+}
+
+/// type_name spells one MEM_* mapping type, which says whether the page is an image, a section view or private
+fn type_name(kind: u32) -> &'static str {
+    match kind {
+        0 => "-",
+        0x1000000 => "MEM_IMAGE",
+        0x40000 => "MEM_MAPPED",
+        0x20000 => "MEM_PRIVATE",
+        _ => "MEM_UNKNOWN",
+    }
+}
+
+/// protect_name spells the page protection and its modifiers
+fn protect_name(protect: u32) -> String {
+    let named = match protect & 0xFF {
+        0x01 => "PAGE_NOACCESS",
+        0x02 => "PAGE_READONLY",
+        0x04 => "PAGE_READWRITE",
+        0x08 => "PAGE_WRITECOPY",
+        0x10 => "PAGE_EXECUTE",
+        0x20 => "PAGE_EXECUTE_READ",
+        0x40 => "PAGE_EXECUTE_READWRITE",
+        0x80 => "PAGE_EXECUTE_WRITECOPY",
+        _ => "PAGE_UNKNOWN",
+    };
+
+    let mut text = named.to_string();
+    if protect & 0x100 != 0 {
+        text.push_str("|PAGE_GUARD");
+    }
+    if protect & 0x200 != 0 {
+        text.push_str("|PAGE_NOCACHE");
+    }
+    if protect & 0x400 != 0 {
+        text.push_str("|PAGE_WRITECOMBINE");
+    }
+    text
+}
+
+/// append_code_window writes the bytes around RIP, with the page boundary called out when one cuts the window short
+fn append_code_window(out: &mut String, fault: &Fault) {
+    out.push_str("\n-- Code around RIP --\n");
+    let Some(window) = &fault.code_window else {
+        out.push_str("no bytes around the faulting instruction could be read\n");
+        return;
+    };
+
+    out.push_str(&format!("RIP 0x{:016X}\n", window.rip));
+    out.push_str(&format!("  before: {}\n", hex_bytes(&window.before)));
+    out.push_str(&format!("  after : {}\n", hex_bytes(&window.after)));
+    if !window.note.is_empty() {
+        out.push_str(&format!("  note  : {}\n", window.note));
+    }
+}
+
+/// append_memory writes the VirtualQuery answers, which is what separates "the page is gone" from "the page is there
+/// but not executable"
+fn append_memory(out: &mut String, fault: &Fault) {
+    out.push_str("\n-- Memory --\n");
+    if fault.memory.is_empty() {
+        out.push_str("VirtualQuery answered nothing for this fault\n");
+        return;
+    }
+
+    for region in &fault.memory {
+        let free = region.state == 0x10000;
+        if free {
+            out.push_str(&format!(
+                "  {:<6} 0x{:016X} state={} protect=- type=- allocbase=0x{:016X} size=0x{:X}\n",
+                region.label,
+                region.address,
+                state_name(region.state),
+                region.allocation_base,
+                region.region_size
+            ));
+        } else {
+            out.push_str(&format!(
+                "  {:<6} 0x{:016X} state={} protect={} type={} allocbase=0x{:016X} size=0x{:X}\n",
+                region.label,
+                region.address,
+                state_name(region.state),
+                protect_name(region.protect),
+                type_name(region.kind),
+                region.allocation_base,
+                region.region_size
+            ));
+        }
+    }
+}
+
+/// append_assemblies writes the assembly names the runtime loaded, which is the mod list for a run that never reaches
+/// the managed mod loader
+fn append_assemblies(out: &mut String) {
+    let modules = crate::seen_modules();
+    if modules.is_empty() {
+        return;
+    }
+
+    out.push_str(&format!(
+        "\n-- Assemblies loaded ({}; load order, ecosystem means it references this ecosystem) --\n",
+        modules.len()
+    ));
+    for (name, ecosystem) in modules {
+        let verdict = if ecosystem { "ecosystem" } else { "other    " };
+        out.push_str(&format!("  {verdict} {name}\n"));
+    }
+}
+
+/// append_mods writes the snapshot the managed side handed over, when it did
+fn append_mods(out: &mut String) {
+    let Some(text) = crate::mod_snapshot() else {
+        return;
+    };
+
+    out.push_str("\n-- Mods (managed snapshot) --\n");
+    for line in text.lines().take(256) {
+        out.push_str(&format!("  {line}\n"));
+    }
 }
 
 /// compose renders the report and the console banner from one fault
@@ -179,6 +358,11 @@ pub fn compose(fault: &Fault, stamp: u64, path: &std::path::Path) -> (String, St
             head.push_str(&format!("  {}\n", fault.stack_note));
         }
     }
+
+    append_code_window(&mut head, fault);
+    append_memory(&mut head, fault);
+    append_assemblies(&mut head);
+    append_mods(&mut head);
 
     head.push_str("\n-- System --\n");
     // Cached at startup: the fault path must not load libraries or read files
@@ -284,7 +468,9 @@ extern "C" {
 /// win holds the Windows-only pieces: the CONTEXT layout, the memory map query and the raw reads
 #[cfg(windows)]
 pub mod win {
-    use super::{Fault, Registers, STACK_WORDS};
+    use super::{
+        CodeWindow, Fault, MemoryRegion, Registers, CODE_WINDOW_BYTES, PAGE_SIZE, STACK_WORDS,
+    };
     use std::ffi::c_void;
 
     #[repr(C)]
@@ -367,6 +553,7 @@ pub mod win {
             read: *mut usize,
         ) -> i32;
         fn VirtualQuery(address: *const c_void, buffer: *mut MemoryBasicInformation, length: usize) -> usize;
+        fn GetLastError() -> u32;
         fn GetModuleFileNameW(module: *mut c_void, buffer: *mut u16, size: u32) -> u32;
         fn K32GetModuleInformation(
             process: *mut c_void,
@@ -449,6 +636,91 @@ pub mod win {
         (words, String::new())
     }
 
+    /// read_bytes copies one range out of this process, answering the Win32 error when it cannot
+    unsafe fn read_bytes(address: usize, length: usize) -> Result<Vec<u8>, u32> {
+        let mut buffer = vec![0u8; length];
+        let mut read: usize = 0;
+        let ok = ReadProcessMemory(
+            GetCurrentProcess(),
+            address as *const c_void,
+            buffer.as_mut_ptr() as *mut c_void,
+            length,
+            &mut read,
+        );
+        if ok == 0 || read != length {
+            return Err(GetLastError());
+        }
+        Ok(buffer)
+    }
+
+    /// read_code_window copies the bytes around the faulting instruction
+    ///
+    /// The read is split at the page boundary on purpose: an execute fault that stops exactly where the next page
+    /// begins is the signature of code running off the end of a committed heap, and keeping the readable half plus the
+    /// error says that directly.
+    unsafe fn read_code_window(rip: usize) -> CodeWindow {
+        let within = rip % PAGE_SIZE;
+        let before_length = within.min(CODE_WINDOW_BYTES);
+        let mut note = String::new();
+
+        let before = if before_length == 0 {
+            Vec::new()
+        } else {
+            match read_bytes(rip - before_length, before_length) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    note.push_str(&format!("the bytes before RIP could not be read (error {error}); "));
+                    Vec::new()
+                }
+            }
+        };
+
+        let after = match read_bytes(rip, CODE_WINDOW_BYTES) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                //Keep whatever the current page still holds: a one byte after window means the next page is the one lost
+                let remaining = (PAGE_SIZE - within).min(CODE_WINDOW_BYTES);
+                match read_bytes(rip, remaining) {
+                    Ok(bytes) => {
+                        note.push_str(&format!(
+                            "the window stops at the page boundary (error {error} reading past 0x{:016X})",
+                            rip.saturating_add(remaining)
+                        ));
+                        bytes
+                    }
+                    Err(_) => {
+                        note.push_str(&format!("the bytes at RIP could not be read (error {error})"));
+                        Vec::new()
+                    }
+                }
+            }
+        };
+
+        CodeWindow { rip: rip as u64, before, after, note }
+    }
+
+    /// memory_of answers one VirtualQuery record for the report
+    unsafe fn memory_of(label: &'static str, address: usize) -> Option<MemoryRegion> {
+        if address == 0 {
+            return None;
+        }
+
+        let mut info: MemoryBasicInformation = std::mem::zeroed();
+        if VirtualQuery(address as *const c_void, &mut info, std::mem::size_of::<MemoryBasicInformation>()) == 0 {
+            return None;
+        }
+
+        Some(MemoryRegion {
+            label,
+            address: address as u64,
+            state: info.state,
+            protect: info.protect,
+            kind: info.region_type,
+            allocation_base: info.allocation_base as u64,
+            region_size: info.region_size as u64,
+        })
+    }
+
     /// fault_from builds the shared fault record out of an exception record and its context
     pub unsafe fn fault_from(
         code: u32,
@@ -487,7 +759,24 @@ pub mod win {
             None => (Vec::new(), "no register context was provided".to_string()),
         };
 
+        //The instruction window is what turns "somewhere in a code heap" into a byte-level answer
+        let code_window = registers.map(|state| read_code_window(state.rip as usize));
+
         let (module, module_base, module_size) = module_of(address as usize);
+
+        //Three regions decide how a fault reads: where execution was, what it touched, and how much stack was left
+        let mut memory = Vec::new();
+        if let Some(region) = memory_of("RIP", address as usize) {
+            memory.push(region);
+        }
+        if matches!(information[0], 0 | 1 | 8) && information[1] != 0 && information[1] != address as usize {
+            if let Some(region) = memory_of("access", information[1]) {
+                memory.push(region);
+            }
+        }
+        if let Some(region) = registers.and_then(|state| memory_of("RSP", state.rsp as usize)) {
+            memory.push(region);
+        }
 
         Fault {
             code,
@@ -501,6 +790,8 @@ pub mod win {
             module,
             module_base,
             module_size,
+            code_window,
+            memory,
         }
     }
 }
@@ -646,6 +937,9 @@ pub mod unix {
             module: "unknown (see /proc/<pid>/maps)".to_string(),
             module_base: 0,
             module_size: 0,
+            // A signal handler cannot safely read arbitrary memory; the maps file already carries the page state
+            code_window: None,
+            memory: Vec::new(),
         }
     }
 }
@@ -668,3 +962,53 @@ pub unsafe fn handle_signal(code: u32, address: u64, context: *mut c_void) -> i3
     let fault = unix::fault_from(code, address, context);
     record(&fault)
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::ffi::c_void;
+
+    /// report_contains_the_diagnostics_sections drives a real fault record through compose
+    #[test]
+    fn report_contains_the_diagnostics_sections() {
+        //The assembly list comes from a global; seeding it is enough for the report to pick it up
+        crate::record_seen_module("NacreCraft.Game", true);
+        crate::record_seen_module("System.Collections", false);
+
+        let rip = compose as *const () as usize;
+        let mut context: win::Context = unsafe { std::mem::zeroed() };
+        context.rip = rip as u64;
+        context.rsp = &rip as *const usize as u64;
+        let information = [8usize, rip, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+        let fault = unsafe {
+            win::fault_from(0xC000_0005, rip as u64, &information, &mut context as *mut _ as *mut c_void)
+        };
+        let (report, banner) = compose(&fault, 0, std::path::Path::new("test-report.txt"));
+
+        assert!(report.contains("-- Code around RIP --"), "code window missing:\n{report}");
+        assert!(report.contains("before:"), "before window missing:\n{report}");
+        assert!(report.contains("after :"), "after window missing:\n{report}");
+        assert!(report.contains("-- Memory --"), "memory section missing:\n{report}");
+        assert!(report.contains("state=MEM_COMMIT"), "memory state missing:\n{report}");
+        assert!(report.contains("protect=PAGE_EXECUTE"), "page protection missing:\n{report}");
+        assert!(report.contains("-- Assemblies loaded"), "assembly section missing:\n{report}");
+        assert!(report.contains("NacreCraft.Game"), "ecosystem assembly missing:\n{report}");
+        assert!(report.contains("System.Collections"), "other assembly missing:\n{report}");
+        assert!(banner.contains("Recent stack"), "banner changed shape");
+    }
+
+    /// the_mod_snapshot_is_carried_into_the_report checks the list the managed side hands over
+    #[test]
+    fn the_mod_snapshot_is_carried_into_the_report() {
+        let text = "example-mod 1.2.3 Running mods/Example.dll\n";
+        let code = unsafe { crate::ncn_set_mod_snapshot(text.as_ptr(), text.len()) };
+        assert_eq!(code, 0);
+
+        let mut head = String::new();
+        append_mods(&mut head);
+        assert!(head.contains("-- Mods (managed snapshot) --"), "mod section missing:\n{head}");
+        assert!(head.contains("example-mod 1.2.3"), "mod line missing:\n{head}");
+    }
+}
+

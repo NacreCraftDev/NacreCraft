@@ -216,7 +216,7 @@ spawner		occlude=false;blast=5
 creaking_heart	axis:enum:Axis:x,y,z|creaking_heart_state:enum:CreakingHeartState:uprooted,dormant,awake|natural:bool	default=axis:y,natural:false;place=pillar;blast=10
 oak_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|shape:enum:StairsShape:straight,inner_left,inner_right,outer_left,outer_right|waterlogged:bool	default=half:bottom,waterlogged:false;blast=3
 chest	facing:enum:Direction:north,south,west,east|type:enum:ChestType:single,left,right|waterlogged:bool	default=waterlogged:false;place=horizontal;blast=2.5
-redstone_wire	east:enum:RedstoneSide:up,side,none|north:enum:RedstoneSide:up,side,none|power:int:0:15|south:enum:RedstoneSide:up,side,none|west:enum:RedstoneSide:up,side,none	default=east:none,north:none,south:none,west:none
+redstone_wire	east:enum:RedstoneSide:up,side,none|north:enum:RedstoneSide:up,side,none|power:int:0:15|south:enum:RedstoneSide:up,side,none|west:enum:RedstoneSide:up,side,none	default=east:none,north:none,south:none,west:none;push=destroy
 diamond_ore		blast=3
 deepslate_diamond_ore		blast=3
 diamond_block		blast=6
@@ -272,24 +272,24 @@ mangrove_wall_hanging_sign	facing:enum:Direction:north,south,west,east|waterlogg
 crimson_wall_hanging_sign	facing:enum:Direction:north,south,west,east|waterlogged:bool	default=waterlogged:false;blast=1
 warped_wall_hanging_sign	facing:enum:Direction:north,south,west,east|waterlogged:bool	default=waterlogged:false;blast=1
 bamboo_wall_hanging_sign	facing:enum:Direction:north,south,west,east|waterlogged:bool	default=waterlogged:false;blast=1
-lever	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-stone_pressure_plate	powered:bool	default=powered:false;blast=0.5
+lever	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+stone_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
 iron_door	facing:enum:Direction:north,south,west,east|half:enum:DoubleBlockHalf:upper,lower|hinge:enum:DoorHingeSide:left,right|open:bool|powered:bool	default=half:lower,open:false,powered:false;occlude=false;blast=5
-oak_pressure_plate	powered:bool	default=powered:false;blast=0.5
-spruce_pressure_plate	powered:bool	default=powered:false;blast=0.5
-birch_pressure_plate	powered:bool	default=powered:false;blast=0.5
-jungle_pressure_plate	powered:bool	default=powered:false;blast=0.5
-acacia_pressure_plate	powered:bool	default=powered:false;blast=0.5
-cherry_pressure_plate	powered:bool	default=powered:false;blast=0.5
-dark_oak_pressure_plate	powered:bool	default=powered:false;blast=0.5
-pale_oak_pressure_plate	powered:bool	default=powered:false;blast=0.5
-mangrove_pressure_plate	powered:bool	default=powered:false;blast=0.5
-bamboo_pressure_plate	powered:bool	default=powered:false;blast=0.5
+oak_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+spruce_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+birch_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+jungle_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+acacia_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+cherry_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+dark_oak_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+pale_oak_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+mangrove_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+bamboo_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
 redstone_ore	lit:bool	default=lit:false;blast=3
 deepslate_redstone_ore	lit:bool	default=lit:false;blast=3
-redstone_torch	lit:bool
-redstone_wall_torch	facing:enum:Direction:north,south,west,east|lit:bool
-stone_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
+redstone_torch	lit:bool	push=destroy
+redstone_wall_torch	facing:enum:Direction:north,south,west,east|lit:bool	push=destroy
+stone_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
 snow	layers:int:1:8	blast=0.1
 ice		occlude=false;conductor=false;blast=0.5
 snow_block		blast=0.2
@@ -313,7 +313,7 @@ nether_portal	axis:enum:Axis:x,z
 carved_pumpkin	facing:enum:Direction:north,south,west,east	place=horizontal;blast=1
 jack_o_lantern	facing:enum:Direction:north,south,west,east	place=horizontal;blast=1
 cake	bites:int:0:6	blast=0.5
-repeater	delay:int:1:4|facing:enum:Direction:north,south,west,east|locked:bool|powered:bool	default=locked:false,powered:false
+repeater	delay:int:1:4|facing:enum:Direction:north,south,west,east|locked:bool|powered:bool	default=locked:false,powered:false;push=destroy
 white_stained_glass		occlude=false;conductor=false;blast=0.3
 orange_stained_glass		occlude=false;conductor=false;blast=0.3
 magenta_stained_glass		occlude=false;conductor=false;blast=0.3
@@ -415,8 +415,8 @@ sandstone_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,
 emerald_ore		blast=3
 deepslate_emerald_ore		blast=3
 ender_chest	facing:enum:Direction:north,south,west,east|waterlogged:bool	default=waterlogged:false;place=horizontal;blast=600
-tripwire_hook	attached:bool|facing:enum:Direction:north,south,west,east|powered:bool	default=attached:false,powered:false
-tripwire	attached:bool|disarmed:bool|east:bool|north:bool|powered:bool|south:bool|west:bool	default=attached:false,disarmed:false,east:false,north:false,powered:false,south:false,west:false
+tripwire_hook	attached:bool|facing:enum:Direction:north,south,west,east|powered:bool	default=attached:false,powered:false;push=destroy
+tripwire	attached:bool|disarmed:bool|east:bool|north:bool|powered:bool|south:bool|west:bool	default=attached:false,disarmed:false,east:false,north:false,powered:false,south:false,west:false;push=destroy
 emerald_block		blast=6
 spruce_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|shape:enum:StairsShape:straight,inner_left,inner_right,outer_left,outer_right|waterlogged:bool	default=half:bottom,waterlogged:false;blast=3
 birch_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|shape:enum:StairsShape:straight,inner_left,inner_right,outer_left,outer_right|waterlogged:bool	default=half:bottom,waterlogged:false;blast=3
@@ -457,16 +457,16 @@ potted_dead_bush
 potted_cactus
 carrots	age:int:0:7
 potatoes	age:int:0:7
-oak_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-spruce_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-birch_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-jungle_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-acacia_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-cherry_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-dark_oak_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-pale_oak_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-mangrove_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-bamboo_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
+oak_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+spruce_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+birch_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+jungle_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+acacia_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+cherry_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+dark_oak_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+pale_oak_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+mangrove_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+bamboo_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
 skeleton_skull	powered:bool|rotation:int:0:15	occlude=false;blast=1
 skeleton_wall_skull	facing:enum:Direction:north,south,west,east|powered:bool	blast=1
 wither_skeleton_skull	powered:bool|rotation:int:0:15	occlude=false;blast=1
@@ -485,9 +485,9 @@ anvil	facing:enum:Direction:north,south,west,east	blast=1200
 chipped_anvil	facing:enum:Direction:north,south,west,east	blast=1200
 damaged_anvil	facing:enum:Direction:north,south,west,east	blast=1200
 trapped_chest	facing:enum:Direction:north,south,west,east|type:enum:ChestType:single,left,right|waterlogged:bool	default=waterlogged:false;place=horizontal;blast=2.5
-light_weighted_pressure_plate	power:int:0:15	blast=0.5
-heavy_weighted_pressure_plate	power:int:0:15	blast=0.5
-comparator	facing:enum:Direction:north,south,west,east|mode:enum:ComparatorMode:compare,subtract|powered:bool	default=powered:false;place=horizontal
+light_weighted_pressure_plate	power:int:0:15	blast=0.5;push=destroy
+heavy_weighted_pressure_plate	power:int:0:15	blast=0.5;push=destroy
+comparator	facing:enum:Direction:north,south,west,east|mode:enum:ComparatorMode:compare,subtract|powered:bool	default=powered:false;place=horizontal;push=destroy
 daylight_detector	inverted:bool|power:int:0:15	default=inverted:false;blast=0.2
 redstone_block		conductor=false;blast=6
 nether_quartz_ore		blast=3
@@ -901,8 +901,8 @@ crimson_planks		blast=3
 warped_planks		blast=3
 crimson_slab	type:enum:SlabType:top,bottom,double|waterlogged:bool	default=type:bottom,waterlogged:false;blast=3
 warped_slab	type:enum:SlabType:top,bottom,double|waterlogged:bool	default=type:bottom,waterlogged:false;blast=3
-crimson_pressure_plate	powered:bool	default=powered:false;blast=0.5
-warped_pressure_plate	powered:bool	default=powered:false;blast=0.5
+crimson_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+warped_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
 crimson_fence	east:bool|north:bool|south:bool|waterlogged:bool|west:bool	default=east:false,north:false,south:false,waterlogged:false,west:false;blast=3
 warped_fence	east:bool|north:bool|south:bool|waterlogged:bool|west:bool	default=east:false,north:false,south:false,waterlogged:false,west:false;blast=3
 crimson_trapdoor	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|open:bool|powered:bool|waterlogged:bool	default=half:bottom,open:false,powered:false,waterlogged:false;place=horizontal;occlude=false;blast=3
@@ -911,8 +911,8 @@ crimson_fence_gate	facing:enum:Direction:north,south,west,east|in_wall:bool|open
 warped_fence_gate	facing:enum:Direction:north,south,west,east|in_wall:bool|open:bool|powered:bool	default=in_wall:false,open:false,powered:false;blast=3
 crimson_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|shape:enum:StairsShape:straight,inner_left,inner_right,outer_left,outer_right|waterlogged:bool	default=half:bottom,waterlogged:false;blast=3
 warped_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|shape:enum:StairsShape:straight,inner_left,inner_right,outer_left,outer_right|waterlogged:bool	default=half:bottom,waterlogged:false;blast=3
-crimson_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
-warped_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
+crimson_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
+warped_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
 crimson_door	facing:enum:Direction:north,south,west,east|half:enum:DoubleBlockHalf:upper,lower|hinge:enum:DoorHingeSide:left,right|open:bool|powered:bool	default=half:lower,open:false,powered:false;occlude=false;blast=3
 warped_door	facing:enum:Direction:north,south,west,east|half:enum:DoubleBlockHalf:upper,lower|hinge:enum:DoorHingeSide:left,right|open:bool|powered:bool	default=half:lower,open:false,powered:false;occlude=false;blast=3
 crimson_sign	rotation:int:0:15|waterlogged:bool	default=rotation:8,waterlogged:false;blast=1
@@ -952,8 +952,8 @@ polished_blackstone_brick_wall	east:enum:WallSide:none,low,tall|north:enum:WallS
 gilded_blackstone		blast=6
 polished_blackstone_stairs	facing:enum:Direction:north,south,west,east|half:enum:Half:top,bottom|shape:enum:StairsShape:straight,inner_left,inner_right,outer_left,outer_right|waterlogged:bool	default=half:bottom,waterlogged:false;blast=6
 polished_blackstone_slab	type:enum:SlabType:top,bottom,double|waterlogged:bool	default=type:bottom,waterlogged:false;blast=6
-polished_blackstone_pressure_plate	powered:bool	default=powered:false;blast=0.5
-polished_blackstone_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5
+polished_blackstone_pressure_plate	powered:bool	default=powered:false;blast=0.5;push=destroy
+polished_blackstone_button	face:enum:AttachFace:floor,wall,ceiling|facing:enum:Direction:north,south,west,east|powered:bool	default=face:wall,powered:false;blast=0.5;push=destroy
 polished_blackstone_wall	east:enum:WallSide:none,low,tall|north:enum:WallSide:none,low,tall|south:enum:WallSide:none,low,tall|up:bool|waterlogged:bool|west:enum:WallSide:none,low,tall	default=waterlogged:false;blast=6
 chiseled_nether_bricks		blast=6
 cracked_nether_bricks		blast=6

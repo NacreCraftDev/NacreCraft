@@ -10,11 +10,10 @@
 //! - `logging`: the single diagnostic file every part of the layer writes to
 //! - `rejit`: the runtime rewrite engine, driven by the managed side
 //! - `report`: the report produced once managed code can no longer run
-//! - `stack`: the vectored exception handler that catches a stack overflow
+//! - `stack`: the first-chance handler that writes native reports for access violations
 //! - `system`: the startup fingerprint carried into a native crash report
 
 mod crash;
-mod hook;
 mod icon;
 mod il;
 mod logging;
@@ -28,46 +27,37 @@ mod ui;
 
 use std::ffi::{c_char, c_void, CStr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-//Set once the runtime accepts the compilation mask
-static COMPILATIONS_REPORTED: AtomicBool = AtomicBool::new(false);
-
-//How many method bodies have been reported, only used for the first line of the log
-static COMPILATION_COUNT: AtomicUsize = AtomicUsize::new(0);
-
-//Framework assemblies are left alone when no list is configured
-//They carry their own stack probes already, and hooking their entries buys nothing while making every compile slower
-//Anything else, the kernel and every mod alike, is fair game: a deep recursion can start anywhere
-const FRAMEWORK_PREFIXES: &[&str] = &[
-    "System",
-    "Microsoft",
-    "netstandard",
-    "mscorlib",
-    "WindowsBase",
-    "PresentationCore",
-];
-
-//Assemblies that must never be hooked
-//
-//The first holds the throw entry a trip jumps to, and a hook on it would send every trip back through the check it just
-//failed; the second holds the restart that installs this layer and runs before the guard can be armed
-const EXCLUDED_ASSEMBLIES: &[&str] = &["NacreCraft.Util", "NacreCraft.Boot"];
-
-//The parsed list, read once on first use
-//None means no list was configured, which stands for "everything except the framework"
-static REWRITE_LIST: OnceLock<Option<Vec<String>>> = OnceLock::new();
-
 //Module names already reported, so each one only lands in the log once
 static SEEN_MODULES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
-//Whether any assembly has been accepted, and how many have been seen, used to notice a list that matches nothing
-static ANY_ACCEPTED: AtomicBool = AtomicBool::new(false);
-static SEEN_COUNT: AtomicUsize = AtomicUsize::new(0);
+//A crash-safe copy of the assembly names, so a report written while the process is dying can still say which mods and
+//kernel assemblies were in play. The log has the same list, but a log the user has to find is worth less than the line
+//sitting next to the fault.
+//
+//The names are ASCII from the shell and are written once per module. The length is published last, so a reader that
+//sees it knows the bytes behind it are complete; no lock is taken on the crash path because the writing thread could
+//be the one that faulted.
+const SEEN_MODULE_LIMIT: usize = 256;
+const SEEN_NAME_BYTES: usize = 64;
+const SEEN_NAME_WORDS: usize = SEEN_NAME_BYTES / 8;
+
+static SEEN_NAMES: [AtomicU64; SEEN_MODULE_LIMIT * SEEN_NAME_WORDS] =
+    [const { AtomicU64::new(0) }; SEEN_MODULE_LIMIT * SEEN_NAME_WORDS];
+static SEEN_NAME_LEN: [AtomicU8; SEEN_MODULE_LIMIT] = [const { AtomicU8::new(0) }; SEEN_MODULE_LIMIT];
+static SEEN_ECOSYSTEM: [AtomicU8; SEEN_MODULE_LIMIT] = [const { AtomicU8::new(0) }; SEEN_MODULE_LIMIT];
+static SEEN_ORDER: AtomicUsize = AtomicUsize::new(0);
+
+//The managed side's own mod list, if it handed one over. The server runs without the mod loader, so its "mod list" is
+//the assembly list above; the client loads real mods and can call ncn_set_mod_snapshot with their ids and versions.
+const MOD_SNAPSHOT_BYTES: usize = 16 * 1024;
+static MOD_SNAPSHOT: [AtomicU8; MOD_SNAPSHOT_BYTES] = [const { AtomicU8::new(0) }; MOD_SNAPSHOT_BYTES];
+static MOD_SNAPSHOT_LEN: AtomicUsize = AtomicUsize::new(0);
 
 /// ncn_on_initialize runs on the profiling thread before any managed code
 /// It is the earliest point this layer gets control, so everything is installed from here
@@ -101,136 +91,15 @@ pub extern "C" fn ncn_on_initialize(_profiler_info_unknown: *mut c_void) -> i32 
 #[no_mangle]
 pub extern "C" fn ncn_on_shutdown() {
     logging::write("shutting down");
-
-    //One summary line per run; this is the only moment the counters are guaranteed to still be readable
-    ncn_hook_report();
     stack::uninstall();
 }
 
-/// ncn_on_jit_notifications reports whether the runtime took the compilation mask
-/// Without it no method is ever reported and no entry can be hooked
+/// ncn_on_module_seen records one assembly the runtime loaded, logged once each
+/// The flag carries whether the assembly references this ecosystem, which is the only mod-related fact the native layer
+/// can read without the managed mod loader; the crash report uses it to separate kernel and mod assemblies from
+/// unrelated libraries.
 #[no_mangle]
-pub extern "C" fn ncn_on_jit_notifications(taken: bool) {
-    COMPILATIONS_REPORTED.store(taken, Ordering::SeqCst);
-    if taken {
-        logging::write("the runtime took the compilation mask, method entries can be hooked");
-    } else {
-        logging::write("the runtime refused the compilation mask, method entries cannot be hooked");
-    }
-}
-
-/// ncn_on_jit_compiled runs for every method body the runtime is about to compile
-/// It is called on runtime threads, so anything done here has to be quick and must never throw
-#[no_mangle]
-pub extern "C" fn ncn_on_jit_compiled(function_id: usize) -> i32 {
-    let seen = COMPILATION_COUNT.fetch_add(1, Ordering::Relaxed);
-    if seen == 0 {
-        logging::write(&format!(
-            "the first method body was reported for compilation, function id {function_id:#x}"
-        ));
-    }
-    0
-}
-
-/// ncn_stack_hook_enabled answers whether the machine-code guard is on for this run
-#[no_mangle]
-pub extern "C" fn ncn_stack_hook_enabled() -> i32 {
-    if hook::is_enabled() { 1 } else { 0 }
-}
-
-/// ncn_stack_hook_ready answers whether the managed throw entry has been handed over
-///
-/// The shell asks before it looks at a compiled method at all: before this point there is nowhere for a trip to go
-#[no_mangle]
-pub extern "C" fn ncn_stack_hook_ready() -> i32 {
-    if hook::is_ready() { 1 } else { 0 }
-}
-
-/// ncn_configure_stack_guard takes the managed throw entry and the reserve size
-///
-/// A zero entry disarms the guard. The managed side does that first, then resolves the throw entry, then arms it: the
-/// lookup compiles the method, and a hook installed on the throw entry would send every trip back through the check.
-#[no_mangle]
-pub extern "C" fn ncn_configure_stack_guard(trip_entry: usize, reserve: usize) -> i32 {
-    hook::configure(trip_entry, reserve)
-}
-
-/// ncn_on_method_compiled hands one compiled method to the hook engine
-#[no_mangle]
-pub unsafe extern "C" fn ncn_on_method_compiled(
-    function_id: usize,
-    code_start: *const u8,
-    code_size: u32,
-) -> i32 {
-    if code_start.is_null() {
-        return -1;
-    }
-
-    hook::install(function_id, code_start as usize, code_size);
-    0
-}
-
-/// ncn_hook_stats copies the counters out
-#[no_mangle]
-pub unsafe extern "C" fn ncn_hook_stats(out: *mut hook::HookStats) -> i32 {
-    if out.is_null() {
-        return -1;
-    }
-
-    *out = hook::stats();
-    0
-}
-
-/// ncn_hook_addresses copies the hooked entry addresses out, most recent first is not promised
-#[no_mangle]
-pub unsafe extern "C" fn ncn_hook_addresses(out: *mut usize, capacity: usize) -> i32 {
-    hook::addresses(out, capacity) as i32
-}
-
-/// ncn_hook_debug_state reports the TLS values the trampoline and the helper each read
-#[no_mangle]
-pub unsafe extern "C" fn ncn_hook_debug_state(out: *mut usize, capacity: usize) -> i32 {
-    let values = hook::debug_state();
-    if out.is_null() || capacity < values.len() {
-        return -1;
-    }
-
-    for (index, value) in values.iter().enumerate() {
-        *out.add(index) = *value;
-    }
-    0
-}
-
-/// ncn_hook_report writes one summary line, used by the harness and by a run that wants the numbers in the log
-#[no_mangle]
-pub extern "C" fn ncn_hook_report() {
-    let stats = hook::stats();
-    logging::write(&format!(
-        "machine-code guard: {} attempts, {} hooked, {} deduplicated, {} before the entry was armed, \
-         {} decode skipped, {} alloc skipped, {} patch skipped, {} trampoline bytes, {} ns installing (max {}), \
-         {} slow calls, {} trips, {} thread states, {} threads left unguarded",
-        stats.attempts,
-        stats.hooked,
-        stats.deduplicated,
-        stats.not_ready,
-        stats.skipped_decode,
-        stats.skipped_alloc,
-        stats.skipped_patch,
-        stats.trampoline_bytes,
-        stats.install_nanos,
-        stats.max_install_nanos,
-        stats.slow_calls,
-        stats.trips,
-        stats.thread_inits,
-        stats.disabled_threads
-    ));
-}
-
-/// ncn_on_module_seen records one module the layer was asked about, logged once each
-/// A run that shows a module missing here means its methods were never offered, which points at the notification
-/// rather than the list; a module shown as refused points at the list
-#[no_mangle]
-pub unsafe extern "C" fn ncn_on_module_seen(simple_name: *const c_char, accepted: bool) {
+pub unsafe extern "C" fn ncn_on_module_seen(simple_name: *const c_char, ecosystem_reference: bool) {
     if simple_name.is_null() {
         return;
     }
@@ -253,120 +122,77 @@ pub unsafe extern "C" fn ncn_on_module_seen(simple_name: *const c_char, accepted
         return;
     }
 
-    let verdict = if accepted { "accepted" } else { "refused" };
+    let verdict = if ecosystem_reference { "ecosystem" } else { "other" };
     logging::write(&format!("module {name}: {verdict}"));
+    record_seen_module(name, ecosystem_reference);
+}
 
-    //A configured list that matches nothing looks exactly like a list that is simply narrow, and the whole mechanism
-    //goes quietly dead. Once enough assemblies have gone by without a single match, that is worth saying out loud
-    if accepted {
-        ANY_ACCEPTED.store(true, Ordering::Relaxed);
+/// record_seen_module copies one assembly name into the crash-safe list
+fn record_seen_module(name: &str, ecosystem: bool) {
+    let index = SEEN_ORDER.fetch_add(1, Ordering::Relaxed);
+    if index >= SEEN_MODULE_LIMIT {
         return;
     }
 
-    let seen = SEEN_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
-    if seen == 10 && !ANY_ACCEPTED.load(Ordering::Relaxed) {
-        logging::write(
-            "warning: ten assemblies were seen and the rewrite list matched none of them; \
-             check NCN_REWRITE_MODULES, a leftover value will disable the guard",
-        );
+    let bytes = name.as_bytes();
+    let length = bytes.len().min(SEEN_NAME_BYTES);
+    for word in 0..SEEN_NAME_WORDS {
+        let start = word * 8;
+        let mut lane = [0u8; 8];
+        if start < length {
+            let end = (start + 8).min(length);
+            lane[..end - start].copy_from_slice(&bytes[start..end]);
+        }
+        SEEN_NAMES[index * SEEN_NAME_WORDS + word].store(u64::from_le_bytes(lane), Ordering::Relaxed);
     }
+
+    SEEN_ECOSYSTEM[index].store(ecosystem as u8, Ordering::Relaxed);
+    //Published last: a crash report never walks a name that is still being written
+    SEEN_NAME_LEN[index].store(length as u8, Ordering::Release);
 }
 
-/// ncn_should_rewrite_module answers whether a module's method entries get a hook
-/// The list is read from NCN_REWRITE_MODULES, a comma or semicolon separated set of assembly simple names; when the
-/// variable is absent a module only qualifies if its assembly references this ecosystem
-/// `ecosystem_reference` carries that fact, which the shell reads off the module's metadata and the Rust side cannot see
-#[no_mangle]
-pub unsafe extern "C" fn ncn_should_rewrite_module(
-    simple_name: *const c_char,
-    ecosystem_reference: bool,
-) -> i32 {
-    if simple_name.is_null() {
-        return 0;
-    }
+/// seen_modules copies the assembly names the runtime loaded, in load order
+/// The flag is whether the assembly references this ecosystem, the only mod-related fact the native layer can read
+pub fn seen_modules() -> Vec<(String, bool)> {
+    let count = SEEN_ORDER.load(Ordering::Acquire).min(SEEN_MODULE_LIMIT);
+    let mut modules = Vec::with_capacity(count);
 
-    let Ok(name) = CStr::from_ptr(simple_name).to_str() else {
-        return 0;
-    };
-
-    if name.is_empty() {
-        return 0;
-    }
-
-    if is_rewritable(name, ecosystem_reference) {
-        1
-    } else {
-        0
-    }
-}
-
-/// is_rewritable decides whether a module's method entries get a hook
-///
-/// With NCN_REWRITE_MODULES set the list is taken as written and only what it names is hooked, which is how a run can be
-/// narrowed for measurement. Without it every assembly counts except the framework ones and the two excluded below: a
-/// recursion that runs away can begin in the kernel or in any mod, so leaving mods out would miss exactly the case this
-/// is meant to catch.
-///
-/// The default also requires the module to reference this ecosystem. A third-party library's entries are not this
-/// guard's business, and hooking them would put trampolines on code the kernel never wrote
-fn is_rewritable(name: &str, ecosystem_reference: bool) -> bool {
-    let configured = REWRITE_LIST.get_or_init(|| {
-        let resolved = std::env::var("NCN_REWRITE_MODULES")
-            .ok()
-            .map(|list| {
-                list.split([',', ';'])
-                    .map(|entry| entry.trim().to_string())
-                    .filter(|entry| !entry.is_empty())
-                    .collect::<Vec<String>>()
-            })
-            //A variable that is set but names nothing is treated the same as one that is absent: an empty list would
-            //otherwise refuse every assembly, which silently turns the whole mechanism off
-            .filter(|list| !list.is_empty());
-
-        //The decision a run makes depends entirely on this value, so it is written down once when it is resolved
-        //Without it a run that refuses everything looks the same as one whose list simply does not cover the target
-        match &resolved {
-            Some(list) => logging::write(&format!("rewrite list resolved to: {}", list.join(", "))),
-            None => logging::write(
-                "no rewrite list is set, every assembly except the framework ones that references this ecosystem is \
-                 eligible",
-            ),
+    for index in 0..count {
+        let length = (SEEN_NAME_LEN[index].load(Ordering::Acquire) as usize).min(SEEN_NAME_BYTES);
+        if length == 0 {
+            continue;
         }
 
-        resolved
-    });
+        let mut bytes = Vec::with_capacity(length);
+        for word in 0..SEEN_NAME_WORDS {
+            let lane = SEEN_NAMES[index * SEEN_NAME_WORDS + word]
+                .load(Ordering::Relaxed)
+                .to_le_bytes();
+            let take = length.saturating_sub(word * 8).min(8);
+            bytes.extend_from_slice(&lane[..take]);
+            if take < 8 {
+                break;
+            }
+        }
 
-    match configured {
-        Some(list) => list.iter().any(|entry| entry.eq_ignore_ascii_case(name)),
-        None => !is_framework(name) && !is_excluded_assembly(name) && ecosystem_reference,
+        modules.push((
+            String::from_utf8_lossy(&bytes).into_owned(),
+            SEEN_ECOSYSTEM[index].load(Ordering::Relaxed) != 0,
+        ));
     }
+
+    modules
 }
 
-/// is_framework reports whether a simple name belongs to a framework assembly
-fn is_framework(name: &str) -> bool {
-    FRAMEWORK_PREFIXES
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
-}
-
-/// is_excluded_assembly reports whether a simple name must never be hooked
-fn is_excluded_assembly(name: &str) -> bool {
-    EXCLUDED_ASSEMBLIES
-        .iter()
-        .any(|excluded| name.eq_ignore_ascii_case(excluded))
-}
-
-/// ncn_register_stack_overflow_callback takes the managed handler and the directory its reports belong in
-/// The path arrives as UTF-8 bytes. Returns 0 when the callback was taken; without one the native report is still
-/// written, so a failure here only costs the richer managed report
+/// ncn_install_crash_handler takes the directory native crash reports belong in
+///
+/// The path arrives as UTF-8 bytes. The handler is installed here rather than at profiler startup because vectored
+/// handlers run newest first and the runtime registers its own while it starts; the managed side calls this late
+/// enough to end up in front. Stack overflow is left to the runtime's own guard, so this handler only reports the
+/// access violations that end the process without a managed event.
 #[no_mangle]
-pub unsafe extern "C" fn ncn_register_stack_overflow_callback(
-    callback: usize,
-    report_directory: *const u8,
-    length: usize,
-) -> i32 {
-    //Only the crash report path is registered here now; the guard itself is armed by ncn_configure_stack_guard
-    if callback == 0 || report_directory.is_null() || length == 0 {
+pub unsafe extern "C" fn ncn_install_crash_handler(report_directory: *const u8, length: usize) -> i32 {
+    if report_directory.is_null() || length == 0 {
         return -1;
     }
 
@@ -376,17 +202,18 @@ pub unsafe extern "C" fn ncn_register_stack_overflow_callback(
         Err(_) => return -2,
     };
 
-    // The managed side hands over the address of a static method declared with the C calling convention
-    let handler: stack::StackOverflowCallback = std::mem::transmute(callback);
-    stack::register_callback(handler, directory);
+    stack::set_report_directory(directory);
 
-    // Installed here rather than at profiler startup, for the ordering reason noted in ncn_on_initialize
     match stack::install() {
-        Ok(()) => logging::write("stack overflow guard installed"),
-        Err(message) => logging::write(&format!("stack overflow guard not installed: {message}")),
+        Ok(()) => {
+            logging::write("crash report handler installed");
+            0
+        }
+        Err(message) => {
+            logging::write(&format!("crash report handler not installed: {message}"));
+            -3
+        }
     }
-
-    0
 }
 
 /// ncn_set_product_info records the version line the managed side reports
@@ -401,6 +228,44 @@ pub unsafe extern "C" fn ncn_set_product_info(line: *const u8, length: usize) {
     if let Ok(text) = std::str::from_utf8(bytes) {
         system::set_product(text.to_string());
     }
+}
+
+/// ncn_set_mod_snapshot takes the managed mod list as UTF-8 text, one line per mod
+///
+/// Both the client and the server load mods by default (`EnableModLoader` defaults to true), and the loader publishes
+/// its solved set right after initialization. A build with `-p:EnableModLoader=false` or `ReleaseNoMods` has no loader
+/// and leaves this unset, which is when the assembly list is the only mod-related source left. The text is kept
+/// verbatim and copied into the next crash report, so a failure can be read against the exact mod set that produced it.
+#[no_mangle]
+pub unsafe extern "C" fn ncn_set_mod_snapshot(text: *const u8, length: usize) -> i32 {
+    if text.is_null() || length == 0 {
+        return -1;
+    }
+
+    let length = length.min(MOD_SNAPSHOT_BYTES - 1);
+    let bytes = std::slice::from_raw_parts(text, length);
+    for (index, byte) in bytes.iter().enumerate() {
+        MOD_SNAPSHOT[index].store(*byte, Ordering::Relaxed);
+    }
+    //Published last, like the assembly names: the report never reads a half written line
+    MOD_SNAPSHOT_LEN.store(length, Ordering::Release);
+
+    logging::write(&format!("mod snapshot recorded, {length} bytes"));
+    0
+}
+
+/// mod_snapshot copies the text the managed side handed over, None when it never called in
+pub fn mod_snapshot() -> Option<String> {
+    let length = MOD_SNAPSHOT_LEN.load(Ordering::Acquire).min(MOD_SNAPSHOT_BYTES - 1);
+    if length == 0 {
+        return None;
+    }
+
+    let mut bytes = Vec::with_capacity(length);
+    for index in 0..length {
+        bytes.push(MOD_SNAPSHOT[index].load(Ordering::Relaxed));
+    }
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// ReportWindowRequest is the layout the managed side fills in

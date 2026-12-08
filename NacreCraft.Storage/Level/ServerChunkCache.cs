@@ -733,9 +733,9 @@ public sealed class ServerChunkCache : ChunkSource
         if (_statsTick - _lastStatsTick < 600) return;
         _lastStatsTick = _statsTick;
         var generated = Interlocked.Read(ref _generatedTotal);
-        Log.Info($"[gen] generating={Volatile.Read(ref _generating)} waiting={Volatile.Read(ref _generateWaiting)} " +
-            $"gateFree={_generateGate.CurrentCount} done=+{generated - _lastGeneratedTotal} total={generated} " +
-            $"loaded={_loaded.Count} pendingLight={_pendingLight.Count} holders={_chunkMap.HoldersCount}");
+        //Log.Info($"[gen] generating={Volatile.Read(ref _generating)} waiting={Volatile.Read(ref _generateWaiting)} " +
+        //    $"gateFree={_generateGate.CurrentCount} done=+{generated - _lastGeneratedTotal} total={generated} " +
+        //    $"loaded={_loaded.Count} pendingLight={_pendingLight.Count} holders={_chunkMap.HoldersCount}");
         _lastGeneratedTotal = generated;
     }
 

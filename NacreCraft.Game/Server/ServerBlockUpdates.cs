@@ -141,7 +141,12 @@ public static class ServerBlockUpdates
             : player.Inventory.GetSelectedItem();
         if (held.IsEmpty() || held.GetItem() is not BlockItem blockItem) return false;
 
-        var placePos = pos.Offset(face);
+        //Vanilla BlockPlaceContext: a replaceable clicked block is replaced in place; otherwise the
+        //placement goes to the clicked face's neighbour. Always offsetting by the face put the new
+        //block in front of a replaceable target (air, water, plants) instead of replacing it.
+        var clickedState = level.GetBlockState(pos);
+        var replaceClicked = clickedState is { Owner: BlockBehaviour clickedBehaviour } && clickedBehaviour.CanBeReplaced;
+        var placePos = replaceClicked ? pos : pos.Offset(face);
         var target = level.GetBlockState(placePos);
         if (target?.Owner is not BlockBehaviour targetBehaviour || !targetBehaviour.CanBeReplaced)
             return false;

@@ -84,6 +84,8 @@ public sealed class ScreenManager
         _window.RenderForegroundHook = RenderForegroundChain;
         //WantsBlur is injected from the Screen into GuiWindow, triggering segmented rendering in RenderBlurPasses
         _window.WantsBlur = screen?.WantsBlur ?? false;
+        //The in-game HUD is transparent so the world pass shows through; menus keep the solid window background
+        _window.BackgroundOpaque = screen?.WantsTransparentBackground != true;
         if (screen is null) return;
         Log.Debug($"SetScreen entry new={screen.Title}");
         screen.Attach(_minecraft, _window, this);

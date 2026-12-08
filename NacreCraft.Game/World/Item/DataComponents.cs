@@ -150,6 +150,18 @@ public static class DataComponents
         new ObjectCodec<FoodProperties>(FoodProperties.Codec),
         new ObjectStreamCodec<FoodProperties>(FoodProperties.StreamCodec));
 
+    //USE_COOLDOWN item cooldown after use: seconds plus optional cooldown group
+    public static readonly DataComponentType<object> USE_COOLDOWN = Register(
+        "use_cooldown",
+        new ObjectCodec<UseCooldown>(UseCooldown.Codec),
+        new ObjectStreamCodec<UseCooldown>(UseCooldown.StreamCodec));
+
+    //INSTRUMENT the instrument a goat horn plays
+    public static readonly DataComponentType<object> INSTRUMENT = Register(
+        "instrument",
+        new ObjectCodec<InstrumentComponent>(InstrumentComponent.Codec),
+        new ObjectStreamCodec<InstrumentComponent>(InstrumentComponent.StreamCodec));
+
     //EQUIPPABLE equippable component: target slot, sounds, asset and behavior flags
     public static readonly DataComponentType<object> EQUIPPABLE = Register(
         "equippable",

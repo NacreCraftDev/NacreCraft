@@ -84,6 +84,10 @@ public abstract class Screen
     //ScreenManager.SetScreen reads this value and injects GuiWindow.WantsBlur to trigger RenderBlurPasses
     public virtual bool WantsBlur => false;
 
+    //WantsTransparentBackground lets an in-game HUD show the world instead of covering it with the window color
+    //GameScreen returns true; menu screens keep the opaque background
+    public virtual bool WantsTransparentBackground => false;
+
     //Tick per-frame logic such as advancing animation state, driven by ScreenManager.Tick
     public virtual void Tick() { }
 

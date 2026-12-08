@@ -9,6 +9,7 @@ internal sealed class FieldMapCodec<T> : AbstractMapCodec<T>
 
     public FieldMapCodec(string name, Codec<T> elementCodec)
     {
+        ArgumentNullException.ThrowIfNull(elementCodec);
         _name = name;
         _elementCodec = elementCodec;
     }
@@ -39,6 +40,7 @@ internal sealed class OptionalFieldMapCodec<T> : AbstractMapCodec<T>
 
     public OptionalFieldMapCodec(string name, Codec<T> elementCodec, T defaultValue)
     {
+        ArgumentNullException.ThrowIfNull(elementCodec);
         _name = name;
         _elementCodec = elementCodec;
         _default = defaultValue;
@@ -68,6 +70,7 @@ internal sealed class OptionalFieldMapCodecOptional<T> : AbstractMapCodec<Option
 
     public OptionalFieldMapCodecOptional(string name, Codec<T> elementCodec)
     {
+        ArgumentNullException.ThrowIfNull(elementCodec);
         _name = name;
         _elementCodec = elementCodec;
     }

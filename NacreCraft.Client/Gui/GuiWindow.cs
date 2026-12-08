@@ -57,11 +57,20 @@ public sealed class GuiWindow : GuiContainer
     public int ScaledHeight { get; private set; }
 
     private GuiColor _backgroundColor = GuiColor.FromRgb(30, 30, 30);
+    //BackgroundOpaque false skips the full-window color quad so the world pass stays visible behind the HUD
+    private bool _backgroundOpaque = true;
     //BackgroundColor background color; the setter MarkDirty's so a change re-Renders the whole window and records a new background quad
     public GuiColor BackgroundColor
     {
         get => _backgroundColor;
         set { _backgroundColor = value; MarkDirty(); }
+    }
+
+    //BackgroundOpaque whether the window draws its solid background; false for the in-game HUD
+    public bool BackgroundOpaque
+    {
+        get => _backgroundOpaque;
+        set { _backgroundOpaque = value; MarkDirty(); }
     }
 
     //RenderBackgroundHook screen-level background callback injected by ScreenManager.SetScreen
@@ -449,7 +458,9 @@ public sealed class GuiWindow : GuiContainer
             _renderCache.Clear();
             context.BeginRecording(_renderCache);
             //The background uses ScaledWidth/Height logical pixels; the ToClip conversion uses scaled as the denominator for full coverage
-            context.DrawQuad(0, 0, ScaledWidth, ScaledHeight, BackgroundColor);
+            //The in-game HUD skips it so the terrain rendered into the scene target remains visible
+            if (_backgroundOpaque)
+                context.DrawQuad(0, 0, ScaledWidth, ScaledHeight, BackgroundColor);
             if (trace) Log.Debug("gui window render background done");
             //RenderBackgroundHook draws the screen-level background texture over the solid color
             RenderBackgroundHook?.Invoke(context);

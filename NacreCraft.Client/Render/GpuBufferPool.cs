@@ -48,9 +48,10 @@ public sealed class GpuBufferPool : IDisposable
     private readonly List<GpuBuffer> _inUse = new();
     private bool _disposed;
 
-    //GpuBufferPool(GpuDevice) production uses device.CreateBuffer to create host-visible optimized buffers
+    //GpuBufferPool(GpuDevice) production keeps buffers host visible because the terrain upload path writes through
+    //CommandEncoder.WriteToBuffer instead of a dedicated staging GPU buffer
     public GpuBufferPool(GpuDevice device)
-        : this((size, usage) => device.CreateBuffer(null, usage, size))
+        : this((size, usage) => device.CreateHostVisibleBuffer(size, usage))
     {
         Device = device;
     }

@@ -23,6 +23,10 @@ public static class Program
     //otherwise ServerMain gets resolved early and bypasses the rewrite, bringing up an un-injected NacreCraft.Server.
     public static int Main(string[] args)
     {
+        //Open the file sink before anything logs: the kernel banner carries the build number, and
+        //without this the sink only starts when AppPaths resolves the root after kernel init, so the
+        //banner and every pre-root line were console-only and never reached logs/.
+        Log.SetLogDirectory(AppPaths.LogsDir);
         EarlyCrashGuard.Install();
         EmbeddedAssemblyLoader.Initialize();
         args = PrepareArgs(args);

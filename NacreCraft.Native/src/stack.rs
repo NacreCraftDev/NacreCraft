@@ -1,12 +1,14 @@
-//! Stack overflow handling
+//! Native crash reporting for the faults managed code cannot report
 //!
-//! The CLR treats a stack overflow as unrecoverable: it terminates the process without running another line of managed
-//! code, so a managed crash report for that run can never happen on its own. The handler installed here is reached
-//! through the vectored exception path, which runs ahead of the runtime's own handling, and the pages Windows keeps in
-//! reserve are enough to write a report and, when the managed side registered one, to hand the overflow to a fresh
-//! thread that still has a stack.
+//! .NET treats a hardware fault as a corrupted state: it ends the process without dispatching a managed event, so the
+//! managed crash handler never runs and no ordinary report exists for that run. This module installs the first-chance
+//! exception handler that writes the native report for access violations.
+//!
+//! Stack overflow is deliberately not handled here. Overflow capture now belongs to the runtime's own stack guard (the
+//! modified CLR in NacreCraft.Runtime): a second handler in front of it would only compete for the same first-chance
+//! exception. This component observes access violations and hands control back unchanged.
 
-use crate::{logging, report};
+use crate::{crash, report};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
@@ -14,21 +16,8 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 /// Name recorded as the module that produced a report
 pub const MODULE_NAME: &str = "NacreCraft.Native";
 
-/// EXCEPTION_STACK_OVERFLOW, raised when a thread touches its guard page
-const EXCEPTION_STACK_OVERFLOW: u32 = 0xC000_00FD;
-
-/// EXCEPTION_CONTINUE_SEARCH hands the exception back so the runtime can finish ending the process
-/// The point of this handler is to leave a record first, not to take the overflow over
-const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
-
-/// WAIT_OBJECT_0, the result of a wait that was satisfied
-const WAIT_OBJECT_0: u32 = 0;
-
-/// How long the overflowed thread waits for the managed callback before falling back to the native report
-const CALLBACK_TIMEOUT_MILLIS: u32 = 10_000;
-
-/// The signature the managed side registers, taking the faulting address as its only argument
-pub type StackOverflowCallback = extern "C" fn(usize);
+/// EXCEPTION_CONTINUE_SEARCH hands the exception back so the runtime can finish handling it
+pub const CONTINUE_SEARCH: i32 = 0;
 
 #[repr(C)]
 pub struct ExceptionRecord {
@@ -52,20 +41,14 @@ type VectoredHandler = unsafe extern "system" fn(*mut ExceptionPointers) -> i32;
 extern "system" {
     fn AddVectoredExceptionHandler(first: u32, handler: VectoredHandler) -> *mut c_void;
     fn RemoveVectoredExceptionHandler(handle: *mut c_void) -> u32;
-    fn CreateEventW(attributes: *mut c_void, manual_reset: i32, initial: i32, name: *const u16) -> *mut c_void;
-    fn SetEvent(handle: *mut c_void) -> i32;
-    fn WaitForSingleObject(handle: *mut c_void, milliseconds: u32) -> u32;
-    fn CloseHandle(handle: *mut c_void) -> i32;
-    fn GetCurrentThreadId() -> u32;
 }
 
 static HANDLER: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
-static CALLBACK: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+
+/// Only one report per process: a second fault while the first report is being written would recurse
 static REPORTED: AtomicBool = AtomicBool::new(false);
 
-/// install puts the handler in front of the runtime's own exception handling
-/// Windows uses the vectored exception path, Linux a chained signal handler; the contract is the same on both: record
-/// first, then let the runtime end the process its own way
+/// install puts the crash handler in front of the runtime's own exception handling
 pub fn install() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
@@ -90,7 +73,7 @@ pub fn install() -> Result<(), String> {
 
     #[cfg(not(any(windows, target_os = "linux")))]
     {
-        Err("stack overflow handling is not implemented on this platform".to_string())
+        Err("crash reporting is not implemented on this platform".to_string())
     }
 }
 
@@ -110,23 +93,21 @@ pub fn uninstall() {
     }
 }
 
-/// register_callback stores the managed handler and the directory its reports belong in
-/// The callback runs on a fresh thread, because the thread that overflowed has nothing left to call anything on
-pub fn register_callback(callback: StackOverflowCallback, directory: PathBuf) {
+/// set_report_directory records where reports belong
+/// The managed side calls this at startup so the report follows an output directory override
+pub fn set_report_directory(directory: PathBuf) {
     report::set_directory(directory);
-    CALLBACK.store(callback as *mut c_void, Ordering::SeqCst);
-    logging::write("managed stack overflow callback registered");
 }
 
 #[cfg(windows)]
 unsafe extern "system" fn handle_exception(exception: *mut ExceptionPointers) -> i32 {
     if exception.is_null() {
-        return EXCEPTION_CONTINUE_SEARCH;
+        return CONTINUE_SEARCH;
     }
 
     let record = (*exception).record;
     if record.is_null() {
-        return EXCEPTION_CONTINUE_SEARCH;
+        return CONTINUE_SEARCH;
     }
 
     let code = (*record).code;
@@ -137,66 +118,23 @@ unsafe extern "system" fn handle_exception(exception: *mut ExceptionPointers) ->
     if code == 0xC000_0005 {
         let accessed = (*record).information.get(1).copied().unwrap_or(0);
         if accessed < 0x1_0000 {
-            return EXCEPTION_CONTINUE_SEARCH;
+            return CONTINUE_SEARCH;
         }
     }
 
-    // A stack overflow keeps its own path: it has to run on the pages Windows holds in reserve, and the crash component
-    // formats more text than fits there
-    if code == EXCEPTION_STACK_OVERFLOW {
-        // Only the first one is worth reporting; a second means the reporting path ran out of stack too
-        if REPORTED.swap(true, Ordering::SeqCst) {
-            return EXCEPTION_CONTINUE_SEARCH;
-        }
-        notify_managed(record);
-        return EXCEPTION_CONTINUE_SEARCH;
+    // Stack overflow belongs to the runtime's stack guard in the modified CLR; leave the exception to it
+    if code == 0xC000_00FD {
+        return CONTINUE_SEARCH;
     }
 
     // Everything else the managed side cannot survive goes to the crash component
-    if !crate::crash::handles(code) {
-        return EXCEPTION_CONTINUE_SEARCH;
+    if !crash::handles(code) {
+        return CONTINUE_SEARCH;
     }
 
     if REPORTED.swap(true, Ordering::SeqCst) {
-        return EXCEPTION_CONTINUE_SEARCH;
+        return CONTINUE_SEARCH;
     }
 
-    crate::crash::handle(record, (*exception).context)
-}
-
-/// notify_managed hands the overflow to the managed side when one registered, and records the native report otherwise
-#[cfg(windows)]
-unsafe fn notify_managed(record: *mut ExceptionRecord) {
-    let raw = CALLBACK.load(Ordering::SeqCst);
-    let address = (*record).address as usize;
-    let thread_id = GetCurrentThreadId();
-
-    if raw.is_null() {
-        report::write_stack_overflow("no managed callback was registered", thread_id, address);
-        return;
-    }
-
-    let callback: StackOverflowCallback = std::mem::transmute(raw);
-
-    // A manual-reset event is used instead of a runtime primitive: this code runs with almost no stack left, so it has
-    // to avoid anything that might allocate or take a lock
-    let done = CreateEventW(std::ptr::null_mut(), 1, 0, std::ptr::null());
-    if done.is_null() {
-        report::write_stack_overflow("the completion event could not be created", thread_id, address);
-        return;
-    }
-
-    let completion = done as usize;
-    std::thread::spawn(move || {
-        callback(address);
-        SetEvent(completion as *mut c_void);
-    });
-
-    let waited = WaitForSingleObject(done, CALLBACK_TIMEOUT_MILLIS);
-    if waited != WAIT_OBJECT_0 {
-        // The managed side may be holding a lock the overflowed thread never released, so a timeout is a real outcome
-        report::write_stack_overflow("the managed callback did not finish in time", thread_id, address);
-    }
-
-    CloseHandle(done);
+    crash::handle(record, (*exception).context)
 }

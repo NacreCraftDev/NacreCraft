@@ -1,4 +1,5 @@
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 using NacreCraft.Client.Blaze3d.Systems;
 using NacreCraft.Client.Blaze3d.Buffers;
 using NacreCraft.Client.Blaze3d.Textures;
@@ -38,7 +39,7 @@ using NacreCraft.Client.Resources.Metadata.Gui;
 namespace NacreCraft.Client.Render.World;
 
 //ChunkMeshBuilder chunk mesh generator, maps to vanilla SectionCompiler
-//Iterates the LevelChunkSection's 16³ blocks; for non-empty blocks looks up BakedModel and culls faces by cullface + neighbor BlockRenderShape
+//Iterates the LevelChunkSection's 16鲁 blocks; for non-empty blocks looks up BakedBlockModel and culls faces by cullface + neighbor BlockRenderShape
 //cullface quads: if the neighbor is FullBlock, cull that direction's face; no-cull quads are always rendered
 //Vertex positions come from BlockModelBaker in 0-16 range, normalized to 0-1 by PoseStack scale(1/16) and kept section-local;
 //the shader adds the section origin pushed per draw, so the mesh stays valid wherever the section sits
@@ -48,20 +49,20 @@ namespace NacreCraft.Client.Render.World;
 //Fluid rendering is not included; FluidRenderer is a separate subsystem to be added later
 public sealed class ChunkMeshBuilder
 {
-    private readonly Func<BlockState, BakedModel?> _modelMapper;
+    private readonly Func<BlockState, BakedBlockModel?> _modelMapper;
     private readonly ChunkLightSampler? _lightSampler;
 
     public ChunkMeshBuilder(BlockStateModelMapper modelMapper, ChunkLightSampler? lightSampler = null)
         : this(modelMapper.GetModel, lightSampler) { }
 
     //Func constructor for tests to inject a stub mapping, avoiding a ResourceManager dependency
-    public ChunkMeshBuilder(Func<BlockState, BakedModel?> modelMapper, ChunkLightSampler? lightSampler = null)
+    public ChunkMeshBuilder(Func<BlockState, BakedBlockModel?> modelMapper, ChunkLightSampler? lightSampler = null)
     {
         _modelMapper = modelMapper;
         _lightSampler = lightSampler;
     }
 
-    //Build iterates the section's 16³ blocks to generate mesh data; originX/Y/Z is the section's world base coordinate
+    //Build iterates the section's 16鲁 blocks to generate mesh data; originX/Y/Z is the section's world base coordinate
     //sectionIndex is the section's slot inside its render region, baked into every vertex so the shader can derive the
     //section offset from the region origin instead of a per-section push constant
     //regionCache=null uses the W7 out-of-bounds-as-air logic for compatibility with old unit tests
@@ -117,7 +118,7 @@ public sealed class ChunkMeshBuilder
         for (var z = 0; z < 16; z++)
         {
             var state = section.GetBlockState(x, y, z);
-            if (BlockRenderShapeProvider.GetShape(state) == BlockRenderShape.Empty)
+            if (state.IsAir)
                 continue;
             var model = _modelMapper(state);
             if (model is null)
@@ -132,9 +133,9 @@ public sealed class ChunkMeshBuilder
         return buffers;
     }
 
-    //AddBlockQuads writes the block's BakedModel quads into the buffers by layer + cullface
+    //AddBlockQuads writes the block's BakedBlockModel quads into the buffers by layer + cullface
     private void AddBlockQuads(PoseStack pose, LevelChunkSection section, RenderRegionCache? regionCache,
-        int x, int y, int z, int originX, int originY, int originZ, BakedModel model, ChunkBuildBuffers buffers, int sectionIndex)
+        int x, int y, int z, int originX, int originY, int originZ, BakedBlockModel model, ChunkBuildBuffers buffers, int sectionIndex)
     {
         var instance = new QuadInstance();
         foreach (var layer in model.Layers)
@@ -150,7 +151,7 @@ public sealed class ChunkMeshBuilder
     //regionCache!=null queries the neighbor across sections, otherwise W7 out-of-bounds-as-air
     private void AddCullfaceQuads(PoseStack pose, LevelChunkSection section, RenderRegionCache? regionCache,
         int x, int y, int z, int originX, int originY, int originZ,
-        BakedModel model, RenderLayer layer, ChunkBuildBuffers buffers, QuadInstance instance, int sectionIndex)
+        BakedBlockModel model, RenderLayer layer, ChunkBuildBuffers buffers, QuadInstance instance, int sectionIndex)
     {
         foreach (var dir in AllDirections)
         {
@@ -170,7 +171,7 @@ public sealed class ChunkMeshBuilder
 
     //AddNoCullQuads writes quads without cullface; always rendered and grouped as unassigned
     private void AddNoCullQuads(PoseStack pose, int x, int y, int z, int originX, int originY, int originZ,
-        BakedModel model, RenderLayer layer, ChunkBuildBuffers buffers, QuadInstance instance, int sectionIndex)
+        BakedBlockModel model, RenderLayer layer, ChunkBuildBuffers buffers, QuadInstance instance, int sectionIndex)
     {
         var quads = model.GetNoCullQuads(layer);
         if (quads.Count == 0) return;
@@ -199,7 +200,7 @@ public sealed class ChunkMeshBuilder
         if ((uint)nx >= 16 || (uint)ny >= 16 || (uint)nz >= 16)
             return false;
         var neighbor = section.GetBlockState(nx, ny, nz);
-        return BlockRenderShapeProvider.GetShape(neighbor) == BlockRenderShape.FullBlock;
+        return neighbor.Owner.SolidRender(neighbor);
     }
 
     //GetLightForFace gets the packed light coords at the face's outer neighbor position
@@ -245,3 +246,4 @@ public sealed class ChunkMeshBuilder
         Direction.South, Direction.West, Direction.East
     };
 }
+

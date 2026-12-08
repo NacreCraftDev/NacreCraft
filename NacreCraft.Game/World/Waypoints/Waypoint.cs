@@ -13,6 +13,14 @@ public interface Waypoint
     //Icon waypoint icon: style key plus optional RGB color, maps to vanilla Waypoint.Icon
     public sealed class Icon
     {
+        //StyleKeyCodec serializes a waypoint style key as an identifier, maps to vanilla ResourceKey.codec
+        //It has to be declared before CODEC: static fields initialize in textual order, and CODEC reads this one
+        private static readonly Codec<ResourceKey<WaypointStyleAsset>> StyleKeyCodec =
+            IdentifierCodec.Instance.ComapFlatMap(
+                id => DataResult<ResourceKey<WaypointStyleAsset>>.Success(
+                    ResourceKey<WaypointStyleAsset>.Create(WaypointStyleAssets.ROOT_ID, id)),
+                key => key.Identifier);
+
         //CODEC persistence codec, field names style/color, maps to vanilla CODEC
         public static readonly Codec<Icon> CODEC = RecordCodecBuilder.Of2(
             StyleKeyCodec.FieldOf("style").ForGetter((Icon icon) => icon.Style),
@@ -50,13 +58,6 @@ public interface Waypoint
         //GetOverrideStyle the style the entity transmits, maps to vanilla getOverrideStyle
         private ResourceKey<WaypointStyleAsset> GetOverrideStyle()
             => Style != WaypointStyleAssets.DEFAULT ? Style : WaypointStyleAssets.DEFAULT;
-
-        //StyleKeyCodec serializes a waypoint style key as an identifier, maps to vanilla ResourceKey.codec
-        private static readonly Codec<ResourceKey<WaypointStyleAsset>> StyleKeyCodec =
-            IdentifierCodec.Instance.ComapFlatMap(
-                id => DataResult<ResourceKey<WaypointStyleAsset>>.Success(
-                    ResourceKey<WaypointStyleAsset>.Create(WaypointStyleAssets.ROOT_ID, id)),
-                key => key.Identifier);
     }
 }
 

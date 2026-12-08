@@ -227,7 +227,8 @@ public sealed class MinecraftClient : IDisposable
             var mapper = new BlockStateModelMapper(_resourceManager, loader, baker);
             //Inject the light sampler; mesh vertex light attributes fetch chunk light from ClientLevel
             var builder = new ChunkMeshBuilder(mapper, new ChunkLightSampler(_level));
-            var pool = new GpuBufferPool((size, usage) => _gpuApp.Device.CreateHostVisibleBuffer(size, usage));
+            //The device constructor exposes GpuBufferPool.Device, which RenderRegion needs for its staging uploads
+            var pool = new GpuBufferPool(_gpuApp.Device);
             //Keep mesh building well below the render thread's core budget; fourteen normal-priority workers
             //starved the main thread during the join burst and made the client stall before anything appeared
             _worldDispatcher = new SectionRenderDispatcher(_level, builder, pool,

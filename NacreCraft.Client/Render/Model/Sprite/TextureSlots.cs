@@ -28,18 +28,22 @@ public sealed class TextureSlots
             {
                 var value = entry.Value.GetString() ?? string.Empty;
                 if (value.StartsWith('#')) builder.AddReference(entry.Name, value[1..]);
-                else builder.AddTexture(entry.Name, new Material(Identifier.Parse(value)));
+                else builder.AddTexture(entry.Name, new Material(ParseIdentifier(value)));
             }
             else if (entry.Value.ValueKind == JsonValueKind.Object)
             {
                 var sprite = entry.Value.TryGetProperty("sprite", out var s) ? s.GetString() ?? string.Empty : string.Empty;
                 var force = entry.Value.TryGetProperty("force_translucent", out var f) && f.GetBoolean();
-                builder.AddTexture(entry.Name, new Material(Identifier.Parse(sprite), force));
+                builder.AddTexture(entry.Name, new Material(ParseIdentifier(sprite), force));
             }
         }
 
         return builder.Build();
     }
+
+    //ParseIdentifier supplies the default namespace that model JSON texture values omit
+    private static Identifier ParseIdentifier(string value)
+        => Identifier.Parse(value.Contains(':') ? value : $"minecraft:{value}");
 
     public sealed record Data(IReadOnlyDictionary<string, SlotContents> Values)
     {

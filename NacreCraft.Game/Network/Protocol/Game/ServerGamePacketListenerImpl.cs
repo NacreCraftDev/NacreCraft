@@ -4,6 +4,7 @@ using NacreCraft.Network.Protocol.Cookie;
 using NacreCraft.Network.Protocol.Login;
 using NacreCraft.Network.Protocol.Ping;
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level;
@@ -383,6 +384,14 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         if (!handled) handled = ServerBlockUpdates.UseItemOn(level, Player, pos, face, packet.Hand);
         if (!handled)
         {
+            var heldStack = packet.Hand == InteractionHand.OffHand
+                ? Player.Inventory.GetItem(PlayerInventory.OffhandSlot)
+                : Player.Inventory.GetSelectedItem();
+            if (heldStack.GetItem() is IItemBehaviour behaviour)
+                handled = behaviour.UseOn(level, Player, pos, face, packet.Hand, heldStack) is InteractionResult.SuccessResult;
+        }
+        if (!handled)
+        {
             var hit = packet.BlockHit.Location;
             handled = ServerBlockUpdates.PlaceHeldBlock(level, Players, Player, pos, face, packet.Hand,
                 new NacreCraft.Primitives.Vec3(hit.X - pos.X, hit.Y - pos.Y, hit.Z - pos.Z));
@@ -705,14 +714,21 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
             player.Pitch = xRot;
         }
         //Snowballs, eggs, ender pearls and fireballs are thrown directly, maps to spawnProjectileFromRotation in vanilla SnowballItem.use
-        if (player.Level is PersistentServerLevel level && stack.GetItem() is ProjectileItem projectileItem)
+        if (player.Level is PersistentServerLevel level)
         {
-            projectileItem.Use(level, player, stack);
-            //Creative throws are not consumed, maps to the vanilla abilities.instabuild branch
-            if (player.GameType != GameType.Creative)
+            if (stack.GetItem() is ProjectileItem projectileItem)
             {
-                stack.SetCount(stack.GetCount() - 1);
-                player.ContainerMenu?.SendAllDataToRemote();
+                projectileItem.Use(level, player, stack);
+                //Creative throws are not consumed, maps to the vanilla abilities.instabuild branch
+                if (player.GameType != GameType.Creative)
+                {
+                    stack.SetCount(stack.GetCount() - 1);
+                    player.ContainerMenu?.SendAllDataToRemote();
+                }
+            }
+            else if (stack.GetItem() is IItemBehaviour behaviour)
+            {
+                behaviour.Use(level, player, packet.Hand, stack);
             }
         }
         Log.Debug($"Use item {stack.GetItem().Id} hand={packet.Hand} sequence={packet.Sequence} profile={_profile.Name}");

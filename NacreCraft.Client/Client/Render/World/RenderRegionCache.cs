@@ -1,4 +1,4 @@
-using NacreCraft.Client.Level;
+﻿using NacreCraft.Client.Level;
 using NacreCraft.Client.Render.Model;
 using NacreCraft.Client.Blaze3d.Systems;
 using NacreCraft.Client.Blaze3d.Buffers;
@@ -92,7 +92,7 @@ public sealed class RenderRegionCache
         var nz = worldZ + (int)offset.Z;
         if (!HasSection(nx, ny, nz)) return false;
         var neighbor = GetBlockState(nx, ny, nz);
-        return BlockRenderShapeProvider.GetShape(neighbor) == BlockRenderShape.FullBlock;
+        return neighbor.Owner.SolidRender(neighbor);
     }
 
     //HasSection whether the section for the neighbor coordinates is in the 3x3x3 snapshot and loaded
@@ -109,3 +109,4 @@ public sealed class RenderRegionCache
         return _sections[dx + 1, dy + 1, dz + 1] is not null;
     }
 }
+

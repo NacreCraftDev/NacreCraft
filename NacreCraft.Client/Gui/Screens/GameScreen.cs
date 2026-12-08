@@ -70,6 +70,9 @@ public sealed class GameScreen : Screen
 
     public override string Title => "Game HUD";
 
+    //The HUD overlays the world, so the window background must not paint over the scene target
+    public override bool WantsTransparentBackground => true;
+
     public override void Init()
     {
         var cx = GuiWidth / 2;

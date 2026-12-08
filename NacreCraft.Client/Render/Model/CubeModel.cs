@@ -1,88 +1,34 @@
 using System.Numerics;
-using NacreCraft.Client.Blaze3d.Systems;
-using NacreCraft.Client.Blaze3d.Buffers;
-using NacreCraft.Client.Blaze3d.Textures;
-using NacreCraft.Client.Blaze3d.Shaders;
-using NacreCraft.Client.Blaze3d.Pipeline;
-using NacreCraft.Client.Blaze3d.Vertex;
-using NacreCraft.Client.Blaze3d.Vulkan;
-using NacreCraft.Client.Blaze3d.Platform;
-using NacreCraft.Client.Blaze3d.Font;
-using NacreCraft.Client.Blaze3d.Resource;
-using NacreCraft.Client.Blaze3d.Audio;
-using NacreCraft.Client.Blaze3d.Framegraph;
-using NacreCraft.Client.Blaze3d.Preprocessor;
-using NacreCraft.Client.Blaze3d.Util;
-using NacreCraft.Client.Render;
-using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 using NacreCraft.Client.Render.Texture;
-using NacreCraft.Client.Render.Texture.Atlas;
-using NacreCraft.Client.Render.Item;
-using NacreCraft.Client.Render.Entity;
-using NacreCraft.Client.Render.Entity.State;
-using NacreCraft.Client.Render.State.Gui;
-using NacreCraft.Client.Gui;
-using NacreCraft.Client.Gui.Render;
-using NacreCraft.Client.Gui.Render.State;
-using NacreCraft.Client.Gui.Render.Pip;
-using NacreCraft.Client.Gui.Navigation;
-using NacreCraft.Client.Gui.Layouts;
-using NacreCraft.Client.Gui.Font;
-using NacreCraft.Client.Gui.Font.Providers;
-using NacreCraft.Client.Gui.Font.Glyphs;
-using NacreCraft.Client.Model;
-using NacreCraft.Client.Model.Geom;
-using NacreCraft.Client.Resources.Metadata.Gui;
+using NacreCraft.Client.Render.World;
 
 namespace NacreCraft.Client.Render.Model;
 
-//CubeModel procedural cube model, maps to vanilla ModelPart.Cube.compile
-//Generates 6 face BakedQuads for ItemRenderer to render; the PoC uses procedural geometry instead of loading a JSON model
-//Each face has 4 vertices + UV + face normal (Direction); vertices are counter-clockwise with the front facing out
+//CubeModel procedural cube used by the PoC item renderer until real item models land
 public static class CubeModel
 {
-    //Create generates a BakedQuad list for a cube of side size centered at the origin
-    //UVs map to 0..1 per face; the PoC does no texture atlas chunking
+    private static readonly TextureAtlasSprite DummySprite = new("minecraft:missingno", 0, 0, 1, 1, 1, 1, null);
+
     public static List<BakedQuad> Create(float size)
     {
-        var s = size / 2f;
-        var quads = new List<BakedQuad>(6);
-        //Down -Y
-        quads.Add(new BakedQuad(
-            new Vector3(-s, -s, s), new Vector3(s, -s, s),
-            new Vector3(s, -s, -s), new Vector3(-s, -s, -s),
-            new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(1, 1), new Vector2(0, 1), Direction.Down));
-        //Up +Y
-        quads.Add(new BakedQuad(
-            new Vector3(-s, s, -s), new Vector3(s, s, -s),
-            new Vector3(s, s, s), new Vector3(-s, s, s),
-            new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(1, 1), new Vector2(0, 1), Direction.Up));
-        //North -Z
-        quads.Add(new BakedQuad(
-            new Vector3(-s, -s, -s), new Vector3(s, -s, -s),
-            new Vector3(s, s, -s), new Vector3(-s, s, -s),
-            new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(1, 1), new Vector2(0, 1), Direction.North));
-        //South +Z
-        quads.Add(new BakedQuad(
-            new Vector3(s, -s, s), new Vector3(-s, -s, s),
-            new Vector3(-s, s, s), new Vector3(s, s, s),
-            new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(1, 1), new Vector2(0, 1), Direction.South));
-        //West -X
-        quads.Add(new BakedQuad(
-            new Vector3(-s, -s, -s), new Vector3(-s, -s, s),
-            new Vector3(-s, s, s), new Vector3(-s, s, -s),
-            new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(1, 1), new Vector2(0, 1), Direction.West));
-        //East +X
-        quads.Add(new BakedQuad(
-            new Vector3(s, -s, s), new Vector3(s, -s, -s),
-            new Vector3(s, s, -s), new Vector3(s, s, s),
-            new Vector2(0, 0), new Vector2(1, 0),
-            new Vector2(1, 1), new Vector2(0, 1), Direction.East));
+        var h = size * 0.5f;
+        var material = new BakedQuad.MaterialInfo(DummySprite, ChunkSectionLayer.Cutout, -1, true, 0);
+        var quads = new List<BakedQuad>
+        {
+            Quad(new Vector3(-h, -h, h), new Vector3(-h, -h, -h), new Vector3(h, -h, -h), new Vector3(h, -h, h), Direction.Down, material),
+            Quad(new Vector3(-h, h, -h), new Vector3(-h, h, h), new Vector3(h, h, h), new Vector3(h, h, -h), Direction.Up, material),
+            Quad(new Vector3(h, h, -h), new Vector3(h, -h, -h), new Vector3(-h, -h, -h), new Vector3(-h, h, -h), Direction.North, material),
+            Quad(new Vector3(-h, h, h), new Vector3(-h, -h, h), new Vector3(h, -h, h), new Vector3(h, h, h), Direction.South, material),
+            Quad(new Vector3(-h, h, -h), new Vector3(-h, -h, -h), new Vector3(-h, -h, h), new Vector3(-h, h, h), Direction.West, material),
+            Quad(new Vector3(h, h, h), new Vector3(h, -h, h), new Vector3(h, -h, -h), new Vector3(h, h, -h), Direction.East, material)
+        };
         return quads;
     }
+
+    private static BakedQuad Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Direction direction,
+        BakedQuad.MaterialInfo material)
+        => new(p0, p1, p2, p3,
+            new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0),
+            direction, material);
 }

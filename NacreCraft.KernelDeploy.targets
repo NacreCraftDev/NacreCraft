@@ -1,56 +1,64 @@
+
 <Project>
 
-  <!--The native layer copy rules live on their own so a mod project can import them without the kernel split-->
+  <!-- Native deployment rules are shared with projects that only need native assets. -->
   <Import Project="$(MSBuildThisFileDirectory)NacreCraft.Native.targets" />
 
   <PropertyGroup>
     <KernelDirectoryName Condition="'$(KernelDirectoryName)' == ''">kernel</KernelDirectoryName>
-    <!--The boot layer, the log sink and the hook engine sit beside the executable: the loader needs them before any kernel assembly is resolved-->
+    <LibsDirectoryName Condition="'$(LibsDirectoryName)' == ''">libs</LibsDirectoryName>
+
+    <!-- Assemblies that must remain beside the executable. -->
     <KernelKeepAssemblies Condition="'$(KernelKeepAssemblies)' == ''">NacreCraft;NacreCraft.ModLoader;NacreCraft.Boot;NacreCraft.Logging;NacreCraft.Hook</KernelKeepAssemblies>
     <KernelKeepAssemblies>$(KernelKeepAssemblies);$(AssemblyName)</KernelKeepAssemblies>
+
+    <ManagedDeployScript>$(MSBuildThisFileDirectory)NacreCraft.Deploy.Windows.ps1</ManagedDeployScript>
   </PropertyGroup>
-  <Target Name="DeployKernelAssemblies" AfterTargets="Build">
-    <ItemGroup>
-      <KernelKeepAssembly Include="$(KernelKeepAssemblies)" />
-      <KernelAssemblyToMove Include="$(OutputPath)NacreCraft.*.dll"
-                            Exclude="@(KernelKeepAssembly->'$(OutputPath)%(Identity).dll')" />
-    </ItemGroup>
-    <MakeDir Directories="$(OutputPath)$(KernelDirectoryName)" />
-    <Copy SourceFiles="@(KernelAssemblyToMove)"
-          DestinationFolder="$(OutputPath)$(KernelDirectoryName)"
-          SkipUnchangedFiles="true" />
-    <Delete Files="@(KernelAssemblyToMove)" />
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)NacreCraft.StripKernelDeps.ps1&quot; -DepsPath &quot;$(OutputPath)$(AssemblyName).deps.json&quot; -Keep &quot;$(KernelKeepAssemblies)&quot;"
-          Condition="'$(OS)' == 'Windows_NT' And Exists('$(OutputPath)$(AssemblyName).deps.json')" />
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)NacreCraft.StripKernelDeps.ps1&quot; -DepsPath &quot;$(OutputPath)$(AssemblyName).deps.json&quot; -Keep &quot;$(KernelKeepAssemblies)&quot;"
-          Condition="'$(OS)' != 'Windows_NT' And Exists('$(OutputPath)$(AssemblyName).deps.json')" />
+
+  <!-- Build output deployment -->
+  <Target Name="DeployManagedAssemblies"
+          AfterTargets="Build"
+          Condition="'$(DesignTimeBuild)' != 'true'
+                     And '$(IsCrossTargetingBuild)' != 'true'
+                     And Exists('$(OutputPath)$(AssemblyName).deps.json')">
+
+    <Message Importance="High"
+             Text="[ManagedDeploy] Processing build output: $(OutputPath)" />
+
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ManagedDeployScript)&quot; -DepsPath &quot;$(OutputPath)$(AssemblyName).deps.json&quot; -Keep &quot;$(KernelKeepAssemblies)&quot; -KernelDirectoryName &quot;$(KernelDirectoryName)&quot; -LibsDirectoryName &quot;$(LibsDirectoryName)&quot;"
+          Condition="'$(OS)' == 'Windows_NT'" />
+
+    <Error Condition="'$(OS)' != 'Windows_NT'"
+           Text="NacreCraft managed deployment currently has no script for this platform." />
+
   </Target>
 
-  <!--
-    Publish builds its file list from the references rather than reusing the build output, so the split done after Build
-    does not survive: every NacreCraft.*.dll lands in the publish root again and no kernel folder is created. The same
-    split has to run once more against the publish directory, otherwise a published server starts without its kernel.
-  -->
-  <Target Name="DeployKernelAssembliesToPublish" AfterTargets="Publish">
-    <ItemGroup>
-      <KernelKeepAssembly Include="$(KernelKeepAssemblies)" />
-      <PublishedKernelAssembly Include="$(PublishDir)NacreCraft.*.dll"
-                               Exclude="@(KernelKeepAssembly->'$(PublishDir)%(Identity).dll')" />
-    </ItemGroup>
-    <MakeDir Directories="$(PublishDir)$(KernelDirectoryName)" Condition="'@(PublishedKernelAssembly)' != ''" />
-    <Copy SourceFiles="@(PublishedKernelAssembly)"
-          DestinationFolder="$(PublishDir)$(KernelDirectoryName)"
-          SkipUnchangedFiles="true"
-          Condition="'@(PublishedKernelAssembly)' != ''" />
-    <Delete Files="@(PublishedKernelAssembly)" Condition="'@(PublishedKernelAssembly)' != ''" />
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)NacreCraft.StripKernelDeps.ps1&quot; -DepsPath &quot;$(PublishDir)$(AssemblyName).deps.json&quot; -Keep &quot;$(KernelKeepAssemblies)&quot;"
-          Condition="'$(OS)' == 'Windows_NT' And Exists('$(PublishDir)$(AssemblyName).deps.json')" />
-    <Exec Command="pwsh -NoProfile -File &quot;$(MSBuildThisFileDirectory)NacreCraft.StripKernelDeps.ps1&quot; -DepsPath &quot;$(PublishDir)$(AssemblyName).deps.json&quot; -Keep &quot;$(KernelKeepAssemblies)&quot;"
-          Condition="'$(OS)' != 'Windows_NT' And Exists('$(PublishDir)$(AssemblyName).deps.json')" />
+  <!-- Publish output deployment -->
+  <Target Name="DeployManagedAssembliesToPublish"
+          AfterTargets="Publish"
+          Condition="'$(DesignTimeBuild)' != 'true'
+                     And '$(IsCrossTargetingBuild)' != 'true'
+                     And '$(PublishDir)' != ''
+                     And Exists('$(PublishDir)$(AssemblyName).deps.json')">
+
+    <Message Importance="High"
+             Text="[ManagedDeploy] Processing publish output: $(PublishDir)" />
+
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(ManagedDeployScript)&quot; -DepsPath &quot;$(PublishDir)$(AssemblyName).deps.json&quot; -Keep &quot;$(KernelKeepAssemblies)&quot; -KernelDirectoryName &quot;$(KernelDirectoryName)&quot; -LibsDirectoryName &quot;$(LibsDirectoryName)&quot;"
+          Condition="'$(OS)' == 'Windows_NT'" />
+
+    <Error Condition="'$(OS)' != 'Windows_NT'"
+           Text="NacreCraft managed deployment currently has no script for this platform." />
+
   </Target>
 
-  <Target Name="CleanKernelAssemblies" AfterTargets="Clean">
+  <!-- Clean build output -->
+  <Target Name="CleanManagedAssemblies"
+          AfterTargets="Clean">
+
     <RemoveDir Directories="$(OutputPath)$(KernelDirectoryName)" />
+    <RemoveDir Directories="$(OutputPath)$(LibsDirectoryName)" />
+
   </Target>
 
 </Project>

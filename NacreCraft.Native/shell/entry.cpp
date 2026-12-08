@@ -82,16 +82,10 @@ static bool SameIid(REFIID left, const IID& right)
 extern "C" {
 int32_t ncn_on_initialize(void* profiler_info_unknown);
 void ncn_on_shutdown();
-int32_t ncn_on_jit_compiled(size_t function_id);
-void ncn_on_jit_notifications(bool taken);
 void ncn_on_module_load_finished(uint64_t module_id, int32_t hr_status);
 void ncn_on_module_unload_started(uint64_t module_id);
 int32_t ncn_on_get_rejit_parameters(uint64_t module_id, uint32_t method_def, void* function_control);
-int32_t ncn_should_rewrite_module(const char* simple_name, int32_t ecosystem_reference);
-int32_t ncn_stack_hook_enabled();
-int32_t ncn_stack_hook_ready();
-int32_t ncn_on_method_compiled(size_t function_id, const void* code_start, uint32_t code_size);
-void ncn_on_module_seen(const char* simple_name, int32_t accepted);
+void ncn_on_module_seen(const char* simple_name, int32_t ecosystem_reference);
 int32_t ncn_com_get_class_object(const GUID* rclsid, const GUID* riid, void** ppv_object);
 int32_t ncn_com_can_unload_now();
 }
@@ -104,7 +98,7 @@ static ICorProfilerInfo* g_profiler_info = nullptr;
 //It is taken from the same object during Initialize and released the same way
 static ICorProfilerInfo7* g_profiler_info7 = nullptr;
 
-//Set once Shutdown starts: the runtime can still deliver a JIT notification after that, and both interfaces are
+//Set once Shutdown starts: the runtime can still deliver a module notification after that, and both interfaces are
 //released by then, so every callback that would use them has to look at this first
 static std::atomic<bool> g_shutting_down{false};
 
@@ -113,7 +107,9 @@ static std::atomic<bool> g_shutting_down{false};
 //A process has exactly one profiler, so there is one mask, and setting it twice would have the later call replace the
 //earlier one and silently switch that side off. The union is therefore built here and set once.
 //
-//MONITOR_JIT_COMPILATION is notification only and costs nothing by itself.
+//Module loads carry the assembly list the crash report shows and the names the rewrite engine matches requests
+//against. JIT notifications are not requested: the machine-code stack guard that used them is gone, and overflow
+//capture belongs to the runtime.
 //
 //ReJIT stays off unless NCN_REJIT asks for it, because the runtime refuses ENABLE_REJIT unless ReadyToRun images are
 //given up alongside it and that is where the cost is: corprof.idl spells DISABLE_ALL_NGEN_IMAGES out as keeping every
@@ -121,7 +117,7 @@ static std::atomic<bool> g_shutting_down{false};
 //framework code, which makes that trade pure loss while nothing asks for a rewrite
 static DWORD BuildProfilerEventMask()
 {
-    DWORD mask = COR_PRF_MONITOR_JIT_COMPILATION | COR_PRF_MONITOR_MODULE_LOADS;
+    DWORD mask = COR_PRF_MONITOR_MODULE_LOADS;
 
     const char* rejit = std::getenv("NCN_REJIT");
     if (rejit != nullptr && rejit[0] != '\0' && std::strcmp(rejit, "0") != 0)
@@ -131,7 +127,7 @@ static DWORD BuildProfilerEventMask()
 }
 
 //SetProfilerMask enables the combined mask and reports whether the runtime took it
-//A failure costs the stack guard and every runtime rewrite, so it is surfaced rather than swallowed
+//A failure costs the crash report's assembly list and every runtime rewrite, so it is surfaced rather than swallowed
 static bool SetProfilerMask()
 {
     if (g_profiler_info == nullptr)
@@ -140,20 +136,6 @@ static bool SetProfilerMask()
     const HRESULT hr = g_profiler_info->SetEventMask(BuildProfilerEventMask());
     return SUCCEEDED(hr);
 }
-
-//---- machine-code guard: module filtering and body scan ----
-
-//Method headers belong to the file format rather than the metadata, so their layout is spelled out here
-//ECMA-335 II.25.4.2: the low bits of the first byte pick between the two layouts and the tiny one carries the size
-static const unsigned char IlFatFormat = 0x3;
-
-struct IlFatHeader
-{
-    unsigned short Flags;
-    unsigned short MaxStack;
-    unsigned int CodeSize;
-    unsigned int LocalVarSigTok;
-};
 
 //The prefix every assembly of this ecosystem carries
 static const WCHAR EcosystemNamePrefix[] = NC_WIDE("NacreCraft");
@@ -168,10 +150,7 @@ static std::map<ModuleID, bool> g_ecosystem_modules;
 static std::mutex g_ecosystem_modules_mutex;
 
 //HasEcosystemReference reports whether a module's assembly references anything from this ecosystem
-//
-//The default filter only hooks assemblies that reference this ecosystem: those are the kernel's own assemblies and the
-//mods. A third-party library's entries are not this guard's business, and hooking them would put trampolines on code
-//the kernel never wrote
+//The crash report uses it to separate the kernel and mod assemblies from unrelated libraries
 static bool HasEcosystemReference(ModuleID moduleId)
 {
     {
@@ -240,327 +219,39 @@ static bool HasEcosystemReference(ModuleID moduleId)
     return referenced;
 }
 
-//Whether a module's bodies get the check, worked out once per module
-//
-//Every body that reaches the decision asks the same question, and the answer cannot change for a module; without the
-//cache each compiled method pays for a walk into the assembly metadata plus two calls across the language boundary
-static std::map<ModuleID, bool> g_rewritable_modules;
-static std::mutex g_rewritable_modules_mutex;
-
-//ComputeRewritableModule asks the Rust side whether this module is on the configured list
+//AssemblySimpleNameOf copies the simple name of the module's assembly, answering false when it cannot be read
 //The name is taken from the assembly rather than the file path: a mod can be handed to the runtime as a byte array,
 //which leaves the module with no path at all, while its assembly name is present however it was loaded
-static bool ComputeRewritableModule(ModuleID callerModuleId)
+static bool AssemblySimpleNameOf(ModuleID moduleId, char* buffer, int capacity)
 {
     AssemblyID assemblyId = 0;
-    if (FAILED(g_profiler_info->GetModuleInfo(
-            callerModuleId, nullptr, 0, nullptr, nullptr, &assemblyId)))
+    if (FAILED(g_profiler_info->GetModuleInfo(moduleId, nullptr, 0, nullptr, nullptr, &assemblyId)))
         return false;
 
     WCHAR assemblyName[512];
     ULONG nameLength = 0;
     AppDomainID appDomainId = 0;
-    ModuleID moduleId = 0;
+    ModuleID manifestModuleId = 0;
     if (FAILED(g_profiler_info->GetAssemblyInfo(
-            assemblyId, 512, &nameLength, assemblyName, &appDomainId, &moduleId)))
+            assemblyId, 512, &nameLength, assemblyName, &appDomainId, &manifestModuleId)))
         return false;
 
     //Assembly names are ASCII; anything else is written as a placeholder rather than mistranslated
-    char simpleName[256];
     int length = 0;
-    for (const WCHAR* cursor = assemblyName; *cursor != NC_WIDE('\0') && length < 255; cursor++)
-    {
-        simpleName[length++] = (*cursor < 128) ? static_cast<char>(*cursor) : '?';
-    }
-    simpleName[length] = '\0';
-
-    if (simpleName[0] == '\0')
-        return false;
-
-    //Whether the module belongs to the ecosystem is only weighed when no list is configured, but the shell is the only
-    //side that can read it off the metadata, so it is gathered here either way
-    const bool accepted =
-        ncn_should_rewrite_module(simpleName, HasEcosystemReference(moduleId) ? 1 : 0) != 0;
-
-    //Reported either way so a run shows which assemblies were asked about and which ones the list took
-    ncn_on_module_seen(simpleName, accepted ? 1 : 0);
-    return accepted;
+    for (const WCHAR* cursor = assemblyName; *cursor != NC_WIDE('\0') && length + 1 < capacity; cursor++)
+        buffer[length++] = (*cursor < 128) ? static_cast<char>(*cursor) : '?';
+    buffer[length] = '\0';
+    return length > 0;
 }
 
-//IsRewritableModule answers from the per module cache, computing the verdict the first time a module is asked about
-//Two threads racing on the same module both compute it; the answer does not depend on who wins, so the write is free
-static bool IsRewritableModule(ModuleID moduleId)
+//ReportModuleSeen hands one loaded assembly to the crash report's assembly list
+static void ReportModuleSeen(ModuleID moduleId)
 {
-    {
-        std::lock_guard<std::mutex> guard(g_rewritable_modules_mutex);
-        const auto found = g_rewritable_modules.find(moduleId);
-        if (found != g_rewritable_modules.end())
-            return found->second;
-    }
-
-    const bool accepted = ComputeRewritableModule(moduleId);
-
-    {
-        std::lock_guard<std::mutex> guard(g_rewritable_modules_mutex);
-        g_rewritable_modules[moduleId] = accepted;
-    }
-
-    return accepted;
-}
-
-//---- runaway body scan ----
-
-//Operand widths and branch flags, taken from CoreCLR's own opcode table
-//
-//Stepping over IL means advancing by each instruction's exact width: read an operand as an opcode and the rest of the
-//walk is nonsense. The tokens below stand in for the ones that table uses so it expands into the tables underneath
-//instead of being transcribed by hand, and a token it uses that is missing here fails the build rather than passing
-//silently. The internal entries are left out, they carry no encoding
-#define OPDEF_REAL_OPCODES_ONLY
-#define InlineNone 0
-#define InlineI 4
-#define InlineI8 8
-#define InlineR 8
-#define ShortInlineR 4
-#define InlineBrTarget 4
-#define ShortInlineBrTarget 1
-#define InlineVar 2
-#define ShortInlineVar 1
-#define ShortInlineI 1
-#define InlineType 4
-#define InlineMethod 4
-#define InlineField 4
-#define InlineString 4
-#define InlineSig 4
-#define InlineTok 4
-//switch is the one operand whose width is not fixed; the walk reads it apart itself
-#define InlineSwitch 0
-
-//The one kind worth noticing is a call, the instruction that pushes the frame beginning the next descent. The rest say
-//how an instruction leaves, which this walk does not trace
-#define NEXT 0
-#define BREAK 0
-#define RETURN 0
-#define THROW 0
-#define META 0
-#define BRANCH 1
-#define COND_BRANCH 1
-#define CALL 2
-
-//The bit that value keeps, named here because the tokens above only exist while the table is being expanded
-static const unsigned char IlFlowCall = 2;
-
-struct IlOpcodeInfo
-{
-    unsigned char OperandBytes;
-    unsigned char Flow;
-};
-
-//One row per entry of the vendored table, before it is spread over the two lookups
-struct IlOpcodeRow
-{
-    unsigned char EncodingBytes;
-    unsigned char SecondByte;
-    unsigned char OperandBytes;
-    unsigned char Flow;
-};
-
-static const IlOpcodeRow IlOpcodeRows[] =
-{
-#define OPDEF(canonical, display, pop, push, operand, kind, encoding, first, second, flow) \
-    { encoding, second, operand, flow },
-#define OPALIAS(canonical, display, real)
-#include "opcode.def"
-#undef OPALIAS
-#undef OPDEF
-};
-
-#undef OPDEF_REAL_OPCODES_ONLY
-#undef InlineNone
-#undef InlineI
-#undef InlineI8
-#undef InlineR
-#undef ShortInlineR
-#undef InlineBrTarget
-#undef ShortInlineBrTarget
-#undef InlineVar
-#undef ShortInlineVar
-#undef ShortInlineI
-#undef InlineType
-#undef InlineMethod
-#undef InlineField
-#undef InlineString
-#undef InlineSig
-#undef InlineTok
-#undef InlineSwitch
-#undef NEXT
-#undef BREAK
-#undef CALL
-#undef RETURN
-#undef THROW
-#undef META
-#undef BRANCH
-#undef COND_BRANCH
-
-//The plain map is indexed by the first byte, the prefixed one by the byte after 0xFE
-static IlOpcodeInfo g_ilPlain[256];
-static IlOpcodeInfo g_ilPrefixed[256];
-static std::once_flag g_ilTablesOnce;
-
-//ReadUInt32 reads a little endian four byte operand
-static unsigned int ReadUInt32(const unsigned char* at)
-{
-    return static_cast<unsigned int>(at[0])
-        | (static_cast<unsigned int>(at[1]) << 8)
-        | (static_cast<unsigned int>(at[2]) << 16)
-        | (static_cast<unsigned int>(at[3]) << 24);
-}
-
-//BuildIlOpcodeTables spreads the rows over the two lookups
-static void BuildIlOpcodeTables()
-{
-    for (const IlOpcodeRow& row : IlOpcodeRows)
-    {
-        if (row.EncodingBytes == 1)
-            g_ilPlain[row.SecondByte] = { row.OperandBytes, row.Flow };
-        else
-            g_ilPrefixed[row.SecondByte] = { row.OperandBytes, row.Flow };
-    }
-}
-
-//MayExhaustStack reports whether a body can take part in a descent that never ends
-//
-//Every frame such a descent pushes comes from a call, so a body with no call always returns and a chain of such bodies
-//can never run the stack out. Asking only whether a call is present covers straight and mutual recursion alike, and it
-//needs no idea where the call goes: the interesting cycles pass through an interface, where the token names the
-//interface method rather than whichever implementation is reached
-//
-//A loop is deliberately not a reason to hook. Its frame is taken once at entry and never again, so a body that only
-//loops still returns; the one thing that could grow inside a loop is a stack allocation, and the JIT already probes on
-//every dynamic stack pointer adjustment
-//
-//A body the walk cannot make sense of is taken to be able to. That keeps the hook on it, since an unreadable body is
-//exactly the one whose control flow should not be assumed to terminate
-static bool MayExhaustStack(const unsigned char* code, unsigned int codeSize)
-{
-    std::call_once(g_ilTablesOnce, BuildIlOpcodeTables);
-
-    unsigned int at = 0;
-    while (at < codeSize)
-    {
-        const unsigned char opcode = code[at];
-        const IlOpcodeInfo* info = &g_ilPlain[opcode];
-        unsigned int operandAt = at + 1;
-
-        if (opcode == 0xFE)
-        {
-            if (operandAt >= codeSize)
-                return true;
-            info = &g_ilPrefixed[code[operandAt]];
-            operandAt++;
-        }
-
-        //switch carries a count and that many offsets, so its width is only known once the count has been read
-        if (opcode == 0x45)
-        {
-            if (operandAt + 4 > codeSize)
-                return true;
-
-            const unsigned int targets = ReadUInt32(code + operandAt);
-            const unsigned int tableAt = operandAt + 4;
-            if (targets > (codeSize - tableAt) / 4)
-                return true;
-
-            at = tableAt + targets * 4;
-            continue;
-        }
-
-        if (operandAt + info->OperandBytes > codeSize)
-            return true;
-
-        //The target is not looked at: whatever it names, this is the instruction that pushes the next frame
-        if ((info->Flow & IlFlowCall) != 0)
-            return true;
-
-        at = operandAt + info->OperandBytes;
-    }
-
-    return false;
-}
-
-//---- machine-code stack guard ----
-//The check runs at the machine-code entry. This side only decides which bodies are worth a hook and hands the code
-//address over; decoding, relocation and the trampoline live on the Rust side
-
-//ShouldCheckBody reports whether a body can take part in a descent that never ends
-//
-//A body with no call always returns, so a chain of such bodies cannot run the stack out. Reading the body is all this
-//does; nothing is replaced, and a section table is harmless here because only the code ahead of it is read.
-static bool ShouldCheckBody(ModuleID moduleId, mdMethodDef methodDef)
-{
-    LPCBYTE header = nullptr;
-    ULONG headerSize = 0;
-    if (FAILED(g_profiler_info->GetILFunctionBody(moduleId, methodDef, &header, &headerSize)) || header == nullptr)
-        return false;
-
-    const unsigned char* bytes = reinterpret_cast<const unsigned char*>(header);
-    const unsigned char* code = nullptr;
-    unsigned int codeSize = 0;
-
-    if ((bytes[0] & 0x3) == IlFatFormat)
-    {
-        const IlFatHeader* fat = reinterpret_cast<const IlFatHeader*>(bytes);
-        const unsigned int headerBytes = ((fat->Flags >> 12) & 0xF) * 4;
-        code = bytes + headerBytes;
-        codeSize = fat->CodeSize;
-    }
-    else
-    {
-        codeSize = (bytes[0] >> 2) & 0x3F;
-        code = bytes + 1;
-    }
-
-    //An unreadable body keeps the check: the scan's own rule is that what cannot be understood is assumed to recurse
-    if (codeSize == 0)
-        return true;
-
-    return MayExhaustStack(code, codeSize);
-}
-
-//TryHookCompiledMethod installs the machine-code guard on one freshly compiled body
-//
-//JITCompilationFinished is late enough that the body exists and early enough that no call has reached it through this
-//address yet. The runtime reports every version separately (tier0, tier1, OSR), so each one is offered and the address
-//decides whether it was already handled.
-static void TryHookCompiledMethod(FunctionID functionId)
-{
-    //Shutdown releases the profiling interface, but the runtime can still report one last compilation after that
-    if (g_shutting_down.load() || g_profiler_info == nullptr)
+    char simpleName[256];
+    if (!AssemblySimpleNameOf(moduleId, simpleName, static_cast<int>(sizeof(simpleName))))
         return;
 
-    //Before the managed throw entry is handed over a trip has nowhere to go
-    if (ncn_stack_hook_ready() == 0)
-        return;
-
-    ClassID classId = 0;
-    ModuleID moduleId = 0;
-    mdMethodDef methodDef = 0;
-    if (FAILED(g_profiler_info->GetFunctionInfo(functionId, &classId, &moduleId, &methodDef)))
-        return;
-
-    //Framework assemblies and anything outside the configured set answer from a per-module cache
-    if (!IsRewritableModule(moduleId))
-        return;
-
-    if (!ShouldCheckBody(moduleId, methodDef))
-        return;
-
-    LPCBYTE start = nullptr;
-    ULONG size = 0;
-    if (FAILED(g_profiler_info->GetCodeInfo(functionId, &start, &size)) || start == nullptr || size == 0)
-        return;
-
-    ncn_on_method_compiled(static_cast<size_t>(functionId), start, static_cast<uint32_t>(size));
+    ncn_on_module_seen(simpleName, HasEcosystemReference(moduleId) ? 1 : 0);
 }
 
 namespace nacrecraft_native {
@@ -606,7 +297,7 @@ HRESULT STDMETHODCALLTYPE ComBase::QueryInterface(REFIID riid, void** ppvObject)
     return S_OK;
 }
 
-//Profiler overrides the lifecycle callbacks and the one compilation notification
+//Profiler overrides the lifecycle callbacks and the module notifications the crash report and rewrite engine need
 //Everything else stays on the generated defaults because this profiler subscribes to nothing else
 class Profiler final : public ComBase {
 public:
@@ -628,15 +319,10 @@ public:
         if (result != 0)
             return E_FAIL;
 
-        if (FAILED(hr) || !SetProfilerMask())
-        {
-            //Both the stack check and the rewrite engine depend on the mask, so the Rust side is told it did not take
-            ncn_on_jit_notifications(false);
-        }
-        else
-        {
-            ncn_on_jit_notifications(true);
-        }
+        //The mask carries module loads, which feed the crash report's assembly list and the rewrite engine; a runtime
+        //that refuses it leaves both without events, and the process still runs
+        (void)hr;
+        SetProfilerMask();
         return S_OK;
     }
 
@@ -660,30 +346,13 @@ public:
         return S_OK;
     }
 
-    //JITCompilationStarted only counts bodies now: the guard works on the finished machine code, and the body is still
-    //useful here for the "contains a call" scan done at the finished callback
-    HRESULT STDMETHODCALLTYPE JITCompilationStarted(FunctionID functionId, BOOL fIsSafeToBlock) override
-    {
-        (void)fIsSafeToBlock;
-        ncn_on_jit_compiled(static_cast<size_t>(functionId));
-        return S_OK;
-    }
-
-    //JITCompilationFinished is where the machine-code guard is installed: the body exists and the entry has not been
-    //called through this address yet
-    HRESULT STDMETHODCALLTYPE JITCompilationFinished(FunctionID functionId, HRESULT hrStatus, BOOL fIsSafeToBlock) override
-    {
-        (void)fIsSafeToBlock;
-        if (SUCCEEDED(hrStatus) && ncn_stack_hook_enabled() != 0)
-            TryHookCompiledMethod(functionId);
-        return S_OK;
-    }
-
-    //ModuleLoadFinished is where the rewrite engine learns that a module is in place
-    //Requests wait on this: a module that is not loaded cannot be looked up and its name is not even known
+    //ModuleLoadFinished feeds two things: the assembly list in the crash report and the rewrite engine's module index
+    //Requests wait on the latter: a module that is not loaded cannot be looked up and its name is not even known
     HRESULT STDMETHODCALLTYPE ModuleLoadFinished(ModuleID moduleId, HRESULT hrStatus) override
     {
         ncn_on_module_load_finished(static_cast<uint64_t>(moduleId), static_cast<int32_t>(hrStatus));
+        if (SUCCEEDED(hrStatus))
+            ReportModuleSeen(moduleId);
         return S_OK;
     }
 

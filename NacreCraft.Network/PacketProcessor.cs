@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Linq.Expressions;
 using System.Reflection;
 using NacreCraft.Logging;
 
@@ -99,37 +100,42 @@ public sealed class PacketProcessor : IDisposable
     }
 
     //BuildHandleInvoker builds a delegate (listener, packet) -> calls packet.Handle(listener)
-    //The Handle method is looked up by reflection once and then invoked directly via the delegate to avoid repeated reflection overhead
+    //The Handle method is looked up by reflection once and then compiled into a direct call, so the
+    //per-packet path has neither reflection overhead nor a MethodBase.Invoke frame
     private static Action<object, object> BuildHandleInvoker(Type packetType, Type listenerType)
     {
-        var handleMethod = packetType.GetMethod(
+        var handleMethod = FindHandleMethod(packetType, listenerType);
+        if (handleMethod != null)
+            return CompileHandleInvoker(handleMethod);
+
+        foreach (var iface in listenerType.GetInterfaces())
+        {
+            handleMethod = FindHandleMethod(packetType, iface);
+            if (handleMethod != null)
+                return CompileHandleInvoker(handleMethod);
+        }
+
+        return (_, _) => throw new MissingMethodException(packetType.Name, "Handle(" + listenerType.Name + ")");
+    }
+
+    private static MethodInfo? FindHandleMethod(Type packetType, Type listenerType)
+    {
+        return packetType.GetMethod(
             "Handle",
             BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
             null,
             new[] { listenerType },
             null);
-        if (handleMethod == null)
-        {
-            return (listener, packet) =>
-            {
-                var listenerInterfaces = listener.GetType().GetInterfaces();
-                foreach (var iface in listenerInterfaces)
-                {
-                    var ifaceMethod = packetType.GetMethod(
-                        "Handle",
-                        BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
-                        null,
-                        new[] { iface },
-                        null);
-                    if (ifaceMethod != null)
-                    {
-                        ifaceMethod.Invoke(packet, new[] { listener });
-                        return;
-                    }
-                }
-                throw new MissingMethodException(packetType.Name, "Handle(" + listenerType.Name + ")");
-            };
-        }
-        return (listener, packet) => handleMethod.Invoke(packet, new[] { listener });
+    }
+
+    private static Action<object, object> CompileHandleInvoker(MethodInfo handleMethod)
+    {
+        var listener = Expression.Parameter(typeof(object), "listener");
+        var packet = Expression.Parameter(typeof(object), "packet");
+        var call = Expression.Call(
+            Expression.Convert(packet, handleMethod.DeclaringType!),
+            handleMethod,
+            Expression.Convert(listener, handleMethod.GetParameters()[0].ParameterType));
+        return Expression.Lambda<Action<object, object>>(call, listener, packet).Compile();
     }
 }

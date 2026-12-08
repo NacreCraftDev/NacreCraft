@@ -33,14 +33,17 @@ public static class PlaceCommand
             .Requires(s => s.HasPermission(2));
 
         var feature = LiteralArgumentBuilder<CommandSourceStack>.Literal("feature")
-            .Then(Arg<Identifier>("feature", new ResourceArgument(Registries.CONFIGURED_FEATURE.Identifier))
+            //ResourceKeyArgument, not ResourceArgument: configured_feature is a data-driven registry that is
+            //not in SYNCHRONIZED_REGISTRIES, so the client has no registry to look up when it rebuilds the
+            //command tree. Vanilla uses ResourceKeyArgument.key here for the same reason.
+            .Then(Arg<Identifier>("feature", new ResourceKeyArgument(Registries.CONFIGURED_FEATURE.Identifier))
                 .Executes(context => Fail(context, FeatureUnavailable))
                 .Then(Arg<BlockCoordinates>("pos", BlockPosArgument.BlockPos())
                     .Executes(context => Fail(context, FeatureUnavailable))));
         place.Then(feature);
 
         var jigsaw = LiteralArgumentBuilder<CommandSourceStack>.Literal("jigsaw")
-            .Then(Arg<Identifier>("pool", new ResourceArgument(Registries.TEMPLATE_POOL.Identifier))
+            .Then(Arg<Identifier>("pool", new ResourceKeyArgument(Registries.TEMPLATE_POOL.Identifier))
                 .Then(Arg<Identifier>("target", IdentifierArgument.Id())
                     .Then(Arg<int>("max_depth", IntegerArgumentType.Integer(1, 20))
                         .Executes(context => PlaceJigsaw(context, null))
@@ -49,7 +52,7 @@ public static class PlaceCommand
         place.Then(jigsaw);
 
         var structure = LiteralArgumentBuilder<CommandSourceStack>.Literal("structure")
-            .Then(Arg<Identifier>("structure", new ResourceArgument(Registries.STRUCTURE.Identifier))
+            .Then(Arg<Identifier>("structure", new ResourceKeyArgument(Registries.STRUCTURE.Identifier))
                 .Executes(context => Fail(context, StructureUnavailable))
                 .Then(Arg<BlockCoordinates>("pos", BlockPosArgument.BlockPos())
                     .Executes(context => Fail(context, StructureUnavailable))));
@@ -101,7 +104,7 @@ public static class PlaceCommand
         if (source.Level is not { } level) return Fail(context, "place needs a level context");
         if (GameBootstrap.StructureTemplates is not { } manager) return Fail(context, TemplatesUnavailable);
 
-        var poolId = ResourceArgument.GetResource(context, "pool");
+        var poolId = ResourceKeyArgument.GetResource(context, "pool");
         var startPool = BuiltInRegistries.TEMPLATE_POOL.Get(poolId);
         if (startPool is null) return Fail(context, $"unknown template pool {poolId}");
 

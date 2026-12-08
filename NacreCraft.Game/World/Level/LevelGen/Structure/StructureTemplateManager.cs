@@ -78,7 +78,7 @@ public sealed class StructureTemplateManager
         var loaded = 0;
         foreach (var id in ids)
             if (GetOrLoad(id) is not null) loaded++;
-        Log.Info($"[template] prewarmed {loaded}/{ids.Count} in {Environment.TickCount64 - start}ms");
+        //Log.Info($"[template] prewarmed {loaded}/{ids.Count} in {Environment.TickCount64 - start}ms");
     }
 
     //GetOrCreate returns the cached template, building an empty one in memory when neither the cache nor the packs have it
@@ -137,7 +137,7 @@ public sealed class StructureTemplateManager
             var toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             var total = (readTicks + parseTicks) * toMs;
             if (total > 20.0)
-                Log.Info($"[template] {id} total={(long)total}ms read={(long)(readTicks * toMs)}ms parse={(long)(parseTicks * toMs)}ms");
+                Log.Debug($"[template] {id} total={(long)total}ms read={(long)(readTicks * toMs)}ms parse={(long)(parseTicks * toMs)}ms");
             return template;
         }
         catch (Exception e)

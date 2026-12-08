@@ -112,6 +112,10 @@ public static class ModBootstrap
 
         Log.Info($"Mod init finished: {load.Loaded.Count} loaded, {load.Skipped.Count} skipped");
 
+        //The native crash report cannot see the managed mod set, so it is handed over while the list is still in hand
+        //A build without the loader never reaches this line, and the assembly list remains the only source there
+        NativeModSnapshot.Publish(manager.GetAllMods(), load.Loaded.Count, load.Skipped.Count);
+
         //R1: per-rule results, printed once rewriting has run for both kernel and mod assemblies
         //A rule that never landed gets a line each so it can be pointed at; the ones that landed are only counted, since a
         //large mod set would otherwise flood the log with one line per rule on every start

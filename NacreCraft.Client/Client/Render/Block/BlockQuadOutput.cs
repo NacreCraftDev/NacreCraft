@@ -1,5 +1,7 @@
 using System.Numerics;
+using NacreCraft.Client.Blaze3d.Vertex;
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Model.Geometry;
 
 namespace NacreCraft.Client.Render.Block;
 
@@ -8,3 +10,4 @@ public interface BlockQuadOutput
 {
     void Put(float x, float y, float z, BakedQuad quad, QuadInstance instance);
 }
+
