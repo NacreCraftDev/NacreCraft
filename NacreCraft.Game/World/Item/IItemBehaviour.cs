@@ -14,4 +14,16 @@ public interface IItemBehaviour
 
     InteractionResult UseOn(ServerLevel level, Player player, BlockPos pos, Direction face, InteractionHand hand,
         ItemStack stack) => InteractionResult.Pass;
+
+    //GetUseDuration how long the use action takes, 0 means the item is used instantly, maps to vanilla getUseDuration
+    int GetUseDuration(ItemStack stack, LivingEntity user) => 0;
+
+    //GetUseAnimation the animation shown while using, maps to vanilla getUseAnimation
+    ItemUseAnimation GetUseAnimation(ItemStack stack) => ItemUseAnimation.None;
+
+    //FinishUsing applies the completed use action and returns the resulting stack, maps to vanilla finishUsingItem
+    ItemStack FinishUsing(ServerLevel level, Player player, ItemStack stack) => stack;
+
+    //ReleaseUsing handles an early release, returns whether the use action was consumed, maps to vanilla releaseUsing
+    bool ReleaseUsing(ServerLevel level, Player player, ItemStack stack, int remainingTicks) => false;
 }

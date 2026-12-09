@@ -104,6 +104,10 @@ public sealed class ItemStack : ItemInstance, DataComponentHolder
     //Has whether the stack has the component, maps to vanilla has
     public bool Has(DataComponentType<object> type) => Get<object>(type) is not null;
 
+    //Is whether the item is in the tag, maps to vanilla is(TagKey)
+    //Unbound tags contain nothing, which matches a data pack that did not define the tag
+    public bool Is(TagKey<Item> tag) => !IsEmpty() && GetTypeHolder()!.Is(tag);
+
     //Split takes amount into a new stack and reduces this one, maps to vanilla split
     public ItemStack Split(int amount)
     {

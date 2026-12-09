@@ -21,6 +21,10 @@ public static class HolderSetCodecs
     public static readonly Codec<Holder<MapDecorationType>> MapDecorationTypeRef =
         new HolderRefCodec<MapDecorationType>(BuiltInRegistries.MAP_DECORATION_TYPE);
 
+    //VillagerTradeSet villager trade set used by TradeSet
+    public static readonly Codec<HolderSet<VillagerTrade>> VillagerTradeSet =
+        new HolderSetCodec<VillagerTrade>(BuiltInRegistries.VILLAGER_TRADE);
+
     //ConfiguredCarverSet configured carver set codec used by a biome's carvers field
     public static readonly Codec<HolderSet<ConfiguredWorldCarver>> ConfiguredCarverSet =
         new HolderSetCodec<ConfiguredWorldCarver>(BuiltInRegistries.CONFIGURED_CARVER);

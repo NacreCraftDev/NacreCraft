@@ -16,6 +16,10 @@ public static class MapPostProcessingExtensions
 {
     public static int Id(this MapPostProcessing value) => (int)value;
 
+    //Codec JSON form is the numeric id, maps to the vanilla idMapper codec
+    public static readonly Codec<MapPostProcessing> Codec =
+        Codecs.Int.Xmap(ById, value => value.Id());
+
     public static MapPostProcessing ById(int id) => id is 0 or 1 ? (MapPostProcessing)id : MapPostProcessing.Lock;
 
     public static readonly StreamCodec<FriendlyByteBuf, MapPostProcessing> StreamCodec =

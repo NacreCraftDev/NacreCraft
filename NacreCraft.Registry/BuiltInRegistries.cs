@@ -25,6 +25,18 @@ public static class BuiltInRegistries
     public static readonly Registry<Instrument> INSTRUMENT = RegisterSimple<Instrument>(Registries.INSTRUMENT);
     //SULFUR_CUBE_ARCHETYPE data driven sulfur cube archetype registry, bootstrapped by SulfurCubeArchetypes
     public static readonly Registry<SulfurCubeArchetype> SULFUR_CUBE_ARCHETYPE = RegisterSimple<SulfurCubeArchetype>(Registries.SULFUR_CUBE_ARCHETYPE);
+    //VILLAGER_TRADE/TRADE_SET data driven trading registries
+    public static readonly Registry<VillagerTrade> VILLAGER_TRADE = RegisterSimple<VillagerTrade>(Registries.VILLAGER_TRADE);
+    public static readonly Registry<TradeSet> TRADE_SET = RegisterSimple<TradeSet>(Registries.TRADE_SET);
+    //PIG_VARIANT/PIG_SOUND_VARIANT data driven pig variant registries, bootstrapped by PigVariants/PigSoundVariants
+    public static readonly Registry<PigVariant> PIG_VARIANT = RegisterSimple<PigVariant>(Registries.PIG_VARIANT);
+    public static readonly Registry<PigSoundVariant> PIG_SOUND_VARIANT = RegisterSimple<PigSoundVariant>(Registries.PIG_SOUND_VARIANT);
+    //COW_VARIANT/COW_SOUND_VARIANT data driven cow variant registries, bootstrapped by CowVariants/CowSoundVariants
+    public static readonly Registry<CowVariant> COW_VARIANT = RegisterSimple<CowVariant>(Registries.COW_VARIANT);
+    public static readonly Registry<CowSoundVariant> COW_SOUND_VARIANT = RegisterSimple<CowSoundVariant>(Registries.COW_SOUND_VARIANT);
+    //CHICKEN_VARIANT/CHICKEN_SOUND_VARIANT data driven chicken variant registries
+    public static readonly Registry<ChickenVariant> CHICKEN_VARIANT = RegisterSimple<ChickenVariant>(Registries.CHICKEN_VARIANT);
+    public static readonly Registry<ChickenSoundVariant> CHICKEN_SOUND_VARIANT = RegisterSimple<ChickenSoundVariant>(Registries.CHICKEN_SOUND_VARIANT);
     public static readonly DefaultedRegistry<Item> ITEM = RegisterDefaulted<Item>(Registries.ITEM, "air");
     public static readonly Registry<Potion> POTION = RegisterSimple<Potion>(Registries.POTION);
     //PARTICLE_TYPE has no default value; declared as a writable registry so built-in particle types can be registered in vanilla order at startup

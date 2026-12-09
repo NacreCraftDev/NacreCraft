@@ -7,6 +7,7 @@ using NacreCraft.Game.World.Items.Component.Predicates;
 using NacreCraft.Network;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Registry;
+using ChatComponent = NacreCraft.Network.Chat.Component;
 
 namespace NacreCraft.Game.World.Items;
 
@@ -168,6 +169,78 @@ public static class DataComponents
         new ObjectCodec<Equippable>(Equippable.Codec),
         new ObjectStreamCodec<Equippable>(Equippable.StreamCodec));
 
+    //ITEM_NAME the default display name component, maps to vanilla item_name
+    public static readonly DataComponentType<object> ITEM_NAME = Register(
+        "item_name",
+        new ObjectCodec<ChatComponent>(NacreCraft.Network.Chat.ComponentSerialization.Codec),
+        new ObjectStreamCodec<ChatComponent>(NacreCraft.Network.Chat.ComponentSerialization.StreamCodec));
+
+    //CUSTOM_NAME the anvil-given display name, maps to vanilla custom_name
+    public static readonly DataComponentType<object> CUSTOM_NAME = Register(
+        "custom_name",
+        new ObjectCodec<ChatComponent>(NacreCraft.Network.Chat.ComponentSerialization.Codec),
+        new ObjectStreamCodec<ChatComponent>(NacreCraft.Network.Chat.ComponentSerialization.StreamCodec));
+
+    //LORE the item lore lines, maps to vanilla lore
+    public static readonly DataComponentType<object> LORE = Register(
+        "lore",
+        new ObjectCodec<ItemLore>(ItemLore.Codec),
+        new ObjectStreamCodec<ItemLore>(ItemLore.StreamCodec));
+
+    //RARITY the item rarity, maps to vanilla rarity
+    public static readonly DataComponentType<object> RARITY = Register(
+        "rarity",
+        new ObjectCodec<Rarity>(RarityExtensions.Codec),
+        new ObjectStreamCodec<Rarity>(RarityExtensions.StreamCodec));
+
+    //LODESTONE_TRACKER the lodestone target of a compass, maps to vanilla lodestone_tracker
+    public static readonly DataComponentType<object> LODESTONE_TRACKER = Register(
+        "lodestone_tracker",
+        new ObjectCodec<LodestoneTracker>(LodestoneTracker.Codec),
+        new ObjectStreamCodec<LodestoneTracker>(LodestoneTracker.StreamCodec));
+
+    //BASE_COLOR the base dye color of a shield, maps to vanilla base_color
+    public static readonly DataComponentType<object> BASE_COLOR = Register(
+        "base_color",
+        new ObjectCodec<DyeColor>(DyeColor.Codec),
+        new ObjectStreamCodec<DyeColor>(DyeColor.StreamCodec));
+
+    //DYED_COLOR the leather dye color, maps to vanilla dyed_color
+    public static readonly DataComponentType<object> DYED_COLOR = Register(
+        "dyed_color",
+        new ObjectCodec<DyedItemColor>(DyedItemColor.Codec),
+        new ObjectStreamCodec<DyedItemColor>(DyedItemColor.StreamCodec));
+
+    //MAP_ID the saved map id, maps to vanilla map_id
+    public static readonly DataComponentType<object> MAP_ID = Register(
+        "map_id",
+        IntObjectNbtCodec.Instance,
+        new VarIntObjectCodec());
+
+    //MAP_POST_PROCESSING the map post-processing mode, maps to vanilla map_post_processing
+    public static readonly DataComponentType<object> MAP_POST_PROCESSING = Register(
+        "map_post_processing",
+        new ObjectCodec<MapPostProcessing>(MapPostProcessingExtensions.Codec),
+        new ObjectStreamCodec<MapPostProcessing>(MapPostProcessingExtensions.StreamCodec));
+
+    //CONSUMABLE the consumable behavior, maps to vanilla consumable
+    public static readonly DataComponentType<object> CONSUMABLE = Register(
+        "consumable",
+        new ObjectCodec<Consumable>(Consumable.Codec),
+        new ObjectStreamCodec<Consumable>(Consumable.StreamCodec));
+
+    //WEAPON the combat stats, maps to vanilla weapon
+    public static readonly DataComponentType<object> WEAPON = Register(
+        "weapon",
+        new ObjectCodec<Weapon>(Weapon.Codec),
+        new ObjectStreamCodec<Weapon>(Weapon.StreamCodec));
+
+    //DEATH_PROTECTION the totem death effects, maps to vanilla death_protection
+    public static readonly DataComponentType<object> DEATH_PROTECTION = Register(
+        "death_protection",
+        new ObjectCodec<DeathProtection>(DeathProtection.Codec),
+        new ObjectStreamCodec<DeathProtection>(DeathProtection.StreamCodec));
+
     //Register registers a single component type into BuiltInRegistries.DATA_COMPONENT_TYPE
     private static DataComponentType<object> Register(
         string name, Codec<object>? codec, StreamCodec<RegistryFriendlyByteBuf, object> streamCodec)
@@ -202,19 +275,19 @@ public static class DataComponents
 }
 
 //ObjectStreamCodec adapts the stream codec of a reference type into an object version for DataComponents to register complex components
-internal sealed class ObjectStreamCodec<T> : StreamCodec<RegistryFriendlyByteBuf, object> where T : class
+internal sealed class ObjectStreamCodec<T> : StreamCodec<RegistryFriendlyByteBuf, object>
 {
     private readonly StreamCodec<RegistryFriendlyByteBuf, T> _inner;
 
     public ObjectStreamCodec(StreamCodec<RegistryFriendlyByteBuf, T> inner) => _inner = inner;
 
-    public object Decode(RegistryFriendlyByteBuf buf) => _inner.Decode(buf);
+    public object Decode(RegistryFriendlyByteBuf buf) => _inner.Decode(buf)!;
 
     public void Encode(RegistryFriendlyByteBuf buf, object value) => _inner.Encode(buf, (T)value);
 }
 
 //ObjectCodec adapts the persistence codec of a reference type into an object version, paired with ObjectStreamCodec
-internal sealed class ObjectCodec<T> : ScalarCodec<object> where T : class
+internal sealed class ObjectCodec<T> : ScalarCodec<object>
 {
     private readonly Codec<T> _inner;
 

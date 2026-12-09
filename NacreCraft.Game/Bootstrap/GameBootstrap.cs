@@ -158,6 +158,34 @@ public static class GameBootstrap
             //Spawn conditions are registered by name for the variant spawn-condition dispatch codec
             NacreCraft.Game.World.Entity.Variant.SpawnConditions.Bootstrap(BuiltInRegistries.SPAWN_CONDITION_TYPE);
             Mark("spawn-conditions");
+            //Pig variants and sound variants are data-driven registries; biome tags may not be bound before the data load,
+            //in which case the warm/cold selectors stay empty and only the temperate fallback matches
+            NacreCraft.Game.World.Entity.Animal.Pig.PigVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.PigVariant>(
+                    BuiltInRegistries.PIG_VARIANT));
+            Mark("pig-variants");
+            NacreCraft.Game.World.Entity.Animal.Pig.PigSoundVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.PigSoundVariant>(
+                    BuiltInRegistries.PIG_SOUND_VARIANT));
+            Mark("pig-sound-variants");
+            //Cow variants follow the pig pattern: warm/cold selectors need the biome tag data, temperate falls back to always-match
+            NacreCraft.Game.World.Entity.Animal.Cow.CowVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.CowVariant>(
+                    BuiltInRegistries.COW_VARIANT));
+            Mark("cow-variants");
+            NacreCraft.Game.World.Entity.Animal.Cow.CowSoundVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.CowSoundVariant>(
+                    BuiltInRegistries.COW_SOUND_VARIANT));
+            Mark("cow-sound-variants");
+            //Chicken variants use the same biome-tag selector rule as pig/cow
+            NacreCraft.Game.World.Entity.Animal.Chicken.ChickenVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.ChickenVariant>(
+                    BuiltInRegistries.CHICKEN_VARIANT));
+            Mark("chicken-variants");
+            NacreCraft.Game.World.Entity.Animal.Chicken.ChickenSoundVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.ChickenSoundVariant>(
+                    BuiltInRegistries.CHICKEN_SOUND_VARIANT));
+            Mark("chicken-sound-variants");
             //Dialog input controls are registered by name for the input control dispatch codec
             NacreCraft.Game.Server.Dialog.InputControlTypes.Bootstrap(BuiltInRegistries.INPUT_CONTROL_TYPE);
             Mark("input-control-types");

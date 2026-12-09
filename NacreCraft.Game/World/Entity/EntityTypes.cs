@@ -1,3 +1,6 @@
+using NacreCraft.Game.World.Entity.Animal.Chicken;
+using NacreCraft.Game.World.Entity.Animal.Cow;
+using NacreCraft.Game.World.Entity.Animal.Pig;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Entity;
@@ -15,6 +18,9 @@ public static class EntityTypes
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("pig");
         public override int RawId => 100;
+        //Vanilla pig box 0.9 square
+        public override float Width => 0.9f;
+        public override float Height => 0.9f;
     }
 
     //CowType cow type
@@ -22,6 +28,18 @@ public static class EntityTypes
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("cow");
         public override int RawId => 30;
+        //Vanilla cow box 0.9 x 1.4
+        public override float Width => 0.9f;
+        public override float Height => 1.4f;
+    }
+
+    //MooshroomType mooshroom type, maps to vanilla EntityTypes.MOOSHROOM
+    public sealed class MooshroomType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("mooshroom");
+        public override int RawId => 86;
+        public override float Width => 0.9f;
+        public override float Height => 1.4f;
     }
 
     //ChickenType chicken type
@@ -29,6 +47,9 @@ public static class EntityTypes
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("chicken");
         public override int RawId => 26;
+        //Vanilla chicken box 0.4 x 0.7
+        public override float Width => 0.4f;
+        public override float Height => 0.7f;
     }
 
     //ZombieType zombie type
@@ -189,6 +210,136 @@ public static class EntityTypes
         public override float Height => 0.25f;
     }
 
+    //ArmorStandType armor stand type, maps to vanilla EntityTypes.ARMOR_STAND
+    public sealed class ArmorStandType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("armor_stand");
+        public override int RawId => 5;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.5f;
+        public override float Height => 1.975f;
+    }
+
+    //ItemFrameType item frame type, maps to vanilla EntityTypes.ITEM_FRAME
+    public sealed class ItemFrameType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("item_frame");
+        public override int RawId => 73;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.5f;
+        public override float Height => 0.5f;
+    }
+
+    //GlowItemFrameType glow item frame type, maps to vanilla EntityTypes.GLOW_ITEM_FRAME
+    public sealed class GlowItemFrameType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("glow_item_frame");
+        public override int RawId => 60;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.5f;
+        public override float Height => 0.5f;
+    }
+
+    //PaintingType painting type, maps to vanilla EntityTypes.PAINTING
+    public sealed class PaintingType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("painting");
+        public override int RawId => 93;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.5f;
+        public override float Height => 0.5f;
+    }
+
+    //LeashKnotType leash knot type, maps to vanilla EntityTypes.LEASH_KNOT
+    public sealed class LeashKnotType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("leash_knot");
+        public override int RawId => 76;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.375f;
+        public override float Height => 0.5f;
+    }
+
+    //MannequinType mannequin type, maps to vanilla EntityTypes.MANNEQUIN
+    public sealed class MannequinType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("mannequin");
+        public override int RawId => 83;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.6f;
+        public override float Height => 1.8f;
+    }
+
+    //MinecartType minecart type, maps to vanilla EntityTypes.MINECART
+    public sealed class MinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("minecart");
+        public override int RawId => 85;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
+    //ChestMinecartType chest minecart, maps to vanilla EntityTypes.CHEST_MINECART
+    public sealed class ChestMinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("chest_minecart");
+        public override int RawId => 25;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
+    //FurnaceMinecartType furnace minecart, maps to vanilla EntityTypes.FURNACE_MINECART
+    public sealed class FurnaceMinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("furnace_minecart");
+        public override int RawId => 56;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
+    //HopperMinecartType hopper minecart, maps to vanilla EntityTypes.HOPPER_MINECART
+    public sealed class HopperMinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("hopper_minecart");
+        public override int RawId => 65;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
+    //TntMinecartType TNT minecart, maps to vanilla EntityTypes.TNT_MINECART
+    public sealed class TntMinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("tnt_minecart");
+        public override int RawId => 134;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
+    //SpawnerMinecartType spawner minecart, maps to vanilla EntityTypes.SPAWNER_MINECART
+    public sealed class SpawnerMinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("spawner_minecart");
+        public override int RawId => 122;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
+    //CommandBlockMinecartType command block minecart, maps to vanilla EntityTypes.COMMAND_BLOCK_MINECART
+    public sealed class CommandBlockMinecartType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("command_block_minecart");
+        public override int RawId => 29;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.7f;
+    }
+
     //PlayerType player type, used for player tracking and AddEntity broadcast
     public sealed class PlayerType : EntityType<object>
     {
@@ -298,9 +449,10 @@ public static class EntityTypes
         public override float Height => 0.98f;
     }
 
-    public static readonly PigType PIG = new() { Factory = (type, level) => new Mob(type) };
-    public static readonly CowType COW = new() { Factory = (type, level) => new Mob(type) };
-    public static readonly ChickenType CHICKEN = new() { Factory = (type, level) => new Mob(type) };
+    public static readonly PigType PIG = new() { Factory = (type, level) => new Pig(type) };
+    public static readonly CowType COW = new() { Factory = (type, level) => new Cow(type) };
+    public static readonly MooshroomType MOOSHROOM = new() { Factory = (type, level) => new MushroomCow(type) };
+    public static readonly ChickenType CHICKEN = new() { Factory = (type, level) => new Chicken(type) };
     public static readonly ZombieType ZOMBIE = new() { Factory = (type, level) => new Mob(type) };
     public static readonly ItemType ITEM = new() { Factory = (type, level) => new ItemEntity(type) };
 
@@ -337,6 +489,26 @@ public static class EntityTypes
     public static readonly ShulkerBulletType SHULKER_BULLET = new() { Factory = (type, level) => new ShulkerBullet(type) };
     public static readonly FishingBobberType FISHING_BOBBER = new() { Factory = (type, level) => new FishingHook(type) };
 
+    //Decoration entity types
+    public static readonly ArmorStandType ARMOR_STAND = new() { Factory = (type, level) => new Decoration.ArmorStand(type) };
+    public static readonly ItemFrameType ITEM_FRAME = new() { Factory = (type, level) => new Decoration.ItemFrame(type, NacreCraft.Primitives.BlockPos.Zero, NacreCraft.Primitives.Direction.South) };
+    public static readonly GlowItemFrameType GLOW_ITEM_FRAME = new() { Factory = (type, level) => new Decoration.GlowItemFrame(type, NacreCraft.Primitives.BlockPos.Zero, NacreCraft.Primitives.Direction.South) };
+    public static readonly PaintingType PAINTING = new();
+    public static readonly LeashKnotType LEASH_KNOT = new() { Factory = (type, level) => new Decoration.LeashFenceKnotEntity(type, NacreCraft.Primitives.BlockPos.Zero) };
+    public static readonly MannequinType MANNEQUIN = new();
+
+    //Minecart entity types
+    public static readonly MinecartType MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.Minecart(type, MinecartDrop("minecart")) };
+    public static readonly ChestMinecartType CHEST_MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.MinecartChest(type, MinecartDrop("chest_minecart")) };
+    public static readonly FurnaceMinecartType FURNACE_MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.MinecartFurnace(type, MinecartDrop("furnace_minecart")) };
+    public static readonly HopperMinecartType HOPPER_MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.MinecartHopper(type, MinecartDrop("hopper_minecart")) };
+    public static readonly TntMinecartType TNT_MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.MinecartTNT(type, MinecartDrop("tnt_minecart")) };
+    public static readonly SpawnerMinecartType SPAWNER_MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.MinecartSpawner(type, MinecartDrop("spawner_minecart")) };
+    public static readonly CommandBlockMinecartType COMMAND_BLOCK_MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.MinecartCommandBlock(type, MinecartDrop("command_block_minecart")) };
+
+    private static Func<Item> MinecartDrop(string id)
+        => () => BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace(id))!;
+
     //Projectile subpackage types: spectral arrow, fireballs, wither skull and potion throwables
     public static readonly SpectralArrowType SPECTRAL_ARROW = new() { Factory = (type, level) => new SpectralArrow(type) };
     public static readonly FireballType FIREBALL = new() { Factory = (type, level) => new LargeFireball(type) };
@@ -355,6 +527,7 @@ public static class EntityTypes
     {
         Register(PIG);
         Register(COW);
+        Register(MOOSHROOM);
         Register(CHICKEN);
         Register(ZOMBIE);
         Register(ITEM);
@@ -375,6 +548,19 @@ public static class EntityTypes
         Register(LLAMA_SPIT);
         Register(SHULKER_BULLET);
         Register(FISHING_BOBBER);
+        Register(ARMOR_STAND);
+        Register(ITEM_FRAME);
+        Register(GLOW_ITEM_FRAME);
+        Register(PAINTING);
+        Register(LEASH_KNOT);
+        Register(MANNEQUIN);
+        Register(MINECART);
+        Register(CHEST_MINECART);
+        Register(FURNACE_MINECART);
+        Register(HOPPER_MINECART);
+        Register(TNT_MINECART);
+        Register(SPAWNER_MINECART);
+        Register(COMMAND_BLOCK_MINECART);
         Register(SPECTRAL_ARROW);
         Register(FIREBALL);
         Register(DRAGON_FIREBALL);

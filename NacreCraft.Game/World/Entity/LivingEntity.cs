@@ -340,6 +340,20 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     //--- Travel, maps to the vanilla LivingEntity.travel ---
 
+    //Movement input set by AI controls, maps to vanilla xxa/zza/yya/jumping; Speed already exists above
+    public float Xxa { get; private set; }
+    public float Zza { get; private set; }
+    public float Yya { get; private set; }
+    public bool Jumping { get; private set; }
+
+    public void SetXxa(float value) => Xxa = value;
+    public void SetZza(float value) => Zza = value;
+    public void SetYya(float value) => Yya = value;
+    public void SetSpeed(float value) => Speed = value;
+    public void SetJumping(bool value) => Jumping = value;
+
+    public float GetSpeed() => Speed;
+
     //Travel advances the entity by the movement input, maps to vanilla LivingEntity.travel
     //The fluid and elytra branches need systems that are not wired up yet, so everything falls through to the air branch
     public virtual void Travel(Vec3 input) => TravelInAir(input);

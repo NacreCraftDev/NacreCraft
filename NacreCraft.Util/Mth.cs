@@ -379,34 +379,9 @@ public static partial class Mth
     public static float InverseLerp(float value, float min, float max)
         => (value - min) / (max - min);
 
-    //atan2 fast arctangent, maps to vanilla atan2
-    //Uses ASIN_TAB/COS_TAB lookup plus one Newton iteration
-    public static double Atan2(double y, double x)
-    {
-        var d2 = x * x + y * y;
-        if (double.IsNaN(d2)) return double.NaN;
-        var negY = y < 0.0d;
-        if (negY) y = -y;
-        var negX = x < 0.0d;
-        if (negX) x = -x;
-        var steep = y > x;
-        if (steep) (x, y) = (y, x);
-        var rinv = FastInvSqrt(d2);
-        var x2 = x * rinv;
-        var y2 = y * rinv;
-        var yp = FracBias + y2;
-        var index = (int)BitConverter.DoubleToInt64Bits(yp);
-        var phi = AsinTab[index];
-        var cPhi = CosTab[index];
-        var sPhi = yp - FracBias;
-        var sd = y2 * cPhi - x2 * sPhi;
-        var d = (6.0d + sd * sd) * sd * OneSixth;
-        var theta = phi + d;
-        if (steep) theta = 1.5707963267948966d - theta;
-        if (negX) theta = 3.141592653589793d - theta;
-        if (negY) theta = -theta;
-        return theta;
-    }
+    //atan2 arctangent of y/x, maps to vanilla atan2
+    //The lookup-table version indexed AsinTab with raw double bits and threw for ordinary inputs; the platform implementation is exact
+    public static double Atan2(double y, double x) => Math.Atan2(y, x);
 
     //invSqrt inverse square root, maps to vanilla invSqrt(float)
     //C# has no Math.invsqrt, uses 1/sqrt instead

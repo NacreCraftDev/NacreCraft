@@ -127,7 +127,8 @@ public sealed class Reference<T> : Holder<T> where T : class
 
     public bool Is(Predicate<ResourceKey<T>> predicate) => predicate(Key);
 
-    public bool Is(TagKey<T> tag) => BoundTags.Contains(tag);
+    //Tags may not be bound before the tag reload listener runs; an unbound tag set contains nothing
+    public bool Is(TagKey<T> tag) => _tags?.Contains(tag) ?? false;
 
     public bool Is(Holder<T> holder) => holder.Is(Key);
 

@@ -67,6 +67,13 @@ public static class EntityDataSerializers
     public const int OptionalBlockStateId = 15;
     public const int OptionalUnsignedIntId = 19;
     public const int Pose = 20;
+    //21/22 are the cat variant serializers, 25-27 the wolf/frog serializers, unregistered until their packages land
+    public const int CowVariantId = 23;
+    public const int CowSoundVariantId = 24;
+    public const int PigVariantId = 28;
+    public const int PigSoundVariantId = 29;
+    public const int ChickenVariantId = 30;
+    public const int ChickenSoundVariantId = 31;
 
     private static readonly Dictionary<int, IEntityDataSerializer> ById = new();
 
@@ -126,7 +133,41 @@ public static class EntityDataSerializers
             (buf, value) => buf.WriteVarInt(value < 0 ? 0 : value + 1)));
         Register(new EntityDataSerializer<int>(Pose,
             buf => buf.ReadVarInt(), (buf, value) => buf.WriteVarInt(value)));
+        Register(new EntityDataSerializer<Holder<NacreCraft.Registry.CowVariant>>(CowVariantId,
+            buf => ReadRegistryHolder(buf, Registries.COW_VARIANT),
+            (buf, value) => WriteRegistryHolder(buf, Registries.COW_VARIANT, value)));
+        Register(new EntityDataSerializer<Holder<NacreCraft.Registry.CowSoundVariant>>(CowSoundVariantId,
+            buf => ReadRegistryHolder(buf, Registries.COW_SOUND_VARIANT),
+            (buf, value) => WriteRegistryHolder(buf, Registries.COW_SOUND_VARIANT, value)));
+        Register(new EntityDataSerializer<Holder<NacreCraft.Registry.PigVariant>>(PigVariantId,
+            buf => ReadRegistryHolder(buf, Registries.PIG_VARIANT),
+            (buf, value) => WriteRegistryHolder(buf, Registries.PIG_VARIANT, value)));
+        Register(new EntityDataSerializer<Holder<NacreCraft.Registry.PigSoundVariant>>(PigSoundVariantId,
+            buf => ReadRegistryHolder(buf, Registries.PIG_SOUND_VARIANT),
+            (buf, value) => WriteRegistryHolder(buf, Registries.PIG_SOUND_VARIANT, value)));
+        Register(new EntityDataSerializer<Holder<NacreCraft.Registry.ChickenVariant>>(ChickenVariantId,
+            buf => ReadRegistryHolder(buf, Registries.CHICKEN_VARIANT),
+            (buf, value) => WriteRegistryHolder(buf, Registries.CHICKEN_VARIANT, value)));
+        Register(new EntityDataSerializer<Holder<NacreCraft.Registry.ChickenSoundVariant>>(ChickenSoundVariantId,
+            buf => ReadRegistryHolder(buf, Registries.CHICKEN_SOUND_VARIANT),
+            (buf, value) => WriteRegistryHolder(buf, Registries.CHICKEN_SOUND_VARIANT, value)));
     }
+
+    //ReadRegistryHolder reads a registry element id and wraps it back as a holder, maps to vanilla holderRegistry decoding
+    private static Holder<T> ReadRegistryHolder<T>(RegistryFriendlyByteBuf buf,
+        ResourceKey<Registry<T>> registryKey) where T : class
+    {
+        var registry = buf.Lookup(registryKey);
+        var id = buf.ReadVarInt();
+        var value = registry.ById(id)
+            ?? throw new InvalidOperationException($"Missing {registryKey} id {id}");
+        return registry.WrapAsHolder(value);
+    }
+
+    //WriteRegistryHolder writes the registry id of the held value, maps to vanilla holderRegistry encoding
+    private static void WriteRegistryHolder<T>(RegistryFriendlyByteBuf buf, ResourceKey<Registry<T>> registryKey,
+        Holder<T> value) where T : class
+        => buf.WriteVarInt(buf.Lookup(registryKey).GetIdOrThrow(value.Value));
 
     //Register adds a serializer under its own id; a duplicate id replaces the previous entry only during startup wiring
     public static void Register<T>(EntityDataSerializer<T> serializer) => ById[serializer.Id] = serializer;

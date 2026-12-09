@@ -67,6 +67,12 @@ public readonly struct Vec3 : IEquatable<Vec3>
     //distanceTo distance to the target
     public double DistanceTo(Vec3 other) => Subtract(other).Length();
 
+    //dot product, maps to vanilla Vec3.dot
+    public double Dot(Vec3 other) => X * other.X + Y * other.Y + Z * other.Z;
+
+    //closerThan whether the distance to the other point is under the limit, maps to vanilla Vec3.closerThan
+    public bool CloserThan(Vec3 other, double distance) => DistanceToSqr(other) < distance * distance;
+
     public double DistanceToSqr(Vec3 other)
     {
         var dx = X - other.X;

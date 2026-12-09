@@ -84,4 +84,6 @@ public sealed class CrossbowItem(string name) : ProjectileWeaponItem(name)
     public override Predicate<ItemStack> GetAllSupportedProjectiles() => ArrowOrFirework;
 
     public override int GetDefaultProjectileRange() => 8;
+
+    public override ItemUseAnimation GetUseAnimation(ItemStack stack) => ItemUseAnimation.Crossbow;
 }

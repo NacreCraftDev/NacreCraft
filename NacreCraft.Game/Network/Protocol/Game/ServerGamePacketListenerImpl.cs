@@ -175,6 +175,9 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
                 Log.Debug($"Drop item stack profile={_profile.Name} drop={drop?.EntityId}");
                 return;
             }
+            case ServerboundPlayerActionPacket.ActionType.ReleaseUseItem:
+                Player.ReleaseUsingItem();
+                return;
         }
     }
 
@@ -728,7 +731,9 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
             }
             else if (stack.GetItem() is IItemBehaviour behaviour)
             {
-                behaviour.Use(level, player, packet.Hand, stack);
+                var result = behaviour.Use(level, player, packet.Hand, stack);
+                if (result is InteractionResult.SuccessResult && behaviour.GetUseDuration(stack, player) > 0)
+                    player.StartUsingItem(packet.Hand);
             }
         }
         Log.Debug($"Use item {stack.GetItem().Id} hand={packet.Hand} sequence={packet.Sequence} profile={_profile.Name}");

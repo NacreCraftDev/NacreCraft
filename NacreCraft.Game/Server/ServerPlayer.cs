@@ -35,6 +35,57 @@ public sealed class ServerPlayer : Player
     public GameProfile Profile { get; }
     public Connection Connection { get; }
 
+    //_usingItemHand hand currently running a timed use action, null when idle
+    private InteractionHand? _usingItemHand;
+    private int _useItemRemainingTicks;
+
+    public bool IsUsingItem => _usingItemHand is not null;
+
+    public InteractionHand? UsingItemHand => _usingItemHand;
+
+    public ItemStack GetUseItem()
+        => _usingItemHand is { } hand ? GetItemInHand(hand) : ItemStack.Empty;
+
+    public int GetUseItemRemainingTicks() => _useItemRemainingTicks;
+
+    //StartUsingItem begins a timed use action, maps to vanilla startUsingItem
+    public void StartUsingItem(InteractionHand hand)
+    {
+        var stack = GetItemInHand(hand);
+        _usingItemHand = hand;
+        _useItemRemainingTicks = stack.GetItem() is IItemBehaviour behaviour
+            ? behaviour.GetUseDuration(stack, this)
+            : 0;
+    }
+
+    public void StopUsingItem()
+    {
+        _usingItemHand = null;
+        _useItemRemainingTicks = 0;
+    }
+
+    //ReleaseUsingItem lets the item react to an early release, maps to vanilla releaseUsingItem
+    public void ReleaseUsingItem()
+    {
+        if (_usingItemHand is { } hand && GetItemInHand(hand).GetItem() is IItemBehaviour behaviour
+                                         && Level is PersistentServerLevel level)
+        {
+            behaviour.ReleaseUsing(level, this, GetItemInHand(hand), _useItemRemainingTicks);
+        }
+        StopUsingItem();
+    }
+
+    //TickUsingItem counts the use action down and finishes it, maps to the useItemRemainingTicks branch of LivingEntity.tick
+    private void TickUsingItem()
+    {
+        if (_usingItemHand is not { } hand) return;
+        if (--_useItemRemainingTicks > 0) return;
+        var stack = GetItemInHand(hand);
+        if (stack.GetItem() is IItemBehaviour behaviour && Level is PersistentServerLevel level)
+            SetItemInHand(hand, behaviour.FinishUsing(level, this, stack));
+        StopUsingItem();
+    }
+
     //Server the owning server, assigned when the player enters the world
     //Vanilla reaches it through level.getServer(); NC levels carry no server reference, so the player keeps the link the food and difficulty
     //lookups need instead. Null for a detached player instance
@@ -183,6 +234,9 @@ public sealed class ServerPlayer : Player
         IsSneaking = value;
         SyncSharedState();
     }
+
+    //IsSecondaryUseActive the sneak key doubles as the secondary use key, maps to vanilla isSecondaryUseActive
+    public override bool IsSecondaryUseActive() => IsSneaking;
 
     //SyncSharedState writes the shared flags and pose into metadata; Set only bumps the version when the value changed
     private void SyncSharedState()
@@ -510,6 +564,7 @@ public sealed class ServerPlayer : Player
         TickCamera();
             //Mob effects decrement duration every tick; expired ones are removed automatically and synced to the client
         TickEffects();
+        TickUsingItem();
             //Hunger simulation: exhaustion drains saturation and food, high food regenerates health, an empty bar starves
             //Maps to the foodData.tick call in the vanilla ServerPlayer.doTick body
         Food.Tick(this);

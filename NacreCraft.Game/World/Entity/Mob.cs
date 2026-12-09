@@ -1,9 +1,12 @@
+using NacreCraft.Game.World.Entity.Ai;
+using NacreCraft.Game.World.Entity.Ai.Navigation;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Pathfinder;
 using NacreCraft.Nbt;
 using NacreCraft.Registry;
 using NacreCraft.Registry.EntityAttribute;
+using NacreCraft.Storage;
 using NacreCraft.Util;
 using NacreCraft.Util.Random;
 //The attribute constants class shares a name with the Attributes instance property on Entity, so referencing the constants needs an alias
@@ -26,12 +29,95 @@ public class Mob : LivingEntity
     private readonly HashSet<EquipmentSlot> _guaranteedDrops = new();
     private RandomSource? _random;
 
+    //GoalSelector the mob's behavior goals, maps to vanilla goalSelector
+    public GoalSelector GoalSelector { get; } = new();
+
+    //TargetSelector the mob's target selection goals, maps to vanilla targetSelector
+    public GoalSelector TargetSelector { get; } = new();
+
+    //MoveControl/LookControl/JumpControl the mob's movement, look and jump controls
+    public MoveControl MoveControl { get; }
+    public LookControl LookControl { get; }
+    public JumpControl JumpControl { get; }
+
+    //Navigation the path navigation, created lazily once the level is known
+    private PathNavigation? _navigation;
+
+    public PathNavigation? NavigationOrNull => _navigation;
+
     //Mob constructor, the entity type is passed at registry registration and determines the registry name and network index
     //The attribute map is looked up by type from DefaultAttributes, all species differences live there, an unregistered type falls back to an empty map
     public Mob(EntityType<object> type)
     {
         _type = type;
         SetAttributes(new AttributeMap(DefaultAttributes.GetSupplier(type) ?? AttributeSupplier.Empty));
+        MoveControl = new MoveControl(this);
+        LookControl = new LookControl(this);
+        JumpControl = new JumpControl(this);
+        RegisterGoals();
+    }
+
+    //RegisterGoals lets each species add its goals, maps to vanilla registerGoals
+    protected virtual void RegisterGoals()
+    {
+    }
+
+    public GoalSelector GetGoalSelector() => GoalSelector;
+
+    public MoveControl GetMoveControl() => MoveControl;
+
+    public LookControl GetLookControl() => LookControl;
+
+    public JumpControl GetJumpControl() => JumpControl;
+
+    //GetNavigation returns the path navigation, creating it once the level is available, maps to vanilla getNavigation
+    public virtual PathNavigation GetNavigation()
+    {
+        if (_navigation is not null) return _navigation;
+        if (Level is not ServerLevel level)
+            throw new InvalidOperationException("Mob has no server level yet, navigation cannot be created");
+        return _navigation = CreateNavigation(level);
+    }
+
+    //CreateNavigation builds the navigation implementation, ground walking by default
+    protected virtual PathNavigation CreateNavigation(ServerLevel level) => new GroundPathNavigation(this, level);
+
+    public virtual int GetHeadRotSpeed() => 10;
+
+    public virtual int GetMaxHeadXRot() => 40;
+
+    public virtual int GetMaxHeadYRot() => 75;
+
+    //Tick runs the level tick then the server AI step, maps to the vanilla split between Entity.tick and LivingEntity.aiStep
+    public override void Tick()
+    {
+        base.Tick();
+        if (Level is ServerLevel && !NoAi) ServerAiStep();
+    }
+
+    //ServerAiStep runs selectors every other tick and ticks all running goals, maps to vanilla serverAiStep
+    protected virtual void ServerAiStep()
+    {
+        if ((TickCount + EntityId) % 2 == 0)
+        {
+            TargetSelector.Tick();
+            GoalSelector.Tick();
+        }
+        else
+        {
+            TargetSelector.TickRunningGoals(false);
+            GoalSelector.TickRunningGoals(false);
+        }
+        GetNavigation().Tick();
+        CustomServerAiStep();
+        MoveControl.Tick();
+        LookControl.Tick();
+        JumpControl.Tick();
+    }
+
+    //CustomServerAiStep species-specific AI work run after the selectors, maps to vanilla customServerAiStep
+    protected virtual void CustomServerAiStep()
+    {
     }
 
     //A living entity's gravity/knockback resistance/safe fall distance/fall damage multiplier/step height all go through attributes

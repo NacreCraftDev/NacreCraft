@@ -215,6 +215,9 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
 
     public bool IsPassenger => _vehicle is not null;
 
+    //IsVehicle whether the entity carries passengers, maps to vanilla isVehicle
+    public bool IsVehicle => _passengers.Count > 0;
+
     public Entity? GetFirstPassenger() => _passengers.Count > 0 ? _passengers[0] : null;
 
     public bool HasPassenger(Entity entity) => _passengers.Contains(entity);

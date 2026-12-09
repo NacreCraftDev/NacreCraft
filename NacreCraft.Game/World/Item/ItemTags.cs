@@ -19,4 +19,16 @@ public static class ItemTags
     public static readonly TagKey<Item> RepairsTurtleHelmet = Create("repairs_turtle_helmet");
     public static readonly TagKey<Item> RepairsNetheriteArmor = Create("repairs_netherite_armor");
     public static readonly TagKey<Item> RepairsWolfArmor = Create("repairs_wolf_armor");
+
+    //PigFood items a pig follows and breeds with, maps to vanilla PIG_FOOD
+    public static readonly TagKey<Item> PigFood = Create("pig_food");
+
+    //CowFood items a cow follows and breeds with, maps to vanilla COW_FOOD
+    public static readonly TagKey<Item> CowFood = Create("cow_food");
+
+    //ChickenFood items a chicken follows and breeds with, maps to vanilla CHICKEN_FOOD
+    public static readonly TagKey<Item> ChickenFood = Create("chicken_food");
+
+    //Saddles items usable as a saddle, maps to vanilla SADDLES
+    public static readonly TagKey<Item> Saddles = Create("saddles");
 }

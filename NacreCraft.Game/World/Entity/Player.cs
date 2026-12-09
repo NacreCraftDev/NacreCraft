@@ -114,6 +114,10 @@ public class Player : LivingEntity
     public void SetItemInHand(InteractionHand hand, ItemStack stack)
         => SetItemSlot(hand == InteractionHand.MainHand ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND, stack);
 
+    //IsSecondaryUseActive whether the secondary use key is held, maps to vanilla isSecondaryUseActive
+    //The input state lives on ServerPlayer, the base player reports false
+    public virtual bool IsSecondaryUseActive() => false;
+
     //AddAdditionalSaveData writes the hunger state alongside the living fields, maps to Player.addAdditionalSaveData
     protected override void AddAdditionalSaveData(CompoundTag tag)
     {
@@ -149,6 +153,9 @@ public class Player : LivingEntity
 
     //GetSoundSource player sounds play in the players category, maps to vanilla Player.getSoundSource
     public override SoundSource GetSoundSource() => SoundSource.Players;
+
+    //IsTextFilteringEnabled whether the client asked for filtered chat text; the client information flag is not stored on the player yet
+    public virtual bool IsTextFilteringEnabled() => false;
 
     //PreviewInventory hotbar preview data, hotbar 0-8, main inventory 9-35
     //Production fills the real inventory from network packets; this stays a client-side preview until then
