@@ -250,6 +250,8 @@ public static partial class Blocks
         RegisterTypesWave1(real);
         //Priority 2 falling/landing, lightning, cauldron drip and copper families, see Blocks.Priority2.cs
         RegisterTypesPriority2(real);
+        //EndGatewayBlock, see Blocks.EndGateway.cs
+        RegisterEndGateway(real);
         //The extension sections of the table carry the default state overrides from vanilla registerDefaultState, the placement facing category and light occlusion
         //Real block classes are injected too, so placeholders and implementations do not end up with two different sets of default states
         //Block registration is the largest startup step; split its budget into table parsing, property application,

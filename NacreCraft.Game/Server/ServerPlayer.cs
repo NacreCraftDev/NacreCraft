@@ -547,6 +547,14 @@ public sealed class ServerPlayer : Player
         Connection.Send(new ClientboundPlayerPositionPacket(x, y, z, Yaw, Pitch, 0, 0));
     }
 
+    //TeleportTo moves the player with an explicit rotation, used by portal transitions that set facing
+    public void TeleportTo(Vec3 position, float yRot, float xRot)
+    {
+        YRot = yRot;
+        XRot = xRot;
+        TeleportTo(position.X, position.Y, position.Z);
+    }
+
     private long _keepAliveSentAt;
     private long _keepAliveId;
     private bool _keepAlivePending;

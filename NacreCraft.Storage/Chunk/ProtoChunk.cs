@@ -92,6 +92,10 @@ public class ProtoChunk : ChunkAccess
 
     //GetSectionsInternal exposes the section array to the LevelChunk subclass
     protected LevelChunkSection[] GetSectionsInternal() => _sections;
+
+    //BlockEntityTags block entity NBT carried by the chunk before live block entities are attached
+    //Client decode uses it to populate local block entities; server worldgen queues pending block entities here and restores them on chunk load
+    public List<NacreCraft.Nbt.CompoundTag>? BlockEntityTags { get; set; }
 }
 
 //LevelChunk, full chunk, maps to vanilla net.minecraft.world.level.chunk.LevelChunk
@@ -100,9 +104,6 @@ public class ProtoChunk : ChunkAccess
 public partial class LevelChunk : ProtoChunk
 {
     public object? Level { get; }
-    //BlockEntityTags, block entity NBT brought back by decoding the network chunk packet, so the client can populate local block entities
-    //The server chunk does not use this field; it goes through the level-level block entity collection
-    public List<NacreCraft.Nbt.CompoundTag>? BlockEntityTags { get; set; }
 
     public LevelChunk(ChunkPos pos, int minSectionY, int sectionsCount,
         Func<PalettedContainer<BlockState>> statesFactory,

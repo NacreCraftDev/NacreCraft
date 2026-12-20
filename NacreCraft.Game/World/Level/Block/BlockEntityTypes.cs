@@ -140,6 +140,26 @@ public static class BlockEntityTypes
 
     public static readonly DropperType DROPPER = new();
 
+    //EndPortalType end portal block entity type, index 14 in vanilla BlockEntityTypes declaration order
+    public sealed class EndPortalType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("end_portal");
+        public override int RawId => 14;
+        public override BlockEntity Create(BlockPos pos) => new TheEndPortalBlockEntity(pos);
+    }
+
+    //EndGatewayType end gateway block entity type, index 22 in vanilla BlockEntityTypes declaration order
+    public sealed class EndGatewayType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("end_gateway");
+        public override int RawId => 22;
+        public override BlockEntity Create(BlockPos pos) => new TheEndGatewayBlockEntity(pos);
+    }
+
+    public static readonly EndPortalType END_PORTAL = new();
+
+    public static readonly EndGatewayType END_GATEWAY = new();
+
     //SculkSensorType sculk sensor block entity type, maps to vanilla BlockEntityTypes.SCULK_SENSOR
     public sealed class SculkSensorType : BlockEntityType
     {
@@ -202,6 +222,8 @@ public static class BlockEntityTypes
         Register(PISTON);
         Register(DISPENSER);
         Register(DROPPER);
+        Register(END_PORTAL);
+        Register(END_GATEWAY);
         Register(SCULK_SENSOR);
         Register(SCULK_CATALYST);
         Register(SCULK_SHRIEKER);

@@ -137,6 +137,11 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
     //OnChunkLoaded, wiring after chunk load completion; read entities and register the scheduled tick container
     private void OnChunkLoaded(ChunkPos pos)
     {
+        if (GetLoadedChunk(pos) is ProtoChunk proto && proto.BlockEntityTags is { Count: > 0 } pending)
+        {
+            BlockEntityBridge?.Restore(pos, pending);
+            proto.BlockEntityTags = null;
+        }
         LoadChunkEntities(pos);
         EnsureChunkTicksRegistered(pos);
     }

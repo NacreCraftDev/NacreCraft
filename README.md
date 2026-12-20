@@ -1,40 +1,8 @@
 # NacreCraft
 
-An open-source server reimplemented in C# that matches vanilla Minecraft 26.2 exactly, with a client built on the same code. Runs on .NET 10.
+An open-source Minecraft implementation written in C#. Almost everything is essentially ported over, with a small amount of decompilation involved, though the bulk of the code is written in idiomatic C#.
 
-It is an equivalent implementation, not a derivative of Minecraft and not a replacement for it. Nothing is translated line by line from the original Java, and nothing is decompiled. Each subsystem is written against C# idioms — `readonly struct`, `Span<T>`, source generators, `AssemblyLoadContext` — while keeping observable behavior identical: the same NBT bytes, the same registry ids, the same chunk files, the same packet layouts, the same DFU upgrade paths.
-
-## Capabilities
-
-**Data formats**
-
-- **NBT** — all 13 tag types, big-endian, GZIP, streaming readers plus the full visitor set, `NbtOps` bridging into `Codec`, and an SNBT grammar. Round-trips match 26.2 byte for byte.
-- **DFU** — the data fixer upper in pure C#: higher-kinded simulation through `K1`/`K2`/`App`/`Kind1` and a Profunctor optics layer, the V1_21 schemas and their fixes.
-
-**World**
-
-- **Storage** — MCA region files, `SimpleBitStorage`, all four `PalettedContainer` strategies, and an `IOWorker` with a three-priority preemptive async scheduler behind the `ChunkSource` / `ChunkHolder` / `ChunkMap` pipeline. Chunk data, scheduled block and fluid ticks, lighting and saved data all round-trip through the same on-disk formats the original uses.
-- **Registry** — `Identifier` as a value type, a per-`T` `ResourceKey<T>` intern pool, two-phase `Direct` / `Reference` `Holder<T>` binding.
-
-**Networking**
-
-- **Network** — `ClientConnection` / `ServerConnection` state machines, `Varint` / `Varlong` codecs, packet compression, and the full handshake, status, login, configuration and play protocol surface.
-
-**Rendering**
-
-- **GPU / GUI** — a Vulkan renderer on Silk.NET that mirrors 26.2 Blaze3D's submission/render split. The submission phase builds immutable `RenderState` values into `GuiRenderState` (node tree + strata); the render phase sorts by pipeline, texture and scissor, then batches one `DrawCall` per group. Declarative `Pipeline` + `Snippet` composition backed by a `PipelineCache`, dynamic rendering via `VkPipelineRenderingCreateInfoKHR`, offscreen PIP 3D, blur post-processing, nine-slice sprites, a dynamic atlas, the full font provider chain, and 3D item rendering. Tick and render are decoupled — tick runs on its own 20 tps thread.
-
-**Commands**
-
-- **Brigadier port** — `LiteralArgumentBuilder`, `RequiredArgumentBuilder`, the dispatcher, redirects, `ParsedCommandNode`.
-
-**Modding**
-
-- **ModLoader** — runtime mod loading with call-site, member and annotation driven injection rules, plus an embedded-assembly kernel that keeps sub-libraries out of the output directory.
-
-**Side services**
-
-- **TPGA** — an auth/proxy service used alongside the kernel: Yggdrasil API on 25565, WSS/API on 25566, self-signed certificate fallback, ASP.NET Core async I/O, SQLite split into a master and a player database. It has no kernel dependency.
+(It's worth mentioning that this project used LLMs — otherwise it would have been difficult to complete.)
 
 ## Layout
 
@@ -64,25 +32,9 @@ Layers are dependency tiers — layer 0 depends on nothing, layer 4 sits on top 
 | — | `NacreCraft.TPGA` | Auth/proxy service, independent of the kernel |
 | — | `NacreCraft.SourceGenerator` | Roslyn source generators for the kernel |
 
-
-## Repositories
-
-| Repository | What it holds |
-|---|---|
-| **NacreCraft** (this one) | Kernel, game layer, GPU, client/server, loader, TPGA |
-| [NacreCraft.ModApi](https://github.com/NacreCraftDev/NacreCraft.ModApi) | The mod API surface, together with the kernel reference assemblies it builds against |
-| [NacreCraft.DevTools](https://github.com/NacreCraftDev/NacreCraft.DevTools) | The `pit` CLI and the `dotnet new pit` project template |
-
-Client, server and loader builds are published separately.
-
 ## Documentation
 
-- `docs/modding-guide.md` — writing a mod
-- `docs/mod-api.md` — ModApi reference
-- `docs/server-console.md` — server console modes and commands
-- `docs/README.zh-CN.md` — this README in Chinese
-- `CHANGELOG.md` — release notes
-- `NacreCraft.*/README.md` — per-module description
+- [docs.nacrecraft.dpdns.org](https://docs.nacrecraft.dpdns.org/)
 
 ## License
 

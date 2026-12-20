@@ -3,6 +3,8 @@ using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
+using NacreCraft.Storage;
+using NacreCraft.Storage.Updates;
 using NacreCraft.Util;
 using NacreCraft.Util.Random;
 using PosCodec = NacreCraft.Game.World.Level.LevelGen.Placement.BlockPosCodec;
@@ -22,9 +24,18 @@ public sealed class EndIslandFeature : Feature<NoneFeatureConfiguration>
 
     protected override bool Place(NoneFeatureConfiguration config, FeaturePlaceContext context)
     {
-        var level = context.Level;
-        var random = context.Random;
-        var origin = context.Origin;
+        PlaceIsland((pos, state) => NetherSupport.SetBlock(context.Level, pos, state),
+            context.Origin, context.Random);
+        return true;
+    }
+
+    //PlaceAt builds the island directly in a live server level, used by the gateway fallback exit lookup
+    public static void PlaceAt(ServerLevel level, BlockPos origin, RandomSource random)
+        => PlaceIsland((pos, state) => level.SetBlock(pos, state, BlockUpdateFlags.All), origin, random);
+
+    //PlaceIsland shared end island generator used by the feature context and the runtime gateway exit fallback
+    private static void PlaceIsland(Action<BlockPos, BlockState> setBlock, BlockPos origin, RandomSource random)
+    {
         var endStone = NetherSupport.State("end_stone");
         var size = random.NextInt(3) + 4.0f;
         var y = 0;
@@ -35,13 +46,12 @@ public sealed class EndIslandFeature : Feature<NoneFeatureConfiguration>
                 for (var z = Mth.Floor(-size); z <= Mth.Ceil(size); z++)
                 {
                     if ((x * x) + (z * z) <= (size + 1.0f) * (size + 1.0f))
-                        NetherSupport.SetBlock(level, origin.Offset(x, y, z), endStone);
+                        setBlock(origin.Offset(x, y, z), endStone);
                 }
             }
             size -= random.NextInt(2) + 0.5f;
             y--;
         }
-        return true;
     }
 }
 
@@ -288,7 +298,7 @@ public sealed class EndGatewayConfiguration : FeatureConfiguration
 }
 
 //EndGatewayFeature end gateway feature, maps to vanilla EndGatewayFeature
-//Only the gateway blocks and geometry are placed; the exit position and exact flag belong to block entity data, and block entities are not created here
+//Places the gateway geometry and writes the configured exit position into the gateway block entity, including pending generation data
 public sealed class EndGatewayFeature : Feature<EndGatewayConfiguration>
 {
     private const string FeatureId = "end_gateway";
@@ -301,8 +311,29 @@ public sealed class EndGatewayFeature : Feature<EndGatewayConfiguration>
 
     protected override bool Place(EndGatewayConfiguration config, FeaturePlaceContext context)
     {
-        var origin = context.Origin;
-        var level = context.Level;
+        PlaceGeometry((pos, state) => NetherSupport.SetBlock(context.Level, pos, state), context.Origin);
+        ConfigureExit(context.Level, context.Origin, config);
+        return true;
+    }
+
+    //PlaceAt builds the gateway directly in a live server level and writes its exit data, used by runtime gateway creation
+    public static bool PlaceAt(ServerLevel level, BlockPos origin, EndGatewayConfiguration config)
+    {
+        PlaceGeometry((pos, state) => level.SetBlock(pos, state, BlockUpdateFlags.All), origin);
+        if (level.GetBlockState(origin) is { Owner: EndGatewayBlock })
+        {
+            if (level.GetBlockEntity<TheEndGatewayBlockEntity>(origin) is not { } gateway)
+            {
+                gateway = new TheEndGatewayBlockEntity(origin);
+                level.SetBlockEntity(gateway);
+            }
+            if (config.Exit is { } exit) gateway.SetExitPosition(exit, config.Exact);
+        }
+        return true;
+    }
+
+    private static void PlaceGeometry(Action<BlockPos, BlockState> setBlock, BlockPos origin)
+    {
         var gateway = NetherSupport.State("end_gateway");
         var air = Blocks.AIR.DefaultBlockState;
         var bedrock = NetherSupport.State("bedrock");
@@ -315,26 +346,44 @@ public sealed class EndGatewayFeature : Feature<EndGatewayConfiguration>
             var end = Math.Abs(pos.Y - origin.Y) == 2;
             if (sameX && sameY && sameZ)
             {
-                NetherSupport.SetBlock(level, pos, gateway);
+                setBlock(pos, gateway);
             }
             else if (sameY)
             {
-                NetherSupport.SetBlock(level, pos, air);
+                setBlock(pos, air);
             }
             else if (end && sameX && sameZ)
             {
-                NetherSupport.SetBlock(level, pos, bedrock);
+                setBlock(pos, bedrock);
             }
             else if ((!sameX && !sameZ) || end)
             {
-                NetherSupport.SetBlock(level, pos, air);
+                setBlock(pos, air);
             }
             else
             {
-                NetherSupport.SetBlock(level, pos, bedrock);
+                setBlock(pos, bedrock);
             }
         }
-        return true;
+    }
+
+    //ConfigureExit stores the exit into a live block entity or queues pending block entity NBT on a generated proto chunk
+    private static void ConfigureExit(WorldGenRegion level, BlockPos origin, EndGatewayConfiguration config)
+    {
+        if (config.Exit is not { } exit) return;
+        if (level.Level is { } serverLevel
+            && serverLevel.GetBlockEntity<TheEndGatewayBlockEntity>(origin) is { } gateway)
+        {
+            gateway.SetExitPosition(exit, config.Exact);
+            return;
+        }
+        if (level.GetChunk(origin.X >> 4, origin.Z >> 4) is ProtoChunk proto)
+        {
+            var pending = new TheEndGatewayBlockEntity(origin);
+            pending.SetExitPosition(exit, config.Exact);
+            (proto.BlockEntityTags ??= new List<NacreCraft.Nbt.CompoundTag>())
+                .Add(pending.SaveWithFullMetadata());
+        }
     }
 }
 
