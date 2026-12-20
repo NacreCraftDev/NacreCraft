@@ -40,12 +40,12 @@ jobs:
             target: aarch64-unknown-linux-gnu
             rid: linux-arm64
             artifact: libnacrecraft_native.so
-          # macos-14 is an arm64 runner, and its toolchain can also emit the x86_64 slice
-          - os: macos-14
+          # macos-15 is an arm64 runner, and its toolchain can also emit the x86_64 slice
+          - os: macos-15
             target: x86_64-apple-darwin
             rid: osx-x64
             artifact: libnacrecraft_native.dylib
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             rid: osx-arm64
             artifact: libnacrecraft_native.dylib
