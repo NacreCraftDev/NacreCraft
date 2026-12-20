@@ -151,6 +151,8 @@ public static class BuiltInRegistries
     public static readonly Registry<IncomingRpcMethod<object, object>> INCOMING_RPC_METHOD = RegisterSimple<IncomingRpcMethod<object, object>>(Registries.INCOMING_RPC_METHOD);
     public static readonly Registry<OutgoingRpcMethod<object, object>> OUTGOING_RPC_METHOD = RegisterSimple<OutgoingRpcMethod<object, object>>(Registries.OUTGOING_RPC_METHOD);
     public static readonly Registry<MapCodec<TestEnvironmentDefinition<object>>> TEST_ENVIRONMENT_DEFINITION_TYPE = RegisterSimple<MapCodec<TestEnvironmentDefinition<object>>>(Registries.TEST_ENVIRONMENT_DEFINITION_TYPE);
+    public static readonly Registry<TestEnvironmentDefinition<object>> TEST_ENVIRONMENT = RegisterSimple<TestEnvironmentDefinition<object>>(Registries.TEST_ENVIRONMENT);
+    public static readonly Registry<GameTestInstance> TEST_INSTANCE = RegisterSimple<GameTestInstance>(Registries.TEST_INSTANCE);
     public static readonly Registry<MapCodec<GameTestInstance>> TEST_INSTANCE_TYPE = RegisterSimple<MapCodec<GameTestInstance>>(Registries.TEST_INSTANCE_TYPE);
     public static readonly Registry<MapCodec<SpawnCondition>> SPAWN_CONDITION_TYPE = RegisterSimple<MapCodec<SpawnCondition>>(Registries.SPAWN_CONDITION_TYPE);
     public static readonly Registry<MapCodec<Dialog>> DIALOG_TYPE = RegisterSimple<MapCodec<Dialog>>(Registries.DIALOG_TYPE);

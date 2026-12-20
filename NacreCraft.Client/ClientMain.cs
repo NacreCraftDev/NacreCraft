@@ -5,6 +5,7 @@ using NacreCraft.Game.Bootstrap;
 using NacreCraft.Client;
 using NacreCraft.Client.Language;
 using NacreCraft.Client.Profiling;
+using NacreCraft.Client.Sounds;
 using NacreCraft.Client.Telemetry;
 using NacreCraft.Client.Telemetry.Events;
 using NacreCraft.Game.World.Items;
@@ -82,6 +83,13 @@ public static class ClientMain
         //The role segment in the crash report file name; the handler shared with the kernel uses it to tell client from server
         CrashHandler.Role = "client";
         Log.Info("NacreCraft client starting");
+        //Model data dump runs before GPU/window startup so vanilla/NacreCraft model JSON can be diffed offline
+        if (ModelDump.TryGetRequestedPath(out var modelDumpPath))
+        {
+            ModelDump.Write(modelDumpPath);
+            Log.Info($"Model dump written {Path.GetFullPath(modelDumpPath)}");
+            if (Environment.GetEnvironmentVariable("NC_DUMP_MODELS_ONLY") == "1") Environment.Exit(0);
+        }
         GameLoadTimesEvent.Instance.BeginStep(TelemetryProperty.LoadTimeTotalTimeMs);
         GameLoadTimesEvent.Instance.BeginStep(TelemetryProperty.LoadTimePreWindowMs);
 
@@ -119,6 +127,11 @@ public static class ClientMain
         //   Must run after jar extraction so these objects overwrite the placeholders, and before ResourceManager
         //   construction because the folder pack enumerates the directory's files all at once when constructed
         AssetObjects.Prepare(
+            options.GetOptionOrDefault("assetsDir", string.Empty),
+            options.GetOptionOrDefault("assetIndex", string.Empty));
+        //A stripped test jar carries no sounds.json or Ogg files; the index objects still hold them, so the sound
+        //manager reads audio straight from the object store instead of copying hundreds of megabytes into assets/
+        AssetObjectAudio.Configure(
             options.GetOptionOrDefault("assetsDir", string.Empty),
             options.GetOptionOrDefault("assetIndex", string.Empty));
 

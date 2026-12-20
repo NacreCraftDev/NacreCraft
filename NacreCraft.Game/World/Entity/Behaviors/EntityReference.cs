@@ -75,6 +75,9 @@ public sealed class EntityReference<T> where T : NacreCraft.Registry.Entity
 //OwnableEntity an entity with an owner reference, maps to vanilla net.minecraft.world.entity.OwnableEntity
 public interface OwnableEntity
 {
+    //Level the level the entity lives in, maps to vanilla OwnableEntity.level
+    ServerLevel? Level { get; }
+
     EntityReference<LivingEntity>? GetOwnerReference();
 
     LivingEntity? GetOwner();

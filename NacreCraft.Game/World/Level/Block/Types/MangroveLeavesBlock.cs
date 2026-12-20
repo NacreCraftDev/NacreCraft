@@ -1,14 +1,51 @@
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
+using NacreCraft.Storage.Updates;
+using NacreCraft.Util.Random;
+using Direction = NacreCraft.Primitives.Direction;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//MangroveLeavesBlock block type, maps to vanilla net.minecraft.world.level.block.MangroveLeavesBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class MangroveLeavesBlock : BlockBehaviour
+//MangroveLeavesBlock, maps to vanilla net.minecraft.world.level.block.MangroveLeavesBlock
+//Mangrove leaves use the tinted leaf particle and can be bone-mealed into a hanging mangrove propagule below when
+//the cell underneath is air
+public class MangroveLeavesBlock : TintedParticleLeavesBlock, BonemealableBlock
 {
-    private readonly string _name;
+    //PropaguleAge propagule age 0-4, maps to vanilla MangrovePropaguleBlock.AGE
+    private static readonly IntegerProperty PropaguleAge = new("age", 0, 4);
 
-    public MangroveLeavesBlock(string name) => _name = name;
+    //PropaguleHanging whether the propagule hangs under leaves, maps to vanilla MangrovePropaguleBlock.HANGING
+    private static readonly BooleanProperty PropaguleHanging = BlockStateProperties.Hanging;
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public MangroveLeavesBlock(string name) : base(name, 0.01f)
+    {
+    }
+
+    public MangroveLeavesBlock(string name, float leafParticleChance)
+        : base(name, leafParticleChance)
+    {
+    }
+
+    //IsValidBonemealTarget bone meal works when the cell below is air, maps to vanilla isValidBonemealTarget
+    public bool IsValidBonemealTarget(ServerLevel level, BlockPos pos, BlockState state)
+        => level.GetBlockState(pos.Offset(Direction.Down)) is { IsAir: true };
+
+    //IsBonemealSuccess bone meal always succeeds when the target is valid, maps to vanilla isBonemealSuccess
+    public bool IsBonemealSuccess(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) => true;
+
+    //PerformBonemeal places a fresh hanging mangrove propagule below, maps to vanilla performBonemeal
+    public void PerformBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state)
+        => level.SetBlock(pos.Offset(Direction.Down), CreateNewHangingPropagule(), BlockUpdateFlags.Clients);
+
+    //GetParticlePos bone meal particles spawn at the cell below, maps to vanilla getParticlePos
+    public BlockPos GetParticlePos(BlockPos pos) => pos.Offset(Direction.Down);
+
+    //CreateNewHangingPropagule the hanging propagule state with age zero, maps to vanilla
+    //MangrovePropaguleBlock.createNewHangingPropagule
+    private static BlockState CreateNewHangingPropagule()
+        => Blocks.GetState("mangrove_propagule")
+            .TrySetValue(PropaguleAge, 0)
+            .TrySetValue(PropaguleHanging, true);
 }

@@ -83,8 +83,8 @@ public sealed class TitleScreen : Screen
         _singlePlayerBtn.Click += (_, _) => Manager.PushScreen(new GameScreen());
         _multiplayerBtn = AddWidget(new GuiButton(I18n.Get("menu.multiplayer")) { X = cx - 100, Y = cy - 31, Width = 200, Height = 20 });
         ApplyButtonSpriteSkin(_multiplayerBtn, skin);
-        //S3 connects to the local DedicatedServer, enters the world, switches to GameScreen; chunks are sent progressively via ChunkSender
-        _multiplayerBtn.Click += (_, _) => Minecraft.ConnectServer("127.0.0.1", 25565);
+        //The multiplayer submenu owns address entry and the local test-server shortcut
+        _multiplayerBtn.Click += (_, _) => Manager.PushScreen(new MultiplayerScreen());
         _optionsBtn = AddWidget(new GuiButton(I18n.Get("menu.options")) { X = cx - 100, Y = cy - 7, Width = 200, Height = 20 });
         ApplyButtonSpriteSkin(_optionsBtn, skin);
         _optionsBtn.Click += (_, _) => Manager.PushScreen(new OptionsScreen());

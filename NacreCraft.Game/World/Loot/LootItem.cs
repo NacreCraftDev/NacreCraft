@@ -24,9 +24,51 @@ public sealed class LootItem : LootPoolSingletonContainer
         IReadOnlyList<LootItemFunction> functions) : base(weight, quality, conditions, functions)
         => Item = item;
 
+    public static Builder Create(Item item) => new(BuiltInRegistries.ITEM.WrapAsHolder(item));
+
+    public static Builder Create(Holder<Item> item) => new(item);
+
     public Holder<Item> Item { get; }
 
     public override Identifier TypeId => Identifier.WithDefaultNamespace("item");
+
+    //Builder accumulates weight, conditions and functions before creating a LootItem, maps to vanilla LootItem.Builder
+    public sealed class Builder
+    {
+        private readonly Holder<Item> _item;
+        private readonly List<LootItemCondition> _conditions = new();
+        private readonly List<LootItemFunction> _functions = new();
+        private int _weight = 1;
+        private int _quality;
+
+        internal Builder(Holder<Item> item) => _item = item;
+
+        public Builder SetWeight(int weight)
+        {
+            _weight = weight;
+            return this;
+        }
+
+        public Builder SetQuality(int quality)
+        {
+            _quality = quality;
+            return this;
+        }
+
+        public Builder When(LootItemCondition condition)
+        {
+            _conditions.Add(condition);
+            return this;
+        }
+
+        public Builder Apply(LootItemFunction function)
+        {
+            _functions.Add(function);
+            return this;
+        }
+
+        public LootItem Build() => new(_item, _weight, _quality, _conditions.ToArray(), _functions.ToArray());
+    }
 
     protected override void CreateItemStack(Action<ItemStack> output, LootContext context)
         => output(new ItemStack(Item, 1, DataComponentPatch.Empty));
@@ -47,6 +89,8 @@ public static class LootPoolEntries
         Register("item", LootItem.MAP_CODEC);
         Register("loot_table", LootTableEntry.MAP_CODEC);
         Register("alternatives", AlternativesEntry.MAP_CODEC);
+        Register("dynamic", DynamicLoot.MAP_CODEC);
+        Register("tag", LootTagEntry.MAP_CODEC);
     }
 
     private static MapCodec<LootPoolEntryContainer> Lookup(Identifier id)

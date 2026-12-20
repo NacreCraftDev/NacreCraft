@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Threading;
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Client.Player;
@@ -241,6 +242,18 @@ public sealed class ClientLevel : CollisionGetter
         foreach (var item in items) entity.Data[item.Index] = item.Value;
     }
 
+    //SetEntityEquipment updates one equipment slot of a client entity for the render layer
+    public void SetEntityEquipment(int id, EquipmentSlot slot, ItemStack stack)
+    {
+        if (_entities.TryGetValue(id, out var entity)) entity.Equipment[slot] = stack;
+    }
+
+    //SetEntityHeadYaw records the absolute head yaw from the rotate-head packet
+    public void SetEntityHeadYaw(int id, float yaw)
+    {
+        if (_entities.TryGetValue(id, out var entity)) entity.HeadYaw = yaw;
+    }
+
     //SetEntityAttributes applies the server-sent attribute snapshots, maps to vanilla handleUpdateAttributes
     //Each entry overwrites the base value then replaces modifiers wholesale as in vanilla; the client table is open and any received attribute can land in it
     public void SetEntityAttributes(int id, IReadOnlyList<AttributeSnapshot> snapshots)
@@ -375,6 +388,12 @@ public sealed class ClientLevel : CollisionGetter
     {
         //Data entity metadata, index-to-value mapping
         public Dictionary<byte, object> Data { get; init; } = new();
+
+        //Equipment equipped item stacks keyed by slot; synced by ClientboundSetEquipmentPacket
+        public Dictionary<EquipmentSlot, ItemStack> Equipment { get; init; } = new();
+
+        //HeadYaw absolute head yaw degrees from ClientboundRotateHeadPacket; null means same as body YRot
+        public float? HeadYaw { get; set; }
 
         //Attributes entity attribute table; defaults by entity type and is overridden in AddEntity; empty when unspecified
         public AttributeMap Attributes { get; init; } = new(AttributeSupplier.Empty);

@@ -1,14 +1,17 @@
+using NacreCraft.Game.Server;
 using NacreCraft.Primitives;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//WitherWallSkullBlock block type, maps to vanilla net.minecraft.world.level.block.WitherWallSkullBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class WitherWallSkullBlock : BlockBehaviour
+//WitherWallSkullBlock a wither skeleton skull mounted on a wall, maps to vanilla net.minecraft.world.level.block.WitherWallSkullBlock
+//Checks for a complete wither structure on placement just like the floor variant
+public class WitherWallSkullBlock : WallSkullBlock
 {
-    private readonly string _name;
+    public WitherWallSkullBlock(string name) : base(name, SkullBlock.Types.wither_skeleton) { }
 
-    public WitherWallSkullBlock(string name) => _name = name;
-
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    //SetPlacedBy checks for a complete wither structure after placement, maps to vanilla setPlacedBy
+    public override void SetPlacedBy(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player)
+        => WitherSkullBlock.CheckSpawn(level, pos);
 }

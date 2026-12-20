@@ -65,6 +65,10 @@ public abstract class Block
     //The registry base answers false; the game-layer block behaviour supplies the vanilla default rules
     public virtual bool IsPathfindable(BlockState state, PathComputationType type) => false;
 
+    //BounceRestitution vertical bounce restitution, maps to vanilla getBounceRestitution
+    //Defaults to zero; slime overrides it to 1
+    public virtual float BounceRestitution => 0f;
+
     //RandomTicks whether it takes part in random ticks, maps to vanilla Properties.randomTicks, off by default
     //Placed on the base class because section counting is done in the Storage layer, which only knows about Block
     public virtual bool RandomTicks => false;

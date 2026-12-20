@@ -82,6 +82,10 @@ public static class HolderSetCodecs
     public static readonly Codec<Holder<VillagerType>> VillagerTypeRef =
         new HolderRefCodec<VillagerType>(BuiltInRegistries.VILLAGER_TYPE);
 
+    //VillagerProfessionRef single villager profession reference codec used by VillagerData
+    public static readonly Codec<Holder<VillagerProfession>> VillagerProfessionRef =
+        new HolderRefCodec<VillagerProfession>(BuiltInRegistries.VILLAGER_PROFESSION);
+
     //MobEffectRef single mob effect reference codec used by effect instances and potion contents
     public static readonly Codec<Holder<MobEffect>> MobEffectRef =
         new HolderRefCodec<MobEffect>(BuiltInRegistries.MOB_EFFECT);
@@ -133,6 +137,10 @@ public static class HolderSetCodecs
     //AttributeRef single attribute reference codec used by attribute modifier entries
     public static readonly Codec<Holder<EntityAttribute.Attribute>> AttributeRef =
         new HolderRefCodec<EntityAttribute.Attribute>(BuiltInRegistries.ATTRIBUTE);
+
+    //DamageTypeRef single damage type reference codec used by contact damage entries
+    public static readonly Codec<Holder<DamageType>> DamageTypeRef =
+        new HolderRefCodec<DamageType>(BuiltInRegistries.DAMAGE_TYPE);
 
     //SoundEventRef single sound event reference codec used by enchantment effect components
     public static readonly Codec<Holder<SoundEvent>> SoundEventRef =

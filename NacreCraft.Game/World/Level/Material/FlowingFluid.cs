@@ -103,7 +103,7 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
         var newBelow = GetNewLiquid(level, belowPos, belowState);
         if (CanMaybePassThrough(state, Direction.Down, belowState, belowFluid)
             && CanBeReplacedAt(belowFluid, level, belowPos, newBelow.Type, Direction.Down)
-            && CanHoldSpecificFluid(belowState, newBelow.Type))
+            && CanHoldSpecificFluid(level, belowPos, belowState, newBelow.Type))
         {
             SpreadTo(level, belowPos, belowState, Direction.Down, newBelow);
             //A drain whose three sides above are all sources need not spread sideways; the water pours down the whole column, maps to vanilla sourceNeighborCount >= 3
@@ -181,8 +181,14 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
         => state.Owner.CanOcclude ? state.Owner.GetOcclusionShape(state) : Shapes.Empty();
 
     //SpreadTo writes the fluid into the target cell, maps to vanilla spreadTo
+    //A LiquidBlockContainer (waterlogged blocks, kelp, seagrass) receives the liquid through placeLiquid without replacing the block
     protected virtual void SpreadTo(ServerLevel level, BlockPos pos, BlockState state, Direction direction, FluidState target)
     {
+        if (state.Owner is LiquidBlockContainer container)
+        {
+            container.PlaceLiquid(level, pos, state, target);
+            return;
+        }
         if (!state.Owner.IsAir) BeforeDestroyingBlock(level, pos, state);
         level.SetBlock(pos, target.CreateLegacyBlock(), 3);
     }
@@ -197,7 +203,7 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
             var testPos = pos.Offset(direction);
             var testState = StateAt(level, testPos);
             var testFluid = level.GetFluidState(testPos);
-            if (!CanPassThrough(FlowingType, state, direction, testState, testFluid)) continue;
+            if (!CanPassThrough(level, FlowingType, state, direction, testPos, testState, testFluid)) continue;
             if (IsHole(level, testPos)) return pass;
             if (pass >= GetSlopeFindDistance(level)) continue;
             var found = GetSlopeDistance(level, testPos, pass + 1, direction.Opposite, testState);
@@ -211,7 +217,7 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
     {
         if (!CanPassThroughWall(Direction.Down, topState, bottomState)) return false;
         if (bottomState.FluidState.Type.IsSame(this)) return true;
-        return CanHoldFluid(bottomState, FlowingType);
+        return CanHoldFluid(level, bottomPos, bottomState, FlowingType);
     }
 
     //IsHole whether the cell directly below can leak, maps to vanilla SpreadContext.isHole
@@ -222,9 +228,10 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
     }
 
     //CanPassThrough whether this fluid can pass through the cell, maps to vanilla canPassThrough
-    private bool CanPassThrough(Fluid fluid, BlockState sourceState, Direction direction, BlockState testState, FluidState testFluidState)
+    private bool CanPassThrough(ServerLevel level, Fluid fluid, BlockState sourceState, Direction direction,
+        BlockPos testPos, BlockState testState, FluidState testFluidState)
         => CanMaybePassThrough(sourceState, direction, testState, testFluidState)
-            && CanHoldSpecificFluid(testState, fluid);
+            && CanHoldSpecificFluid(level, testPos, testState, fluid);
 
     //CanMaybePassThrough excludes same-family source cells and shapes that cannot hold fluid, maps to vanilla canMaybePassThrough
     private bool CanMaybePassThrough(BlockState sourceState, Direction direction, BlockState testState, FluidState testFluidState)
@@ -257,7 +264,7 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
             var testFluid = level.GetFluidState(testPos);
             if (!CanMaybePassThrough(state, direction, testState, testFluid)) continue;
             var newFluid = GetNewLiquid(level, testPos, testState);
-            if (!CanHoldSpecificFluid(testState, newFluid.Type)) continue;
+            if (!CanHoldSpecificFluid(level, testPos, testState, newFluid.Type)) continue;
             var distance = IsHole(level, testPos) ? 0 : GetSlopeDistance(level, testPos, 1, direction.Opposite, testState);
             if (distance < lowest) result.Clear();
             if (distance > lowest) continue;
@@ -272,6 +279,7 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
     private static bool CanHoldAnyFluid(BlockState state)
     {
         var block = state.Owner;
+        if (block is LiquidBlockContainer) return true;
         if (block is BlockBehaviour behaviour && behaviour.HasCollision) return false;
         var path = block.Id.Path;
         return path is not ("ladder" or "sugar_cane" or "bubble_column" or "nether_portal"
@@ -280,12 +288,14 @@ public abstract class FlowingFluid : Fluid, IFluidBehaviour
     }
 
     //CanHoldFluid whether the block can hold this particular fluid, maps to vanilla canHoldFluid
-    private static bool CanHoldFluid(BlockState state, Fluid fluid)
-        => CanHoldAnyFluid(state) && CanHoldSpecificFluid(state, fluid);
+    private static bool CanHoldFluid(ServerLevel level, BlockPos pos, BlockState state, Fluid fluid)
+        => CanHoldAnyFluid(state) && CanHoldSpecificFluid(level, pos, state, fluid);
 
     //CanHoldSpecificFluid any extra restriction this block places on the fluid
-    //Vanilla asks for LiquidBlockContainer (bubble columns, kelp); none are implemented yet so it is always true
-    private static bool CanHoldSpecificFluid(BlockState state, Fluid fluid) => true;
+    //LiquidBlockContainer blocks decide per fluid through canPlaceLiquid; all other blocks accept the fluid
+    private static bool CanHoldSpecificFluid(ServerLevel level, BlockPos pos, BlockState state, Fluid fluid)
+        => state.Owner is not LiquidBlockContainer container
+           || container.CanPlaceLiquid(null, level, pos, state, fluid);
 
     //CanBeReplacedAt whether the fluid currently in a cell can be displaced, maps to vanilla FluidState.canBeReplacedWith
     //An empty fluid is always displaceable via EmptyFluid's default in vanilla; here EmptyFluid cannot attach the behaviour interface at the registry layer so this short-circuits

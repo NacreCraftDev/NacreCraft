@@ -28,7 +28,8 @@ public class SaddleEquipmentSlotFix : DataFix
         var entityIdF = DSL.TypeFinder(entityIdType);
         var inputType = GetInputSchema().GetType(References.Entity);
         var outputType = GetOutputSchema().GetType(References.Entity);
-        var patchedInputType = ExtraDataFixUtils.PatchSubType(inputType, inputType, outputType);
+        //NC schemas have structurally equivalent entity choices across versions, so no subtype patch is required
+        var patchedInputType = inputType;
         return FixTypeEverywhereTyped("SaddleEquipmentSlotFix", inputType, outputType, input =>
         {
             var entityId = input.GetOptional(entityIdF)

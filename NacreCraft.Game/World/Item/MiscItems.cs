@@ -1,4 +1,5 @@
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.World;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Network.Protocol.Login;
@@ -8,10 +9,19 @@ using NacreCraft.Storage;
 namespace NacreCraft.Game.World.Items;
 
 //ShieldItem a shield, maps to vanilla net.minecraft.world.item.ShieldItem
-//The dye-color name variant waits for the BASE_COLOR component; blocking behavior lives in BlocksAttacks
-public sealed class ShieldItem(string name) : Item
+//Using the shield raises the blocking pose; LivingEntity damage applies the block check while a ServerPlayer holds the use
+public sealed class ShieldItem(string name) : Item, IItemBehaviour
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
+
+    public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
+        => InteractionResult.Consume;
+
+    public int GetUseDuration(ItemStack stack, LivingEntity user) => 72000;
+
+    public ItemUseAnimation GetUseAnimation(ItemStack stack) => ItemUseAnimation.Block;
+
+    public ItemStack FinishUsing(ServerLevel level, Player player, ItemStack stack) => stack;
 }
 
 //NameTagItem a name tag, maps to vanilla net.minecraft.world.item.NameTagItem

@@ -1,18 +1,90 @@
 namespace NacreCraft.Game.World.Level.Block;
 
 //LevelEvent world event ids, maps to vanilla net.minecraft.world.level.block.LevelEvent
-//Only the ids the block behaviors currently send are listed; the rest are added as their senders land
-public class LevelEvent
+//Complete table of sound, particle and animation event ids used by the client/server level event packets
+public sealed class LevelEvent
 {
-    //SoundDispenserDispense item shot out of a dispenser, maps to vanilla SOUND_DISPENSER_DISPENSE
     public const int SoundDispenserDispense = 1000;
-
-    //SoundDispenserFail the dispenser had nothing it could do, maps to vanilla SOUND_DISPENSER_FAIL
     public const int SoundDispenserFail = 1001;
-
-    //SoundDispenserLaunch a projectile left the dispenser, maps to vanilla SOUND_DISPENSER_LAUNCH
-    public const int SoundDispenserLaunch = 1002;
-
-    //AnimationSpawnCobweb cobweb placement puff, sent by the weaving effect, maps to vanilla ANIMATION_SPAWN_COBWEB
+    public const int SoundDispenserProjectileLaunch = 1002;
+    public const int SoundFireworkShoot = 1004;
+    public const int SoundExtinguishFire = 1009;
+    public const int SoundPlayJukeboxSong = 1010;
+    public const int SoundStopJukeboxSong = 1011;
+    public const int SoundGhastWarning = 1015;
+    public const int SoundGhastFireball = 1016;
+    public const int SoundDragonFireball = 1017;
+    public const int SoundBlazeFireball = 1018;
+    public const int SoundZombieWoodenDoor = 1019;
+    public const int SoundZombieIronDoor = 1020;
+    public const int SoundZombieDoorCrash = 1021;
+    public const int SoundWitherBlockBreak = 1022;
+    public const int SoundWitherBossSpawn = 1023;
+    public const int SoundWitherBossShoot = 1024;
+    public const int SoundBatLiftoff = 1025;
+    public const int SoundZombieInfected = 1026;
+    public const int SoundZombieConverted = 1027;
+    public const int SoundDragonDeath = 1028;
+    public const int SoundAnvilBroken = 1029;
+    public const int SoundAnvilUsed = 1030;
+    public const int SoundAnvilLand = 1031;
+    public const int SoundPortalTravel = 1032;
+    public const int SoundChorusGrow = 1033;
+    public const int SoundChorusDeath = 1034;
+    public const int SoundBrewingStandBrew = 1035;
+    public const int SoundEndPortalSpawn = 1038;
+    public const int SoundPhantomBite = 1039;
+    public const int SoundZombieToDrowned = 1040;
+    public const int SoundHuskToZombie = 1041;
+    public const int SoundGrindstoneUsed = 1042;
+    public const int SoundPageTurn = 1043;
+    public const int SoundSmithingTableUsed = 1044;
+    public const int SoundPointedDripstoneLand = 1045;
+    public const int SoundDripLavaIntoCauldron = 1046;
+    public const int SoundDripWaterIntoCauldron = 1047;
+    public const int SoundSkeletonToStray = 1048;
+    public const int SoundCrafterCraft = 1049;
+    public const int SoundCrafterFail = 1050;
+    public const int SoundWindChargeShoot = 1051;
+    public const int SoundSulfurSpikeLand = 1052;
+    public const int ComposterFill = 1500;
+    public const int LavaFizz = 1501;
+    public const int RedstoneTorchBurnout = 1502;
+    public const int EndPortalFrameFill = 1503;
+    public const int DripstoneDrip = 1504;
+    public const int ParticlesAndSoundPlantGrowth = 1505;
+    public const int ParticlesShootSmoke = 2000;
+    public const int ParticlesDestroyBlock = 2001;
+    public const int ParticlesSpellPotionSplash = 2002;
+    public const int ParticlesEyeOfEnderDeath = 2003;
+    public const int ParticlesMobblockSpawn = 2004;
+    public const int ParticlesDragonFireballSplash = 2006;
+    public const int ParticlesInstantPotionSplash = 2007;
+    public const int ParticlesDragonBlockBreak = 2008;
+    public const int ParticlesWaterEvaporating = 2009;
+    public const int ParticlesShootWhiteSmoke = 2010;
+    public const int ParticlesBeeGrowth = 2011;
+    public const int ParticlesTurtleEggPlacement = 2012;
+    public const int ParticlesSmashAttack = 2013;
+    public const int AnimationEndGatewaySpawn = 3000;
+    public const int AnimationDragonSummonRoar = 3001;
+    public const int ParticlesElectricSpark = 3002;
+    public const int ParticlesAndSoundWaxOn = 3003;
+    public const int ParticlesWaxOff = 3004;
+    public const int ParticlesScrape = 3005;
+    public const int ParticlesSculkCharge = 3006;
+    public const int ParticlesSculkShriek = 3007;
+    public const int ParticlesAndSoundBrushBlockComplete = 3008;
+    public const int ParticlesEggCrack = 3009;
+    public const int ParticlesTrialSpawnerSpawn = 3011;
+    public const int ParticlesTrialSpawnerSpawnMobAt = 3012;
+    public const int ParticlesTrialSpawnerDetectPlayer = 3013;
+    public const int AnimationTrialSpawnerEjectItem = 3014;
+    public const int AnimationVaultActivate = 3015;
+    public const int AnimationVaultDeactivate = 3016;
+    public const int AnimationVaultEjectItem = 3017;
     public const int AnimationSpawnCobweb = 3018;
+    public const int ParticlesTrialSpawnerDetectPlayerOminous = 3019;
+    public const int ParticlesTrialSpawnerBecomeOminous = 3020;
+    public const int ParticlesTrialSpawnerSpawnItem = 3021;
 }

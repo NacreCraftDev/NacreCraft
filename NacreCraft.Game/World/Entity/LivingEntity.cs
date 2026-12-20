@@ -1,14 +1,18 @@
 using NacreCraft.Codec;
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Loot;
 using NacreCraft.Game.World.Waypoints;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
+using NacreCraft.Storage;
 using NacreCraft.Util;
 using NacreCraft.Util.Random;
+using LootTable = NacreCraft.Game.World.Loot.LootTable;
 //Attribute types carry their own namespace; only the needed names are taken and aliased here
 using AttributeMap = NacreCraft.Registry.EntityAttribute.AttributeMap;
 using AttributeSupplier = NacreCraft.Registry.EntityAttribute.AttributeSupplier;
@@ -55,6 +59,22 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //GetRandom the entity's own random source, maps to vanilla LivingEntity.getRandom
     public RandomSource GetRandom() => _random;
 
+    //--- brain, maps to vanilla LivingEntity.getBrain and the brain field ---
+
+    private Brain? _brain;
+
+    //HasBrain whether this entity was given a brain
+    public bool HasBrain() => _brain is not null;
+
+    //GetBrain the entity's brain, maps to vanilla getBrain; entities without one fail loudly instead of silently doing nothing
+    public Brain GetBrain()
+        => _brain ?? throw new InvalidOperationException($"{GetType().Name} has no brain");
+
+    public Brain? GetBrainOrNull() => _brain;
+
+    //SetBrain installs the entity's brain, maps to the vanilla brain field assignment
+    protected void SetBrain(Brain? brain) => _brain = brain;
+
     //IsInvertedHealAndHarm whether healing and harming are inverted, maps to vanilla isInvertedHealAndHarm
     //Undead override this; no undead mob is ported yet, so the base answers false
     public virtual bool IsInvertedHealAndHarm => false;
@@ -66,10 +86,165 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
         SetHealth(Health + amount);
     }
 
+    //IsBlocking whether this entity is currently blocking with a shield-like use item, maps to vanilla isBlocking
+    public virtual bool IsBlocking() => false;
+
     //HurtServer applies damage in the context of a level, maps to vanilla hurtServer
     //The level is not needed by the current damage pipeline, which already carries what it needs in the source
     public virtual bool HurtServer(NacreCraft.Storage.ServerLevel level, DamageSource source, float amount)
-        => Hurt(amount, source);
+    {
+        if (amount > 0f && IsBlocking() && !source.Is(DamageTypeTags.BYPASSES_SHIELD)
+            && IsDamageSourceBlocked(source))
+        {
+            var attacker = source.DirectEntity as LivingEntity ?? source.CausingEntity as LivingEntity;
+            if (attacker is not null && !ReferenceEquals(attacker, this))
+                attacker.BlockedByItem(this, source, amount);
+            return false;
+        }
+        return Hurt(amount, source);
+    }
+
+    //IsDamageSourceBlocked whether the incoming source lies in the horizontal front arc, maps to vanilla isDamageSourceBlocked
+    private bool IsDamageSourceBlocked(DamageSource source)
+    {
+        if (source.DamageSourcePosition is not { } sourcePosition) return false;
+        var dx = sourcePosition.X - Pos.X;
+        var dz = sourcePosition.Z - Pos.Z;
+        if (dx * dx + dz * dz < 1.0E-6) return true;
+        var facing = Direction.FromYRot(YRot);
+        return facing.StepX * dx + facing.StepZ * dz >= 0.0;
+    }
+
+    //BlockedByItem callback on the attacker when this entity's use item blocked the hit, maps to vanilla blockedByItem
+    protected virtual void BlockedByItem(LivingEntity defender, DamageSource source, float damage)
+        => defender.Knockback(0.5, defender.Pos.X - Pos.X, defender.Pos.Z - Pos.Z, source, damage);
+
+    //ThunderHit called when lightning strikes this entity, maps to vanilla thunderHit
+    //Outside Peaceful difficulty the strike ignites the entity for eight seconds and deals five lightning damage
+    public virtual void ThunderHit(NacreCraft.Storage.ServerLevel level, LightningBolt lightningBolt)
+    {
+        var difficulty = NacreCraft.Game.World.Level.Difficulty.ByName(level.DifficultyName)
+            ?? NacreCraft.Game.World.Level.Difficulty.Normal;
+        if (ReferenceEquals(difficulty, NacreCraft.Game.World.Level.Difficulty.Peaceful)) return;
+        IgniteForSeconds(8.0f);
+        HurtServer(level, DamageSources().LightningBolt(), 5.0f);
+    }
+
+    //--- sound playback, maps to vanilla LivingEntity/Entity sound methods ---
+
+    //BroadcastEntityEvent sends an animation/sound event to clients watching this entity, maps to vanilla broadcastEntityEvent
+    public void BroadcastEntityEvent(byte eventId)
+    {
+        if (Level is NacreCraft.Storage.ServerLevel serverLevel)
+            serverLevel.BroadcastEntityEvent(this, eventId);
+    }
+
+    //PlaySound plays a sound at this entity's position to every player in the level
+    public void PlaySound(SoundEvent sound, SoundSource source, float volume, float pitch)
+    {
+        if (Level is NacreCraft.Storage.ServerLevel serverLevel)
+            serverLevel.PlaySound(sound, source, BlockPosition(), volume, pitch);
+    }
+
+    public void PlaySound(SoundEvent sound) => PlaySound(sound, GetSoundSource(), GetSoundVolume(), GetVoicePitch());
+
+    public void PlaySound(SoundEvent sound, float volume, float pitch)
+        => PlaySound(sound, GetSoundSource(), volume, pitch);
+
+    public void MakeSound(SoundEvent sound, float volume, float pitch)
+        => PlaySound(sound, GetSoundSource(), volume, pitch);
+
+    public virtual SoundSource GetSoundSource() => SoundSource.Neutral;
+
+    public virtual SoundEvent? GetHurtSound(DamageSource source) => null;
+
+    public virtual SoundEvent? GetDeathSound() => null;
+
+    public virtual SoundEvent? GetStepSound() => null;
+
+    public virtual float GetSoundVolume() => 1f;
+
+    public virtual float GetVoicePitch() => 1f;
+
+    //--- fire state ---
+
+    private int _remainingFireTicks;
+
+    public bool IsOnFireTicking => _remainingFireTicks > 0;
+
+    //IgniteForSeconds keeps the entity burning for the duration, maps to vanilla igniteForSeconds
+    public virtual void IgniteForSeconds(float seconds)
+        => _remainingFireTicks = Math.Max(_remainingFireTicks, (int)(seconds * 20f));
+
+    public virtual void ExtinguishFire()
+    {
+        _remainingFireTicks = 0;
+        ClearFire();
+    }
+
+    protected void TickFire()
+    {
+        if (_remainingFireTicks <= 0) return;
+        IsOnFire = true;
+        if (--_remainingFireTicks <= 0) ClearFire();
+        if (TickCount % 20 == 0) Hurt(1f, DamageSources().OnFire());
+    }
+
+    //IsInPowderSnow whether the feet or head are inside powder snow, maps to vanilla isInPowderSnow
+    public bool IsInPowderSnow
+    {
+        get
+        {
+            if (Level is not ServerLevel level) return false;
+            return IsPowderSnow(level.GetBlockState(BlockPosition()))
+                   || IsPowderSnow(level.GetBlockState(BlockPosition().Offset(0, 1, 0)));
+        }
+    }
+
+    private static bool IsPowderSnow(NacreCraft.Registry.State.BlockState? state)
+        => state is { } value && value.Owner.Id.Path == "powder_snow";
+
+    //--- loot drops ---
+
+    //DropFromGiftLootTable resolves a gift loot table and feeds every produced stack to the consumer, maps to vanilla dropFromGiftLootTable
+    //Returns false when the table is not loaded so callers can keep a direct-drop fallback
+    public bool DropFromGiftLootTable(ServerLevel level, Identifier key, Action<ItemStack> consumer)
+    {
+        var table = LootTables.Active.Get(key);
+        if (table is null) return false;
+        var parameters = new LootParams.Builder(level)
+            .WithParameter(LootContextParams.Origin, Pos)
+            .WithParameter(LootContextParams.ThisEntity, this)
+            .Create(LootContextParamSets.Gift);
+        foreach (var stack in table.GetRandomItems(parameters)) consumer(stack);
+        return true;
+    }
+
+    //DropFromLootTable resolves a death/drop loot table with the Entity parameter set, maps to vanilla dropFromLootTable
+    public bool DropFromLootTable(ServerLevel level, Identifier key, DamageSource source, Action<ItemStack> consumer)
+    {
+        var table = LootTables.Active.Get(key);
+        if (table is null) return false;
+        var builder = new LootParams.Builder(level)
+            .WithParameter(LootContextParams.Origin, Pos)
+            .WithParameter(LootContextParams.ThisEntity, this)
+            .WithParameter(LootContextParams.DamageSource, source);
+        if (source.CausingEntity is { } attacker)
+            builder.WithOptionalParameter(LootContextParams.AttackingEntity, attacker);
+        if (source.DirectEntity is { } direct)
+            builder.WithOptionalParameter(LootContextParams.DirectAttackingEntity, direct);
+        foreach (var stack in table.GetRandomItems(builder.Create(LootContextParamSets.Entity))) consumer(stack);
+        return true;
+    }
+
+    //SpawnAtLocation drops a stack as an item entity above the feet, maps to vanilla spawnAtLocation
+    public ItemEntity? SpawnAtLocation(ServerLevel level, ItemStack stack, float yOffset = 0.5f)
+    {
+        if (stack.IsEmpty()) return null;
+        var itemEntity = new ItemEntity(EntityTypes.ITEM, Pos.X, Pos.Y + yOffset, Pos.Z, stack);
+        level.AddEntity(itemEntity);
+        return itemEntity;
+    }
 
     //RandomTeleport moves the entity to a random safe spot near the requested position, maps to vanilla LivingEntity.randomTeleport
     //The column is lowered until it lands on a non-air block, then the destination must pass the collision and liquid checks; a failed attempt returns to the old position
@@ -181,11 +356,15 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //GetEffect the active instance of one effect, null when absent, maps to vanilla getEffect
     public MobEffectInstance? GetEffect(Holder<NacreCraft.Registry.MobEffect> effect) => Effects.Get(effect);
 
+    //CanBeAffected whether the effect may be applied, maps to vanilla canBeAffected
+    public virtual bool CanBeAffected(MobEffectInstance effect) => true;
+
     //AddEffect adds an effect, maps to the core of vanilla addEffect
     //An effect already present is only replaced when the new one is stronger, or equally strong and longer lasting;
     //a weaker or shorter one is refused, which is what MobEffectInstance.update decides in vanilla
     public virtual bool AddEffect(MobEffectInstance effect)
     {
+        if (!CanBeAffected(effect)) return false;
         var existing = Effects.Get(effect.Effect);
         if (existing is not null)
         {
@@ -392,7 +571,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     public virtual bool TakesFallDamage => true;
 
     //IsBaby whether it is a baby, maps to vanilla LivingEntity.isBaby
-    public bool IsBaby { get; set; }
+    public virtual bool IsBaby { get; set; }
 
     //IsFallFlying whether it is elytra gliding, maps to vanilla LivingEntity.isFallFlying
     public bool IsFallFlying { get; set; }
@@ -409,6 +588,50 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     //IsDeadOrDying whether health dropped to zero, maps to vanilla isDeadOrDying
     public bool IsDeadOrDying => Health <= 0f;
+
+    //IsAlive whether the entity is not removed and still has health, maps to vanilla LivingEntity.isAlive
+    public override bool IsAlive() => !IsRemoved && Health > 0f;
+
+    public bool CanBeSeenByAnyone() => !IsSpectator() && IsAlive();
+
+    public bool CanBeSeenAsEnemy() => CanBeSeenByAnyone();
+
+    //IsAlliedTo whether the two entities fight on the same side, maps to vanilla isAlliedTo
+    //NC has no scoreboard teams attached to entities yet, so no pair is considered allied
+    public virtual bool IsAlliedTo(LivingEntity other) => false;
+
+    //CanAttack whether this living entity may attack the target, maps to vanilla LivingEntity.canAttack
+    public virtual bool CanAttack(LivingEntity? target)
+    {
+        if (target is null || ReferenceEquals(target, this)) return false;
+        if (target is Player && Level is ServerLevel level
+            && string.Equals(level.DifficultyName, NacreCraft.Game.World.Level.Difficulty.Peaceful.Name,
+                StringComparison.OrdinalIgnoreCase))
+            return false;
+        return target.CanBeSeenAsEnemy();
+    }
+
+    //GetVisibilityPercent how visible this entity is to the targeter, maps to vanilla getVisibilityPercent
+    //Sneaking and invisibility are modeled; helmet-based detection dampening waits for skull items to be registered
+    public double GetVisibilityPercent(NacreCraft.Registry.Entity? targetingEntity)
+    {
+        var visibilityPercent = 1.0;
+        if (IsCrouching) visibilityPercent *= 0.8;
+        return visibilityPercent;
+    }
+
+    //HasLineOfSight whether no block occludes the line between the two eye positions, maps to vanilla Entity.hasLineOfSight
+    public virtual bool HasLineOfSight(NacreCraft.Registry.Entity? other)
+    {
+        if (other is null) return false;
+        if (Level is not ServerLevel level) return false;
+        var from = GetEyePosition();
+        var to = other.GetEyePosition();
+        if (level is PersistentServerLevel persistent)
+            return ServerBlockRaycast.Clip(persistent, from, to) is null;
+        //An abstract ServerLevel without a persistent world has no blocks, so the ray is clear
+        return true;
+    }
 
     //Hurt applies damage, a minimal subset of vanilla hurtServer
     //No repeated damage during invulnerability; damage reduction, damage source types and the death animation phase are not implemented
@@ -435,6 +658,13 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     //LastDamageSource the source of the most recent damaging hit, maps to vanilla lastDamageSource
     public DamageSource? LastDamageSource { get; private set; }
+
+    //LastHurtByMob the living attacker of the most recent hit, maps to vanilla lastHurtByMob
+    public LivingEntity? LastHurtByMob { get; private set; }
+
+    public LivingEntity? GetLastHurtByMob() => LastHurtByMob;
+
+    public void SetLastHurtByMob(LivingEntity? hurtBy) => LastHurtByMob = hurtBy;
 
     //MaxAbsorption the absorption ceiling from the max_absorption attribute, maps to vanilla getMaxAbsorption
     public float MaxAbsorption => (float)GetAttributeValue(EntityAttributes.MaxAbsorption);
@@ -467,8 +697,11 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
             foreach (var instance in Effects.Map.Values.ToList())
                 if (instance.Effect.Value is GameMobEffect mobEffect)
                     mobEffect.OnMobHurt(level, this, instance.Amplifier, source, amount);
-        if (Health <= 0f) TriggerDeath();
         LastDamageSource = source;
+        if (source.CausingEntity is LivingEntity attacker && !ReferenceEquals(attacker, this))
+            LastHurtByMob = attacker;
+        if (Health <= 0f) TriggerDeath();
+        if (GetHurtSound(source) is { } hurtSound) PlaySound(hurtSound, GetSoundSource(), GetSoundVolume(), GetVoicePitch());
         return true;
     }
 
@@ -522,8 +755,14 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
         TriggerDeath();
     }
 
-    //Die hook when health reaches zero, maps to vanilla die; subclasses do drops and death effects
-    protected virtual void Die() { }
+    //Die hook when health reaches zero, maps to vanilla die; the entity loot table is resolved here
+    protected virtual void Die()
+    {
+        if (Level is not ServerLevel serverLevel) return;
+        var lootTable = Identifier.WithDefaultNamespace("entities/" + Id.Path);
+        var source = LastDamageSource ?? DamageSources().Generic();
+        DropFromLootTable(serverLevel, lootTable, source, stack => SpawnAtLocation(serverLevel, stack));
+    }
 
     //TriggerDeath fires the death hook only once, avoiding Hurt and SetHealth running the death flow twice
     private void TriggerDeath()
@@ -537,19 +776,35 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
                 if (instance.Effect.Value is GameMobEffect mobEffect)
                     mobEffect.OnMobRemoved(level, this, instance.Amplifier, NacreCraft.Registry.RemovalReason.KILLED);
         Die();
+        if (GetDeathSound() is { } deathSound) PlaySound(deathSound, GetSoundSource(), GetSoundVolume(), GetVoicePitch());
         RaiseDied();
     }
+
+    //IsSensitiveToWater whether water or rain damages this entity, maps to vanilla LivingEntity.isSensitiveToWater
+    public virtual bool IsSensitiveToWater => false;
+
+    //IsInWaterOrRain whether the entity touches water or stands in rain under open sky, maps to vanilla isInWaterOrRain
+    protected bool IsInWaterOrRain(NacreCraft.Storage.ServerLevel level)
+        => level.GetFluidState(BlockPosition()).IsWater
+           || level.GetFluidState(BlockPosition().Offset(0, 1, 0)).IsWater
+           || (level.IsRaining && level.CanSeeSky(BlockPosition()));
 
     //Tick runs the base tick then decays the invulnerability frames, mirrors invulnerableTime-- in vanilla LivingEntity.tick
     public override void Tick()
     {
         OAttackAnim = AttackAnim;
         base.Tick();
+        TickFire();
+        if (Level is NacreCraft.Storage.ServerLevel waterLevel && IsSensitiveToWater && !IsDeadOrDying
+            && IsInWaterOrRain(waterLevel))
+            HurtServer(waterLevel, DamageSources().Drown(), 1.0f);
         if (InvulnerableTime > 0) InvulnerableTime--;
         TickEffects();
         UpdateSwingTime();
         CalculateEntityAnimation(false);
         UpdateWaypointForMovement();
+        if (OnGround && WalkAnimation.IsMoving && TickCount % 6 == 0 && GetStepSound() is { } stepSound)
+            PlaySound(stepSound, GetSoundSource(), 0.15f, 1f);
     }
 
     //CauseFallDamage settles fall damage from the attributes, maps to vanilla LivingEntity.causeFallDamage

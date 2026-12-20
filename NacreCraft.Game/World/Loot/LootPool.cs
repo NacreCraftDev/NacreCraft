@@ -32,6 +32,8 @@ public sealed class LootPool
         _compositeFunction = LootItemFunctions.Compose(functions);
     }
 
+    public static Builder Create() => new();
+
     public IReadOnlyList<LootPoolEntryContainer> Entries { get; }
 
     public IReadOnlyList<LootItemCondition> Conditions { get; }
@@ -41,6 +43,60 @@ public sealed class LootPool
     public NumberProvider Rolls { get; }
 
     public NumberProvider BonusRolls { get; }
+
+    //Builder accumulates entries, conditions, functions and roll counts, maps to vanilla LootPool.Builder
+    public sealed class Builder
+    {
+        private readonly List<LootPoolEntryContainer> _entries = new();
+        private readonly List<LootItemCondition> _conditions = new();
+        private readonly List<LootItemFunction> _functions = new();
+        private NumberProvider _rolls = ConstantValue.Exactly(1f);
+        private NumberProvider _bonusRolls = ConstantValue.Exactly(0f);
+
+        public Builder SetRolls(NumberProvider rolls)
+        {
+            _rolls = rolls;
+            return this;
+        }
+
+        public Builder SetBonusRolls(NumberProvider bonusRolls)
+        {
+            _bonusRolls = bonusRolls;
+            return this;
+        }
+
+        public Builder Add(LootPoolEntryContainer entry)
+        {
+            _entries.Add(entry);
+            return this;
+        }
+
+        public Builder Add(params LootPoolEntryContainer[] entries)
+        {
+            foreach (var entry in entries) Add(entry);
+            return this;
+        }
+
+        public Builder Add(IEnumerable<LootPoolEntryContainer> entries)
+        {
+            foreach (var entry in entries) Add(entry);
+            return this;
+        }
+
+        public Builder When(LootItemCondition condition)
+        {
+            _conditions.Add(condition);
+            return this;
+        }
+
+        public Builder Apply(LootItemFunction function)
+        {
+            _functions.Add(function);
+            return this;
+        }
+
+        public LootPool Build() => new(_entries.ToArray(), _conditions.ToArray(), _functions.ToArray(), _rolls, _bonusRolls);
+    }
 
     //AddRandomItems checks the pool conditions then rolls the pool, maps to vanilla addRandomItems
     public void AddRandomItems(Action<ItemStack> output, LootContext context)

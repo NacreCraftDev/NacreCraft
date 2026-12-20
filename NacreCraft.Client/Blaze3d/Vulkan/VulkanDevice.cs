@@ -86,6 +86,13 @@ public sealed unsafe class VulkanDevice : GpuDeviceBackend
     //_checkpointExtension the marker backend the physical device exposes, Noop when it has none
     private CheckpointExtension _checkpointExtension = NoopCheckpointExtension.Instance;
     private bool _disposed;
+    //HasFatalError a device-level failure was observed; frame rendering must stop instead of retrying
+    private volatile bool _hasFatalError;
+
+    public bool HasFatalError => _hasFatalError;
+
+    //MarkFatal latches an unrecoverable device failure so every later frame bails out before touching the device
+    internal void MarkFatal() => _hasFatalError = true;
 
     public Vk Api => _vk;
     public Device Device => _device;
@@ -264,34 +271,68 @@ public sealed unsafe class VulkanDevice : GpuDeviceBackend
             Level = CommandBufferLevel.Primary,
             CommandBufferCount = 1
         };
-        CommandBuffer cmd;
-        _vk.AllocateCommandBuffers(_device, &allocInfo, &cmd);
-        var beginInfo = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo };
-        _vk.BeginCommandBuffer(cmd, &beginInfo);
+        CommandBuffer cmd = default;
+        var allocate = _vk.AllocateCommandBuffers(_device, &allocInfo, &cmd);
+        if (allocate != Result.Success)
+        {
+            MarkFatal();
+            throw new VulkanFatalException("One-time command buffer allocation failed", allocate);
+        }
         try
         {
-            record(cmd);
+            var beginInfo = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo };
+            var begin = _vk.BeginCommandBuffer(cmd, &beginInfo);
+            if (begin != Result.Success)
+            {
+                MarkFatal();
+                throw new VulkanFatalException("Failed to begin one-time command buffer", begin);
+            }
+            try
+            {
+                record(cmd);
+            }
+            finally
+            {
+                var end = _vk.EndCommandBuffer(cmd);
+                if (end != Result.Success)
+                {
+                    MarkFatal();
+                    throw new VulkanFatalException("Failed to end one-time command buffer", end);
+                }
+            }
+            var submitInfo = new SubmitInfo
+            {
+                SType = StructureType.SubmitInfo,
+                CommandBufferCount = 1,
+                PCommandBuffers = &cmd
+            };
+            lock (QueueLock)
+            {
+                var result = _vk.QueueSubmit(_graphicsQueue, 1, &submitInfo, default);
+                if (result != Result.Success)
+                {
+                    if (VulkanFatalException.IsFatal(result))
+                    {
+                        MarkFatal();
+                        throw new VulkanFatalException("One-time QueueSubmit failed", result);
+                    }
+                    Log.Debug($"one-time command QueueSubmit failed: {result}");
+                }
+                else if (waitForCompletion)
+                {
+                    var idle = _vk.QueueWaitIdle(_graphicsQueue);
+                    if (idle != Result.Success)
+                    {
+                        MarkFatal();
+                        throw new VulkanFatalException("One-time QueueWaitIdle failed", idle);
+                    }
+                }
+            }
         }
         finally
         {
-            _vk.EndCommandBuffer(cmd);
+            _vk.FreeCommandBuffers(_device, _commandPool, 1, &cmd);
         }
-        var submitInfo = new SubmitInfo
-        {
-            SType = StructureType.SubmitInfo,
-            CommandBufferCount = 1,
-            PCommandBuffers = &cmd
-        };
-        lock (QueueLock)
-        {
-            var result = _vk.QueueSubmit(_graphicsQueue, 1, &submitInfo, default);
-            //The caller is usually in the middle of setting up a resource, so the result code is what tells device loss
-            //apart from running out of memory
-            if (result != Result.Success)
-                Log.Debug($"one-time command QueueSubmit failed: {result}");
-            if (waitForCompletion) _vk.QueueWaitIdle(_graphicsQueue);
-        }
-        _vk.FreeCommandBuffers(_device, _commandPool, 1, &cmd);
         if (diag)
             Log.Debug($"one-time command leave thread={Environment.CurrentManagedThreadId}");
     }
@@ -458,13 +499,15 @@ public sealed unsafe class VulkanDevice : GpuDeviceBackend
         _commandPool = pool;
     }
 
-    //CreateDescriptorPool creates a descriptor pool with 100 uniform buffers and 100 combined image samplers
+    //CreateDescriptorPool creates the frame-scoped descriptor pool
+    //The pool is shared by the world pass and the GUI pass and is only reset once per frame, so its capacity has to
+    //cover every pipeline bind of a busy frame (a long server list or a text-heavy screen easily exceeds 100 binds)
     private void CreateDescriptorPool()
     {
         var poolSizes = new[]
         {
-            new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = 100 },
-            new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 100 }
+            new DescriptorPoolSize { Type = DescriptorType.UniformBuffer, DescriptorCount = 2048 },
+            new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 2048 }
         };
         fixed (DescriptorPoolSize* p = poolSizes)
         {
@@ -473,7 +516,7 @@ public sealed unsafe class VulkanDevice : GpuDeviceBackend
                 SType = StructureType.DescriptorPoolCreateInfo,
                 PoolSizeCount = (uint)poolSizes.Length,
                 PPoolSizes = p,
-                MaxSets = 100,
+                MaxSets = 2048,
                 Flags = DescriptorPoolCreateFlags.FreeDescriptorSetBit
             };
             if (_vk.CreateDescriptorPool(_device, &poolInfo, null, out _descriptorPool) != Result.Success)

@@ -27,9 +27,3 @@ public sealed record TrimMaterial(string AssetName, string Description,
 
 //TrimPattern armour trim pattern, maps to net.minecraft.world.item.equipment.trim.TrimPattern
 public sealed record TrimPattern(Identifier AssetId, bool Decal, string Description);
-
-//VillagerType villager biome type, maps to net.minecraft.world.entity.npc.VillagerType
-public sealed record VillagerType(Identifier BiomeTag);
-
-//VillagerProfession villager profession, maps to net.minecraft.world.entity.npc.VillagerProfession
-public sealed record VillagerProfession(Identifier PointOfInterest, Identifier WorkSound);

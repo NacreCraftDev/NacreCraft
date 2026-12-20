@@ -1,3 +1,4 @@
+using NacreCraft.Game.Data.WorldGen;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Level.LevelGen.Dimension;
@@ -28,8 +29,25 @@ public static class DimensionTypes
         infiniburn: "infiniburn_end", ambientLight: 0.25f,
         spawnLightMin: 15, spawnLightMax: 15, blockLightLimit: 0, skybox: "end", cardinalLight: null);
 
-    //All the three built-in dimension types
-    public static readonly DimensionType[] All = { Overworld, Nether, End };
+    //OverworldCaves overworld preset with ceiling enabled, maps to vanilla BuiltinDimensionTypes.OVERWORLD_CAVES
+    public static readonly DimensionType OverworldCaves = Create(
+        "overworld_caves", hasFixedTime: false, hasSkyLight: true, hasCeiling: true, hasEnderDragonFight: false,
+        coordinateScale: 1.0, minY: -64, height: 384, logicalHeight: 384,
+        infiniburn: "infiniburn_overworld", ambientLight: 0f,
+        spawnLightMin: 0, spawnLightMax: 7, blockLightLimit: 0, skybox: null, cardinalLight: null);
+
+    //All the four built-in dimension types
+    public static readonly DimensionType[] All = { Overworld, Nether, End, OverworldCaves };
+
+    //Bootstrap registers the built-in dimension types into a datapack bootstrap context, maps to vanilla DimensionTypes.bootstrap
+    //The environment attributes, timelines and clocks of the vanilla bootstrap are not modeled by NC's DimensionType yet
+    public static void Bootstrap(BootstrapContext<NacreCraft.Registry.DimensionType> context)
+    {
+        context.Register(BuiltinDimensionTypes.Overworld, Overworld);
+        context.Register(BuiltinDimensionTypes.Nether, Nether);
+        context.Register(BuiltinDimensionTypes.End, End);
+        context.Register(BuiltinDimensionTypes.OverworldCaves, OverworldCaves);
+    }
 
     //RegisterBuiltin register the built-in dimension types; skip existing keys so the data-driven values win
     public static void RegisterBuiltin()

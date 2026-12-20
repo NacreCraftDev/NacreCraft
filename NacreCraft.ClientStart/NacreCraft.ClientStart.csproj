@@ -27,6 +27,9 @@
   <!--The Release publish of this entry point replaces the stock CLR with NacreCraft.Runtime-->
   <Import Project="..\NacreCraft.RuntimeOverlay.targets" />
 
+  <!--NoModLoader publishes use composite ReadyToRun to precompile the fixed kernel image-->
+  <Import Project="..\NacreCraft.ReadyToRun.targets" />
+
   <Target Name="KillRunningClient" BeforeTargets="BeforeBuild" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec Command="taskkill /F /IM NacreCraft.ClientStart.exe /T"
           Condition="$([MSBuild]::IsOSPlatform('Windows'))"

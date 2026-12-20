@@ -1,4 +1,6 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.World.Items;
+using NacreCraft.Registry;
 using NacreCraft.Registry.Context;
 using NacreCraft.Storage;
 using NacreCraft.Util.Random;
@@ -10,6 +12,7 @@ public sealed class LootContext
 {
     private readonly LootParams _params;
     private readonly HashSet<object> _visited = new();
+    private readonly Dictionary<Identifier, Action<Action<ItemStack>>> _dynamicDrops = new();
 
     private LootContext(LootParams parameters, RandomSource random)
     {
@@ -33,6 +36,16 @@ public sealed class LootContext
     public bool PushVisitedElement(object element) => _visited.Add(element);
 
     public void PopVisitedElement(object element) => _visited.Remove(element);
+
+    //AddDynamicDrops lets a dynamic loot entry ask the context's provider for drops under a named key, maps to vanilla addDynamicDrops
+    public void AddDynamicDrops(Identifier name, Action<ItemStack> output)
+    {
+        if (_dynamicDrops.TryGetValue(name, out var provider)) provider(output);
+    }
+
+    //AddDynamicDrop registers one dynamic drop provider before resolving the table
+    public void AddDynamicDrop(Identifier name, Action<Action<ItemStack>> provider)
+        => _dynamicDrops[name] = provider;
 
     //EntityTarget which entity of the context an entity condition reads, maps to vanilla LootContext.EntityTarget
     public enum EntityTarget

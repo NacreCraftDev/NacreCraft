@@ -40,8 +40,8 @@ public sealed class FlintAndSteelItem(string name) : Item, IUseOnBlockItem
         }
         //The fire lands one block outside the clicked face, maps to vanilla relative(clickedFace)
         var fireTarget = pos.Offset(face);
-        if (!Blocks.BaseFireBlock.CanBePlacedAt(level, fireTarget)) return false;
-        level.SetBlock(fireTarget, Blocks.BaseFireBlock.GetState(level, fireTarget), BlockUpdateFlags.All);
+        if (!FireBlock.CanBePlacedAt(level, fireTarget)) return false;
+        level.SetBlock(fireTarget, FireBlock.GetState(level, fireTarget), BlockUpdateFlags.All);
         //Vanilla calls hurtAndBreak to damage the item; nc has no durability system, so a non-creative use consumes one
         if (player.GameType != GameType.Creative)
         {

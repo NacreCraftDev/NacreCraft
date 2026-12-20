@@ -2,6 +2,7 @@ namespace NacreCraft.DataFixer.Schemas;
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NacreCraft.DataFixer.Fixes;
 using NacreCraft.DataFixer.Types.Templates;
 
@@ -42,6 +43,50 @@ public class V1Foundation : Schema
         schema.RegisterType(false, References.ItemName, () => DSL.ConstType(NamespacedSchema.NamespacedString()));
         schema.RegisterType(false, References.TextComponent, () => DSL.ConstType(DSL.String()));
         schema.RegisterType(false, References.BlockState, () => DSL.Remainder());
+        //placeholder container types used by the broader datafix fix set; simplified as passthrough remainders
+        foreach (var typeRef in new[]
+        {
+            References.Level, References.LightweightLevel, References.Chunk, References.Hotbar, References.Options,
+            References.Structure, References.DebugProfile, References.VillagerTrade, References.Advancements,
+            References.Particle, References.SavedDataCommandStorage, References.SavedDataCustomBossEvents,
+            References.SavedDataEnderDragonFight, References.SavedDataGameRules, References.SavedDataTickets,
+            References.SavedDataMapData, References.SavedDataMapIndex, References.SavedDataRaids,
+            References.SavedDataRandomSequences, References.SavedDataScheduledEvents, References.SavedDataScoreboard,
+            References.SavedDataStopwatches, References.SavedDataStructureFeatureIndices, References.SavedDataWanderingTrader,
+            References.SavedDataWeather, References.SavedDataWorldBorder, References.SavedDataWorldClocks,
+            References.SavedDataWorldGenSettings, References.Biome, References.WorldGenSettings,
+            References.FlatBlockState,
+        })
+            schema.RegisterType(false, typeRef, () => DSL.Remainder());
+
+        //Register any remaining reference type used by later datafix classes as a remainder placeholder
+        var explicitNames = new HashSet<string>
+        {
+            References.Entity.TypeName(), References.BlockEntity.TypeName(), References.ItemStack.TypeName(),
+            References.DataComponents.TypeName(), References.EntityTree.TypeName(), References.EntityEquipment.TypeName(),
+            References.Player.TypeName(), References.EntityName.TypeName(), References.BlockName.TypeName(),
+            References.ItemName.TypeName(), References.TextComponent.TypeName(), References.BlockState.TypeName(),
+            References.Recipe.TypeName(), References.Level.TypeName(), References.LightweightLevel.TypeName(),
+            References.Chunk.TypeName(), References.Hotbar.TypeName(), References.Options.TypeName(),
+            References.Structure.TypeName(), References.DebugProfile.TypeName(), References.VillagerTrade.TypeName(),
+            References.Advancements.TypeName(), References.Particle.TypeName(), References.SavedDataCommandStorage.TypeName(),
+            References.SavedDataCustomBossEvents.TypeName(), References.SavedDataEnderDragonFight.TypeName(),
+            References.SavedDataGameRules.TypeName(), References.SavedDataTickets.TypeName(),
+            References.SavedDataMapData.TypeName(), References.SavedDataMapIndex.TypeName(),
+            References.SavedDataRaids.TypeName(), References.SavedDataRandomSequences.TypeName(),
+            References.SavedDataScheduledEvents.TypeName(), References.SavedDataScoreboard.TypeName(),
+            References.SavedDataStopwatches.TypeName(), References.SavedDataStructureFeatureIndices.TypeName(),
+            References.SavedDataWanderingTrader.TypeName(), References.SavedDataWeather.TypeName(),
+            References.SavedDataWorldBorder.TypeName(), References.SavedDataWorldClocks.TypeName(),
+            References.SavedDataWorldGenSettings.TypeName(), References.Biome.TypeName(),
+            References.WorldGenSettings.TypeName(), References.FlatBlockState.TypeName(),
+        };
+        foreach (var field in typeof(References).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (field.GetValue(null) is not DSL.ITypeReference typeRef) continue;
+            if (explicitNames.Contains(typeRef.TypeName())) continue;
+            schema.RegisterType(false, typeRef, () => DSL.Remainder());
+        }
     }
 
     //buildTemplateMap invokes every Func<TypeTemplate> in the dictionary into a TypeTemplate dictionary for DSL.TaggedChoice
@@ -76,6 +121,21 @@ public class V1Foundation : Schema
         schema.RegisterSimple(map, "minecraft:trader_llama");
         schema.RegisterSimple(map, "minecraft:pig");
         schema.RegisterSimple(map, "minecraft:strider");
+        //placeholder entities referenced by the datafix fixes for mob effects, banners, block positions and potion splitting
+        foreach (var entityName in new[]
+        {
+            "minecraft:area_effect_cloud", "minecraft:copper_golem", "minecraft:wolf", "minecraft:mooshroom",
+            "minecraft:potion", "minecraft:bee", "minecraft:end_crystal", "minecraft:wandering_trader",
+            "minecraft:witch", "minecraft:ravager", "minecraft:pillager", "minecraft:illusioner",
+            "minecraft:evoker", "minecraft:vindicator", "minecraft:falling_block", "minecraft:vex",
+            "minecraft:phantom", "minecraft:turtle", "minecraft:item_frame", "minecraft:glow_item_frame",
+            "minecraft:painting", "minecraft:leash_knot", "minecraft:tnt", "minecraft:zombie_villager",
+            "minecraft:armadillo", "minecraft:breeze", "minecraft:bogged", "minecraft:creaking",
+            "minecraft:happy_ghast", "minecraft:pale_oak_boat", "minecraft:pale_oak_chest_boat",
+            "minecraft:mannequin", "minecraft:nautilus", "minecraft:zombie_nautilus",
+            "minecraft:parched", "minecraft:camel_husk", "minecraft:sulfur_cube",
+        })
+            schema.RegisterSimple(map, entityName);
         return map;
     }
 
@@ -88,6 +148,17 @@ public class V1Foundation : Schema
         schema.RegisterSimple(map, "minecraft:jukebox");
         schema.RegisterSimple(map, "minecraft:trial_spawner");
         schema.RegisterSimple(map, "minecraft:decorated_pot");
+        //placeholder block entities referenced by the datafix fixes for banners, signs, beehives, locks and mob effects
+        foreach (var blockEntityName in new[]
+        {
+            "minecraft:banner", "minecraft:skull", "minecraft:beehive", "minecraft:brushable_block",
+            "minecraft:beacon", "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker",
+            "minecraft:sign", "minecraft:hanging_sign", "minecraft:end_gateway", "minecraft:crafter",
+            "minecraft:vault", "minecraft:creaking_heart", "minecraft:test_block",
+            "minecraft:test_instance_block", "minecraft:shelf", "minecraft:copper_golem_statue",
+            "minecraft:potent_sulfur", "minecraft:bed",
+        })
+            schema.RegisterSimple(map, blockEntityName);
         return map;
     }
 }

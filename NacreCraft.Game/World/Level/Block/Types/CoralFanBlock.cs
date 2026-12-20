@@ -1,14 +1,73 @@
+using NacreCraft.Game.World.Level.Material;
+using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
+using NacreCraft.Primitives.Phys;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
+using NacreCraft.Util.Random;
+using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//CoralFanBlock block type, maps to vanilla net.minecraft.world.level.block.CoralFanBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class CoralFanBlock : BlockBehaviour
+//CoralFanBlock live coral fan, maps to vanilla net.minecraft.world.level.block.CoralFanBlock
+//A waterloggable fan standing on the floor that dies into its dead coral fan variant when no water is adjacent
+public class CoralFanBlock : BaseCoralPlantTypeBlock
 {
-    private readonly string _name;
+    //Shape low fan base, maps to vanilla SHAPE
+    private static readonly VoxelShape Shape = RegBlock.Column(12.0, 0.0, 4.0);
 
-    public CoralFanBlock(string name) => _name = name;
+    private readonly string _deadBlockPath;
+    private readonly NacreCraft.Registry.Block? _deadBlock;
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public CoralFanBlock(string name) : this(name, "dead_" + name) { }
+
+    public CoralFanBlock(string name, string deadBlockPath) : base(name) => _deadBlockPath = deadBlockPath;
+
+    public CoralFanBlock(string name, NacreCraft.Registry.Block deadBlock) : base(name)
+    {
+        _deadBlock = deadBlock;
+        _deadBlockPath = deadBlock.Id.Path;
+    }
+
+    //DeadBlock the dead coral fan this fan converts to
+    public NacreCraft.Registry.Block DeadBlock => _deadBlock ?? Blocks.GetBlock(_deadBlockPath);
+
+    //DeadState dead conversion state with waterlogging cleared
+    private BlockState DeadState()
+    {
+        var dead = DeadBlock.DefaultBlockState;
+        if (dead.HasProperty(Waterlogged)) dead = dead.SetValue(Waterlogged, false);
+        return dead;
+    }
+
+    //OnPlace schedules the death check, maps to vanilla onPlace
+    public override void OnPlace(ServerLevel level, BlockPos pos, BlockState state, BlockState oldState,
+        bool movedByPiston)
+    {
+        TryScheduleDieTick(state, level, pos, level.Random);
+        base.OnPlace(level, pos, state, oldState, movedByPiston);
+    }
+
+    //Tick converts the fan to dead coral when no water is nearby, maps to vanilla tick
+    public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+    {
+        if (!ScanForWater(state, level, pos)) level.SetBlock(pos, DeadState(), 2);
+    }
+
+    //UpdateShape checks support, reschedules death and water, maps to vanilla updateShape
+    public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
+        Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
+    {
+        if (directionToNeighbour == Direction.Down && !CanSurvive(level, pos, state))
+            return Blocks.AIR.DefaultBlockState;
+        TryScheduleDieTick(state, level, pos, level.Random);
+        if (state.GetValue(Waterlogged))
+            level.ScheduleTick(pos, Fluids.Water, Fluids.Water.GetTickDelay(level));
+        return base.UpdateShape(level, pos, state, directionToNeighbour, neighbourPos, neighbourState);
+    }
+
+    //GetShape low fan base, maps to vanilla getShape
+    public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos,
+        CollisionContext context) => Shape;
 }

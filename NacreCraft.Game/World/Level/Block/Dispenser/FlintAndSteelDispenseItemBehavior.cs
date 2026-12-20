@@ -17,9 +17,9 @@ public class FlintAndSteelDispenseItemBehavior : OptionalDispenseItemBehavior
         var facing = FacingOf(source.State).ToPrimitive();
         var targetPos = source.Pos.Offset(facing);
         var target = level.GetBlockState(targetPos);
-        if (Blocks.BaseFireBlock.CanBePlacedAt(level, targetPos))
+        if (FireBlock.CanBePlacedAt(level, targetPos))
         {
-            level.SetBlock(targetPos, Blocks.BaseFireBlock.GetState(level, targetPos), BlockUpdateFlags.All);
+            level.SetBlock(targetPos, FireBlock.GetState(level, targetPos), BlockUpdateFlags.All);
             level.GameEvent(null, NacreCraft.Registry.GameEvent.BlockPlace, targetPos);
         }
         else if (target is { } campfire && Blocks.CampfireBlock.CanLight(campfire))

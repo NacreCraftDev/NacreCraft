@@ -155,6 +155,14 @@ public static class LootContextParamSets
     //Get resolves a parameter set by id, the reverse of the lookup the "type" field needs
     public static ContextKeySet? Get(Identifier id) => Registry.GetValueOrDefault(id);
 
+    //IdOf finds the identifier of a built-in parameter set for codec encoding
+    public static Identifier? IdOf(ContextKeySet set)
+    {
+        foreach (var (id, value) in Registry)
+            if (ReferenceEquals(value, set)) return id;
+        return null;
+    }
+
     private static ContextKeySet Register(string name, Action<ContextKeySet.Builder> configure)
     {
         var builder = new ContextKeySet.Builder();
@@ -165,7 +173,7 @@ public static class LootContextParamSets
     }
 }
 
-//ParamSetCodec reads a parameter set identifier; vanilla reverses the bimap to encode, which NC does not need yet
+//ParamSetCodec reads and writes a parameter set identifier through the registry bimap
 internal sealed class ParamSetCodec : ScalarCodec<ContextKeySet>
 {
     public override DataResult<ContextKeySet> Parse<U>(DynamicOps<U> ops, U input)
@@ -173,10 +181,15 @@ internal sealed class ParamSetCodec : ScalarCodec<ContextKeySet>
         {
             var set = LootContextParamSets.Get(id);
             return set is null
-                ? DataResult<ContextKeySet>.Error(() => $"No parameter set exists with id: '{id}'")
+                ? DataResult<ContextKeySet>.Error(() => $"No parameter set exists by id: '{id}'")
                 : DataResult<ContextKeySet>.Success(set);
         });
 
     public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, ContextKeySet value)
-        => DataResult<U>.Error(() => "Parameter sets are not encodable");
+    {
+        var id = LootContextParamSets.IdOf(value);
+        return id is null
+            ? DataResult<U>.Error(() => "Unknown parameter set")
+            : IdentifierCodec.Instance.EncodeStart(ops, id.Value);
+    }
 }

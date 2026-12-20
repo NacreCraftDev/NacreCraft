@@ -1,6 +1,15 @@
 using NacreCraft.Game.World.Entity.Animal.Chicken;
 using NacreCraft.Game.World.Entity.Animal.Cow;
+using NacreCraft.Game.World.Entity.Animal.Equine;
 using NacreCraft.Game.World.Entity.Animal.Pig;
+using NacreCraft.Game.World.Entity.Animal.PolarBear;
+using NacreCraft.Game.World.Entity.Animal.Sheep;
+using NacreCraft.Game.World.Entity.Animal.Squid;
+using NacreCraft.Game.World.Entity.Monster;
+using NacreCraft.Game.World.Entity.Monster.Illager;
+using NacreCraft.Game.World.Entity.Monster.Skeleton;
+using NacreCraft.Game.World.Entity.Monster.Spider;
+using NacreCraft.Game.World.Entity.Monster.Zombie;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Entity;
@@ -13,6 +22,45 @@ namespace NacreCraft.Game.World.Entity;
 //The object type parameter carries different concrete Entity subclasses, matching vanilla's type erasure
 public static class EntityTypes
 {
+    //MonsterEntityType reusable type descriptor for the remaining monster package entries
+    public sealed class MonsterEntityType : EntityType<object>
+    {
+        private readonly Identifier _id;
+        private readonly int _rawId;
+        private readonly float _width;
+        private readonly float _height;
+        private readonly int _trackingRange;
+
+        public MonsterEntityType(string id, int rawId, float width, float height, int trackingRange = 10)
+        {
+            _id = Identifier.WithDefaultNamespace(id);
+            _rawId = rawId;
+            _width = width;
+            _height = height;
+            _trackingRange = trackingRange;
+        }
+
+        public override Identifier Id => _id;
+        public override int RawId => _rawId;
+        public override float Width => _width;
+        public override float Height => _height;
+        public override int TrackingRangeChunks => _trackingRange;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //BatType bat type, maps to vanilla EntityTypes.BAT
+    public sealed class BatType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("bat");
+        public override int RawId => 10;
+        //Bat is tracked at five chunks, maps to vanilla clientTrackingRange(5)
+        public override int TrackingRangeChunks => 5;
+        //Vanilla bat box 0.5 x 0.9 with eye height 0.45
+        public override float Width => 0.5f;
+        public override float Height => 0.9f;
+        public override MobCategory MobCategory => MobCategory.Ambient;
+    }
+
     //PigType pig type
     public sealed class PigType : EntityType<object>
     {
@@ -21,6 +69,7 @@ public static class EntityTypes
         //Vanilla pig box 0.9 square
         public override float Width => 0.9f;
         public override float Height => 0.9f;
+        public override MobCategory MobCategory => MobCategory.Creature;
     }
 
     //CowType cow type
@@ -31,6 +80,7 @@ public static class EntityTypes
         //Vanilla cow box 0.9 x 1.4
         public override float Width => 0.9f;
         public override float Height => 1.4f;
+        public override MobCategory MobCategory => MobCategory.Creature;
     }
 
     //MooshroomType mooshroom type, maps to vanilla EntityTypes.MOOSHROOM
@@ -40,6 +90,7 @@ public static class EntityTypes
         public override int RawId => 86;
         public override float Width => 0.9f;
         public override float Height => 1.4f;
+        public override MobCategory MobCategory => MobCategory.Creature;
     }
 
     //ChickenType chicken type
@@ -50,6 +101,82 @@ public static class EntityTypes
         //Vanilla chicken box 0.4 x 0.7
         public override float Width => 0.4f;
         public override float Height => 0.7f;
+        public override MobCategory MobCategory => MobCategory.Creature;
+    }
+
+    //SheepType sheep type, maps to vanilla EntityTypes.SHEEP
+    public sealed class SheepType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("sheep");
+        public override int RawId => 111;
+        //Vanilla sheep box 0.9 x 1.3
+        public override float Width => 0.9f;
+        public override float Height => 1.3f;
+        public override MobCategory MobCategory => MobCategory.Creature;
+    }
+
+    //SquidType squid type, maps to vanilla EntityTypes.SQUID
+    public sealed class SquidType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("squid");
+        public override int RawId => 127;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.8f;
+        public override float Height => 0.8f;
+        public override MobCategory MobCategory => MobCategory.WaterCreature;
+    }
+
+    //GlowSquidType glow squid type, maps to vanilla EntityTypes.GLOW_SQUID
+    public sealed class GlowSquidType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("glow_squid");
+        public override int RawId => 61;
+        public override float Width => 0.8f;
+        public override float Height => 0.8f;
+        public override MobCategory MobCategory => MobCategory.UndergroundWaterCreature;
+    }
+
+    //PolarBearType polar bear type, maps to vanilla EntityTypes.POLAR_BEAR
+    public sealed class PolarBearType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("polar_bear");
+        public override int RawId => 104;
+        public override float Width => 1.4f;
+        public override float Height => 1.4f;
+        public override MobCategory MobCategory => MobCategory.Creature;
+    }
+
+    //SpiderType spider type, maps to vanilla EntityTypes.SPIDER
+    public sealed class SpiderType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("spider");
+        public override int RawId => 124;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 1.4f;
+        public override float Height => 0.9f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //CaveSpiderType cave spider type, maps to vanilla EntityTypes.CAVE_SPIDER
+    public sealed class CaveSpiderType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("cave_spider");
+        public override int RawId => 22;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.7f;
+        public override float Height => 0.5f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //EndermiteType endermite type, maps to vanilla EntityTypes.ENDERMITE
+    public sealed class EndermiteType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("endermite");
+        public override int RawId => 42;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.4f;
+        public override float Height => 0.3f;
+        public override MobCategory MobCategory => MobCategory.Monster;
     }
 
     //ZombieType zombie type
@@ -57,6 +184,151 @@ public static class EntityTypes
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("zombie");
         public override int RawId => 151;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //HuskType husk type, maps to vanilla EntityTypes.HUSK
+    public sealed class HuskType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("husk");
+        public override int RawId => 67;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //DrownedType drowned type, maps to vanilla EntityTypes.DROWNED
+    public sealed class DrownedType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("drowned");
+        public override int RawId => 38;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //VillagerEntityType villager type, maps to vanilla EntityTypes.VILLAGER
+    public sealed class VillagerEntityType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("villager");
+        public override int RawId => 140;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Misc;
+    }
+
+    //WanderingTraderEntityType wandering trader type, maps to vanilla EntityTypes.WANDERING_TRADER
+    public sealed class WanderingTraderEntityType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("wandering_trader");
+        public override int RawId => 142;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Creature;
+    }
+
+    //TraderLlamaType trader llama type, maps to vanilla EntityTypes.TRADER_LLAMA
+    public sealed class TraderLlamaType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("trader_llama");
+        public override int RawId => 143;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.9f;
+        public override float Height => 1.87f;
+        public override MobCategory MobCategory => MobCategory.Creature;
+    }
+
+    //ZombieVillagerType zombie villager type, maps to vanilla EntityTypes.ZOMBIE_VILLAGER
+    public sealed class ZombieVillagerType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("zombie_villager");
+        public override int RawId => 154;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //ZombifiedPiglinType zombified piglin type, maps to vanilla EntityTypes.ZOMBIFIED_PIGLIN
+    public sealed class ZombifiedPiglinType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("zombified_piglin");
+        public override int RawId => 155;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.95f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //CreeperType creeper type, maps to vanilla EntityTypes.CREEPER
+    public sealed class CreeperType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("creeper");
+        public override int RawId => 32;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.7f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //SkeletonType skeleton type, maps to vanilla EntityTypes.SKELETON
+    public sealed class SkeletonType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("skeleton");
+        public override int RawId => 115;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.99f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //StrayType stray type, maps to vanilla EntityTypes.STRAY
+    public sealed class StrayType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("stray");
+        public override int RawId => 128;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.99f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //BoggedType bogged type, maps to vanilla EntityTypes.BOGGED
+    public sealed class BoggedType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("bogged");
+        public override int RawId => 16;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.99f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //ParchedType parched type, maps to vanilla EntityTypes.PARCHED
+    public sealed class ParchedType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("parched");
+        public override int RawId => 97;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.6f;
+        public override float Height => 1.99f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+    }
+
+    //WitherSkeletonType wither skeleton type, maps to vanilla EntityTypes.WITHER_SKELETON
+    public sealed class WitherSkeletonType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("wither_skeleton");
+        public override int RawId => 147;
+        public override int TrackingRangeChunks => 8;
+        public override float Width => 0.7f;
+        public override float Height => 2.4f;
+        public override MobCategory MobCategory => MobCategory.Monster;
     }
 
     //LightningBoltType lightning bolt type, maps to vanilla EntityTypes.LIGHTNING_BOLT
@@ -68,6 +340,16 @@ public static class EntityTypes
         public override int TrackingRangeChunks => 16;
         public override float Width => 0f;
         public override float Height => 0f;
+    }
+
+    //FallingBlockType falling block entity type, maps to vanilla EntityTypes.FALLING_BLOCK
+    public sealed class FallingBlockType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("falling_block");
+        public override int RawId => 51;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 0.98f;
+        public override float Height => 0.98f;
     }
 
     //TridentType thrown trident type, maps to vanilla EntityTypes.TRIDENT
@@ -422,6 +704,7 @@ public static class EntityTypes
         //Silverfish collision box 0.4 x 0.3, maps to vanilla sized(0.4f, 0.3f)
         public override float Width => 0.4f;
         public override float Height => 0.3f;
+        public override MobCategory MobCategory => MobCategory.Monster;
     }
 
     //SlimeType slime, maps to vanilla EntityTypes.SLIME
@@ -435,6 +718,7 @@ public static class EntityTypes
         //Small slime box 0.52 square, maps to vanilla sized(0.52f, 0.52f)
         public override float Width => 0.52f;
         public override float Height => 0.52f;
+        public override MobCategory MobCategory => MobCategory.Monster;
     }
 
     //TntType primed TNT, maps to vanilla EntityTypes.TNT
@@ -449,11 +733,120 @@ public static class EntityTypes
         public override float Height => 0.98f;
     }
 
+    public static readonly BatType BAT = new() { Factory = (type, level) => new NacreCraft.Game.World.Entity.Ambient.Bat(type) };
     public static readonly PigType PIG = new() { Factory = (type, level) => new Pig(type) };
     public static readonly CowType COW = new() { Factory = (type, level) => new Cow(type) };
     public static readonly MooshroomType MOOSHROOM = new() { Factory = (type, level) => new MushroomCow(type) };
     public static readonly ChickenType CHICKEN = new() { Factory = (type, level) => new Chicken(type) };
-    public static readonly ZombieType ZOMBIE = new() { Factory = (type, level) => new Mob(type) };
+    public static readonly SheepType SHEEP = new() { Factory = (type, level) => new Sheep(type) };
+    public static readonly SquidType SQUID = new() { Factory = (type, level) => new Squid(type) };
+    public static readonly GlowSquidType GLOW_SQUID = new() { Factory = (type, level) => new GlowSquid(type) };
+    public static readonly PolarBearType POLAR_BEAR = new() { Factory = (type, level) => new PolarBear(type) };
+    public static readonly SpiderType SPIDER = new() { Factory = (type, level) => new Spider(type) };
+    public static readonly CaveSpiderType CAVE_SPIDER = new() { Factory = (type, level) => new CaveSpider(type) };
+    public static readonly EndermiteType ENDERMITE = new() { Factory = (type, level) => new Endermite(type) };
+    public static readonly SilverfishType SILVERFISH = new() { Factory = (type, level) => new Silverfish(type) };
+    public static readonly ZombieType ZOMBIE = new() { Factory = (type, level) => new Zombie(type) };
+    public static readonly HuskType HUSK = new() { Factory = (type, level) => new Husk(type) };
+    public static readonly DrownedType DROWNED = new() { Factory = (type, level) => new Drowned(type) };
+    public static readonly VillagerEntityType VILLAGER = new()
+    {
+        Factory = (type, level) => new Npc.Villager.Villager(type),
+    };
+    public static readonly WanderingTraderEntityType WANDERING_TRADER = new()
+    {
+        Factory = (type, level) => new Npc.WanderingTrader.WanderingTrader(type),
+    };
+    public static readonly TraderLlamaType TRADER_LLAMA = new()
+    {
+        Factory = (type, level) => new TraderLlama(type),
+    };
+    public static readonly ZombieVillagerType ZOMBIE_VILLAGER = new()
+    {
+        Factory = (type, level) => new ZombieVillager(type),
+    };
+    public static readonly ZombifiedPiglinType ZOMBIFIED_PIGLIN = new()
+    {
+        Factory = (type, level) => new ZombifiedPiglin(type),
+    };
+    public static readonly CreeperType CREEPER = new() { Factory = (type, level) => new Creeper(type) };
+    //Monster package entries beyond the early creeper/skeleton/zombie slices
+    public static readonly MonsterEntityType BLAZE = new("blaze", 14, 0.6f, 1.8f, 8)
+    {
+        Factory = (type, level) => new Blaze(type),
+    };
+    public static readonly MonsterEntityType EVOKER = new("evoker", 46, 0.6f, 1.95f, 8)
+    {
+        Factory = (type, level) => new Evoker(type),
+    };
+    public static readonly MonsterEntityType ILLUSIONER = new("illusioner", 68, 0.6f, 1.95f, 8)
+    {
+        Factory = (type, level) => new Illusioner(type),
+    };
+    public static readonly MonsterEntityType PILLAGER = new("pillager", 103, 0.6f, 1.95f, 8)
+    {
+        Factory = (type, level) => new Pillager(type),
+    };
+    public static readonly MonsterEntityType VINDICATOR = new("vindicator", 141, 0.6f, 1.95f, 8)
+    {
+        Factory = (type, level) => new Vindicator(type),
+    };
+    public static readonly MonsterEntityType ELDER_GUARDIAN = new("elder_guardian", 40, 1.9975f, 1.9975f, 10)
+    {
+        Factory = (type, level) => new ElderGuardian(type),
+    };
+    public static readonly MonsterEntityType ENDERMAN = new("enderman", 41, 0.6f, 2.9f, 8)
+    {
+        Factory = (type, level) => new EnderMan(type),
+    };
+    public static readonly MonsterEntityType GHAST = new("ghast", 57, 4.0f, 4.0f, 10)
+    {
+        Factory = (type, level) => new Ghast(type),
+    };
+    public static readonly MonsterEntityType GIANT = new("giant", 59, 3.6f, 12.0f, 10)
+    {
+        Factory = (type, level) => new Giant(type),
+    };
+    public static readonly MonsterEntityType GUARDIAN = new("guardian", 63, 0.85f, 0.85f, 8)
+    {
+        Factory = (type, level) => new Guardian(type),
+    };
+    public static readonly MonsterEntityType PHANTOM = new("phantom", 99, 0.9f, 0.5f, 8)
+    {
+        Factory = (type, level) => new Phantom(type),
+    };
+    public static readonly MonsterEntityType RAVAGER = new("ravager", 109, 1.95f, 2.2f, 10)
+    {
+        Factory = (type, level) => new Ravager(type),
+    };
+    public static readonly MonsterEntityType SHULKER = new("shulker", 112, 1.0f, 1.0f, 10)
+    {
+        Factory = (type, level) => new Shulker(type),
+    };
+    public static readonly MonsterEntityType STRIDER = new("strider", 129, 0.9f, 1.7f, 10)
+    {
+        Factory = (type, level) => new Strider(type),
+    };
+    public static readonly MonsterEntityType VEX = new("vex", 139, 0.4f, 0.8f, 8)
+    {
+        Factory = (type, level) => new Vex(type),
+    };
+    public static readonly MonsterEntityType WITCH = new("witch", 145, 0.6f, 1.95f, 8)
+    {
+        Factory = (type, level) => new Witch(type),
+    };
+    public static readonly MonsterEntityType ZOGLIN = new("zoglin", 150, 1.3964844f, 1.4f, 8)
+    {
+        Factory = (type, level) => new Zoglin(type),
+    };
+    public static readonly SkeletonType SKELETON = new() { Factory = (type, level) => new Skeleton(type) };
+    public static readonly StrayType STRAY = new() { Factory = (type, level) => new Stray(type) };
+    public static readonly BoggedType BOGGED = new() { Factory = (type, level) => new Bogged(type) };
+    public static readonly ParchedType PARCHED = new() { Factory = (type, level) => new Parched(type) };
+    public static readonly WitherSkeletonType WITHER_SKELETON = new()
+    {
+        Factory = (type, level) => new WitherSkeleton(type),
+    };
     public static readonly ItemType ITEM = new() { Factory = (type, level) => new ItemEntity(type) };
 
     //The five projectile types differ only in their launch position function, behavior is decided by each entity class
@@ -462,6 +855,10 @@ public static class EntityTypes
     public static readonly EnderPearlType ENDER_PEARL = new() { Factory = (type, level) => new ThrownEnderpearl(type) };
     public static readonly SnowballType SNOWBALL = new() { Factory = (type, level) => new Snowball(type) };
     public static readonly SmallFireballType SMALL_FIREBALL = new() { Factory = (type, level) => new SmallFireball(type) };
+    public static readonly FallingBlockType FALLING_BLOCK = new()
+    {
+        Factory = (type, level) => new FallingBlockEntity(type),
+    };
 
     //TNT primed TNT, spawned by igniting a TNT block
     public static readonly TntType TNT = new() { Factory = (type, level) => new PrimedTnt(type) };
@@ -474,9 +871,6 @@ public static class EntityTypes
 
     //TRIDENT thrown trident type, the channeling entity predicate checks for it
     public static readonly TridentType TRIDENT = new();
-
-    //SILVERFISH silverfish type, spawned by the infested effect; the mob class is not ported, so no factory is given
-    public static readonly SilverfishType SILVERFISH = new();
 
     //SLIME slime type, spawned by the oozing effect; the mob class is not ported, so no factory is given
     public static readonly SlimeType SLIME = new();
@@ -525,22 +919,44 @@ public static class EntityTypes
     //Called by the Game layer Bootstrap after BuiltInRegistries.BootStrap
     public static void Bootstrap()
     {
+        Register(BAT);
         Register(PIG);
         Register(COW);
         Register(MOOSHROOM);
         Register(CHICKEN);
+        Register(SHEEP);
+        Register(SQUID);
+        Register(GLOW_SQUID);
+        Register(POLAR_BEAR);
+        Register(SPIDER);
+        Register(CAVE_SPIDER);
+        Register(ENDERMITE);
+        Register(SILVERFISH);
         Register(ZOMBIE);
+        Register(HUSK);
+        Register(DROWNED);
+        Register(VILLAGER);
+        Register(WANDERING_TRADER);
+        Register(TRADER_LLAMA);
+        Register(ZOMBIE_VILLAGER);
+        Register(ZOMBIFIED_PIGLIN);
+        Register(CREEPER);
+        Register(SKELETON);
+        Register(STRAY);
+        Register(BOGGED);
+        Register(PARCHED);
+        Register(WITHER_SKELETON);
         Register(ITEM);
         Register(ARROW);
         Register(EGG);
         Register(ENDER_PEARL);
         Register(SNOWBALL);
         Register(SMALL_FIREBALL);
+        Register(FALLING_BLOCK);
         Register(TNT);
         Register(PLAYER);
         Register(LIGHTNING_BOLT);
         Register(TRIDENT);
-        Register(SILVERFISH);
         Register(SLIME);
         Register(EVOKER_FANGS);
         Register(EYE_OF_ENDER);
@@ -568,6 +984,23 @@ public static class EntityTypes
         Register(EXPERIENCE_BOTTLE);
         Register(SPLASH_POTION);
         Register(LINGERING_POTION);
+        Register(BLAZE);
+        Register(EVOKER);
+        Register(ILLUSIONER);
+        Register(PILLAGER);
+        Register(VINDICATOR);
+        Register(ELDER_GUARDIAN);
+        Register(ENDERMAN);
+        Register(GHAST);
+        Register(GIANT);
+        Register(GUARDIAN);
+        Register(PHANTOM);
+        Register(RAVAGER);
+        Register(SHULKER);
+        Register(STRIDER);
+        Register(VEX);
+        Register(WITCH);
+        Register(ZOGLIN);
     }
 
     //ById resolves an entity type by network index, null when unregistered

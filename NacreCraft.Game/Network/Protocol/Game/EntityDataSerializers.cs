@@ -1,3 +1,4 @@
+using NacreCraft.Game.World.Entity.Npc.Villager;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Network;
 using NacreCraft.Network.Chat;
@@ -65,6 +66,7 @@ public static class EntityDataSerializers
     public const int DirectionId = 12;
     public const int BlockStateId = 14;
     public const int OptionalBlockStateId = 15;
+    public const int VillagerDataId = 18;
     public const int OptionalUnsignedIntId = 19;
     public const int Pose = 20;
     //21/22 are the cat variant serializers, 25-27 the wolf/frog serializers, unregistered until their packages land
@@ -123,6 +125,9 @@ public static class EntityDataSerializers
         //Optional block state uses 0 for empty and the global state id otherwise, matching vanilla's OPTIONAL_BLOCK_STATE_CODEC
         Register(new EntityDataSerializer<int>(OptionalBlockStateId,
             buf => buf.ReadVarInt(), (buf, value) => buf.WriteVarInt(value < 0 ? 0 : value)));
+        Register(new EntityDataSerializer<VillagerData>(VillagerDataId,
+            buf => VillagerData.STREAM_CODEC.Decode(buf),
+            (buf, value) => VillagerData.STREAM_CODEC.Encode(buf, value)));
         //Optional unsigned int uses 0 for empty and value+1 otherwise, matching vanilla's OPTIONAL_UNSIGNED_INT_CODEC
         Register(new EntityDataSerializer<int>(OptionalUnsignedIntId,
             buf =>

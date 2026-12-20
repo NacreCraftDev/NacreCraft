@@ -90,6 +90,8 @@ public sealed class ScreenManager
         Log.Debug($"SetScreen entry new={screen.Title}");
         screen.Attach(_minecraft, _window, this);
         screen.Init();
+        //The short fade covers the screen swap while the new layout is already laid out beneath it
+        SetOverlay(new FadeOverlay(_window));
     }
 
     //PushScreen pushes the current screen onto the stack and switches to a new screen, for entering submenus

@@ -1,5 +1,8 @@
+using NacreCraft.Client.Render.Block;
 using NacreCraft.Client.Render.Model;
 using NacreCraft.Client.Render.Model.Geometry;
+using NacreCraft.Primitives;
+using Direction = NacreCraft.Client.Render.Model.Direction;
 using NacreCraft.Client.Blaze3d.Systems;
 using NacreCraft.Client.Blaze3d.Buffers;
 using NacreCraft.Client.Blaze3d.Textures;
@@ -51,15 +54,21 @@ public sealed class ChunkMeshBuilder
 {
     private readonly Func<BlockState, BakedBlockModel?> _modelMapper;
     private readonly ChunkLightSampler? _lightSampler;
+    private readonly FluidRenderer? _fluidRenderer;
+    private readonly FluidBlockView? _fluidView;
 
-    public ChunkMeshBuilder(BlockStateModelMapper modelMapper, ChunkLightSampler? lightSampler = null)
-        : this(modelMapper.GetModel, lightSampler) { }
+    public ChunkMeshBuilder(BlockStateModelMapper modelMapper, ChunkLightSampler? lightSampler = null,
+        FluidRenderer? fluidRenderer = null, FluidBlockView? fluidView = null)
+        : this(modelMapper.GetModel, lightSampler, fluidRenderer, fluidView) { }
 
     //Func constructor for tests to inject a stub mapping, avoiding a ResourceManager dependency
-    public ChunkMeshBuilder(Func<BlockState, BakedBlockModel?> modelMapper, ChunkLightSampler? lightSampler = null)
+    public ChunkMeshBuilder(Func<BlockState, BakedBlockModel?> modelMapper, ChunkLightSampler? lightSampler = null,
+        FluidRenderer? fluidRenderer = null, FluidBlockView? fluidView = null)
     {
         _modelMapper = modelMapper;
         _lightSampler = lightSampler;
+        _fluidRenderer = fluidRenderer;
+        _fluidView = fluidView;
     }
 
     //Build iterates the section's 16鲁 blocks to generate mesh data; originX/Y/Z is the section's world base coordinate
@@ -128,6 +137,13 @@ public sealed class ChunkMeshBuilder
             //translate keeps the vertex section-local; the shader adds the region origin plus the section slot offset
             pose.Translate(x, y, z);
             AddBlockQuads(pose, section, regionCache, x, y, z, originX, originY, originZ, model, buffers, sectionIndex);
+            //Fluid surfaces are not part of the block model, so they are emitted into the same layer buffers here
+            if (_fluidRenderer is not null && _fluidView is not null && !state.FluidState.IsEmpty)
+            {
+                var worldPos = new BlockPos(originX + x, originY + y, originZ + z);
+                _fluidRenderer.Tesselate(_fluidView, worldPos, new BufferQuadOutput(buffers, sectionIndex),
+                    state, state.FluidState);
+            }
             pose.PopPose();
         }
         return buffers;
@@ -239,6 +255,20 @@ public sealed class ChunkMeshBuilder
         Direction.East => 0.6f,
         _ => 1.0f
     };
+
+    //BufferQuadOutput writes FluidRenderer quads into the same layer buffers as block models
+    private sealed class BufferQuadOutput(ChunkBuildBuffers buffers, int sectionIndex) : BlockQuadOutput
+    {
+        public void Put(float x, float y, float z, BakedQuad quad, QuadInstance instance)
+        {
+            var pose = new PoseStack();
+            pose.Scale(1f / 16f, 1f / 16f, 1f / 16f);
+            pose.Translate(x, y, z);
+            var layer = RenderLayerExtensions.FromSectionLayer(quad.Material.Layer);
+            var builder = buffers.Get(layer, ChunkBuildBuffers.FacingOf(quad.Direction));
+            builder.EncodeQuad(pose, quad, instance, 0, sectionIndex);
+        }
+    }
 
     private static readonly Direction[] AllDirections =
     {

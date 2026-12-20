@@ -1,14 +1,47 @@
+using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
+using NacreCraft.Primitives.Phys;
+using NacreCraft.Registry;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//NetherRootsBlock block type, maps to vanilla net.minecraft.world.level.block.NetherRootsBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class NetherRootsBlock : BlockBehaviour
+//NetherRootsBlock crimson and warped roots, maps to vanilla net.minecraft.world.level.block.NetherRootsBlock
+//A small replaceable plant that survives on its support block tag and has no extra growth behavior
+public class NetherRootsBlock : Blocks.VegetationBlock
 {
-    private readonly string _name;
+    //Shape twelve pixel column thirteen pixels high, maps to vanilla SHAPE
+    private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(12.0, 0.0, 13.0);
 
-    public NetherRootsBlock(string name) => _name = name;
+    private readonly string _name;
+    private readonly TagKey<NacreCraft.Registry.Block> _supportTag;
+
+    public NetherRootsBlock(string name)
+        : this(name, name == "warped_roots" ? BlockTags.SupportsWarpedRoots : BlockTags.SupportsCrimsonRoots)
+    {
+    }
+
+    public NetherRootsBlock(string name, TagKey<NacreCraft.Registry.Block> supportBlocks)
+        : base(name)
+    {
+        _name = name;
+        _supportTag = supportBlocks;
+    }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //SupportTag maps to the support block tag passed at registration
+    protected override TagKey<NacreCraft.Registry.Block> SupportTag => _supportTag;
+
+    //Roots are replaceable, have no collision and are destroyed by pistons, maps to vanilla Properties
+    public override bool CanBeReplaced => true;
+
+    public override bool HasCollision => false;
+
+    public override NacreCraft.Registry.Enums.PushReaction PushReaction =>
+        NacreCraft.Registry.Enums.PushReaction.destroy;
+
+    public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
+        => Shape;
 }

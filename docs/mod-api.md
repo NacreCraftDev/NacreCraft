@@ -72,11 +72,13 @@ All events live under `NacreCraft.ModApi.Wrapper`; after `using NacreCraft.ModAp
 | `ServerEvents.PlayerDisconnect` | `PlayerDisconnectArgs` | disconnect packet sent and connection closed              | server | `ServerPlayer::Disconnect` call site (CallSite)          |
 | `ServerEvents.PlayerHurt`       | `PlayerHurtArgs`       | damage actually dealt                                     | server | `PlayerList::HurtPlayer` call site (CallSite)            |
 | `ServerEvents.PlayerDeath`      | `PlayerDeathArgs`      | immediately after health resets to zero                   | server | `PlayerList::RespawnPlayer` call site (CallSite)         |
+| `ServerEvents.EntityDeath`      | `EntityDeathArgs`      | any living entity death flow completed                    | server | `LivingEntity::TriggerDeath` call site (CallSite)        |
 | `ServerEvents.PlayerChat`       | `PlayerChatArgs`       | after the chat broadcast                                  | server | `ServerGamePacketListenerImpl::HandleChat` call site (CallSite) |
 | `ServerEvents.ChunkLoaded`      | `ChunkLoadedArgs`      | chunk enters memory for the first time                    | server | `ServerChunkCache::set_ChunkLoaded` assignment site (CallSite) |
 | `ServerEvents.ChunkUnloaded`    | `ChunkUnloadedArgs`    | chunk leaves memory                                       | server | `ServerChunkCache::set_ChunkUnloaded` assignment site (CallSite) |
 | `ServerEvents.ChunkSaved`       | `ChunkSavedArgs`       | snapshot taken before the chunk is written to disk        | server | `ServerChunkCache::set_ChunkSaveSink` assignment site (CallSite) |
 | `ServerEvents.CommandExecuted`  | `CommandExecutedArgs`  | a command finished running; syntax errors and permission denials count too | server | `CommandManager::Execute` (CallSite) |
+| `ServerEvents.CommandResponse`  | `CommandResponseArgs`  | a command source wrote feedback through `SendSuccess` or `SendFailure` | server | `CommandSourceStack::SendSuccess` / `SendFailure` call sites (CallSite) |
 | `ServerEvents.LevelTick`        | `LevelTickArgs`        | level tick, once per loaded level per tick                | server | `PersistentServerLevel::Tick` (CallSite)                 |
 | `ServerEvents.SavedDataSaving`  | `SavedDataSavingArgs`  | saved data written to disk, one step later than chunk saving | server | `SavedDataStorage::ScheduleSave` (CallSite)          |
 | `ServerEvents.BlockChanged`     | `BlockChangedArgs`     | block state changed, about to sync to clients             | server | `IBlockUpdateSink::BlockChanged` (CallSite)              |
@@ -92,8 +94,9 @@ All events live under `NacreCraft.ModApi.Wrapper`; after `using NacreCraft.ModAp
 | `ClientEvents.Tick`             | `ClientTickArgs`       | every tick of the client main loop                        | client | `MinecraftClient::GameTick` (Mark)                       |
 | `ClientEvents.Join`             | `ClientJoinArgs`       | the login packet has been applied and the client entered the world | client | `ClientGamePacketListener::HandleLogin` (CallSite) |
 | `ClientEvents.Disconnect`       | `ClientDisconnectArgs` | the server closed the connection in the login, configuration or play phase | client | `ClientLoginPacketListener::HandleDisconnect` and `ClientCommonPacketListener::HandleDisconnect` (CallSite) |
+| `ClientEvents.EntityAdded`      | `ClientEntityAddedArgs` | a server-sent entity was stored by the client level      | client | `ClientLevel::AddEntity` (CallSite)                     |
 
-Ordering of player events: death is nested inside the hurt flow, so `PlayerDeath` precedes the corresponding `PlayerHurt`; `PlayerLeave` and `PlayerDisconnect` are two different things — the former means removal from the online list (even after `/kick` it only fires once the connection drops), the latter means the connection drop itself, and the two are not guaranteed to appear in pairs.
+Ordering of player events: death is nested inside the hurt flow, so `PlayerDeath` precedes the corresponding `PlayerHurt`; for a player death `EntityDeath` fires first, inside `PlayerList::HurtPlayer`, and `PlayerDeath` follows once the hurt call returns; `PlayerLeave` and `PlayerDisconnect` are two different things — the former means removal from the online list (even after `/kick` it only fires once the connection drops), the latter means the connection drop itself, and the two are not guaranteed to appear in pairs.
 
 ### 2.2 Subscribing and unregistering
 
@@ -188,6 +191,14 @@ Does not fire during invulnerability frames or after death (the kernel's `Hurt` 
 
 The kernel resets immediately after health reaches zero, so when the event fires the player is already at full health at the respawn point; the coordinates and drops at the moment of death are not available.
 
+**`EntityDeathArgs`**
+
+| Property | Type       | Notes                                              |
+| -------- | ---------- | -------------------------------------------------- |
+| `Entity` | `NcEntity` | the living entity whose death flow has completed   |
+
+Fires for every `LivingEntity`, players included. It runs after the kernel's death flow (`Die` loot and the entity's own `Died` callbacks) returns; the entity handle still reads `EntityId`, `Uuid`, `TypeId` and coordinates. `NcEntity` is a read-only handle with `EntityId`, `Uuid`, `TypeId`, `X`, `Y`, `Z`, `IsPlayer`, and `Player` (non-null only when the entity is a player). For a player, this event fires before `PlayerDeath`.
+
 **`PlayerChatArgs`**
 
 | Property     | Type     | Notes                |
@@ -221,6 +232,18 @@ When `ChunkUnloaded` fires the block entities have already been cleaned up along
 
 The event fires **after** the command finishes; it cannot change execution. Syntax errors and permission denials also come through here; use `Result` to tell them apart. Commands a player sends from the chat bar go through the `Execute(ServerPlayer, string)` overload, where the kernel builds the command source internally, so in that case `Source` is `null` and only `Player` is set.
 
+**`CommandResponseArgs`**
+
+| Property          | Type        | Notes                                                              |
+| ----------------- | ----------- | ------------------------------------------------------------------ |
+| `Player`          | `NcPlayer?` | player behind the source; `null` for the console and command blocks |
+| `SenderName`      | `string`    | source name                                                        |
+| `PermissionLevel` | `int`       | source permission level, 0 to 4                                    |
+| `IsSuccess`       | `bool`      | `true` for `SendSuccess`, `false` for `SendFailure`                |
+| `Message`         | `string`    | plain-text feedback written to the source                          |
+
+Fires once per feedback call, after the original write runs, so the source still sends exactly what it would without ModApi; the event is an observation point. Both methods are hooked at their `CommandSourceStack` call sites, and the replay is virtual, so `ServerCommandSource` keeps its chat-packet or log route. The source itself is not exposed as a kernel object; the event describes it through the fields above.
+
 **`LevelTickArgs`**
 
 | Property       | Type                    | Notes                                        |
@@ -232,7 +255,7 @@ Fires once per loaded level per tick, so a multi-level world receives several pe
 
 **`SavedDataSavingArgs`**
 
-Carries no data today. The saved-data table itself is a volatile kernel type and stays off the public surface until the storage batch gives it a wrapper; the event still marks the moment a synchronous flush has completed (world clock, game rules, world border data).
+Carries no data of its own. The table is reached through `NcStorage` (see [4.8](#48-storage)); the event marks the moment a synchronous flush has completed (world clock, game rules, world border data).
 
 This is a different path from `ServerEvents.ChunkSaved`: the chunk one only takes a snapshot and writes asynchronously, whereas this one fires after a synchronous write completes.
 
@@ -350,6 +373,21 @@ Fires after the login packet has been applied and the client has switched to the
 
 A rejected login comes through this event too, with `Phase` set to `login`. `Reason` is not resolved against the language files: a translatable reason arrives as its key, a kick for example is `multiplayer.disconnect.kicked`, so a mod that shows the reason should translate it or fall back to the key.
 
+**`ClientEntityAddedArgs`**
+
+| Property    | Type     | Notes                                              |
+| ----------- | -------- | -------------------------------------------------- |
+| `EntityId`  | `int`    | network id assigned by the server                  |
+| `TypeId`    | `string` | registry id of the entity type                     |
+| `X`         | `double` | spawn position X                                   |
+| `Y`         | `double` | spawn position Y                                   |
+| `Z`         | `double` | spawn position Z                                   |
+| `YRot`      | `float`  | spawn yaw in degrees                               |
+| `XRot`      | `float`  | spawn pitch in degrees                             |
+| `OnGround`  | `bool`   | whether the server reported it as on the ground    |
+
+Fires after the client level stored the server-sent entity, so the client-side copy is already present when the callback runs. The probe replays `ClientLevel.AddEntity` through `NcAccess`, keeping the client assembly off the server path. Entity movement and removal are not events yet.
+
 **`PacketReceivedArgs`**
 
 | Property        | Type     | Notes                    |
@@ -443,10 +481,13 @@ Facades are `Nc*` static classes that gather capabilities scattered across the k
 | `NcLists` | list handles (whitelist, ops, bans, IP bans) and the settings view |
 | `NcStartup` | startup arguments (kernel-unrecognized tokens and name-based subscription) |
 | `NcAccess` | escape hatch for kernel members the facades do not reach, see [4.3](#43-private-member-access) |
+| `NcStorage` | per-world saved-data table wrapper, see [4.8](#48-storage) |
 
 `NcPlayer` is not a static facade but an **object handle**: `NcPlayers.All` / `Find` return it, and `Player` / `Attacker` in player events are also it. Handles are read-only and constructed by probes; mods cannot get the kernel's `ServerPlayer` — the first anchor of the wrapper purity policy. The same kernel player always maps to the same handle, cached internally by weak reference and automatically invalidated once the player logs off.
 
 `NcLevel` follows the same shape for levels. `NcWorld.Overworld` / `Nether` / `End` and `NcWorld.Get("minecraft:the_nether")` return it, and `LevelTickArgs.Level` is one too. It carries the dimension id, time, weather, build height, tick count, and chunk force-loading; block operations stay on `NcWorld` and take the handle plus `x y z`. `BlockPos` never shows up, so a mod's dll carries no reference to the kernel level type.
+
+`NcEntity` is the generic entity handle: `EntityDeathArgs.Entity` is one, and one kernel entity always maps to the same handle through a weak-reference cache. It carries `EntityId`, `Uuid`, `TypeId`, `X` / `Y` / `Z`, `IsPlayer`, and `Player` (the `NcPlayer` handle when the entity is a player).
 
 The remaining capabilities are also wrapped as handles:
 
@@ -612,8 +653,11 @@ using NacreCraft.Registry;
 
 NcContent.Register.Subscribe(args =>
 {
-    args.RegisterBlock(Identifier.Parse("mymod:ruby_block"),
+    var block = args.RegisterBlock(Identifier.Parse("mymod:ruby_block"),
         NcBlockSettings.Create().Strength(3f, 6f).LightLevel(7));
+
+    //The block item shares the block id in the separate item registry and places the block
+    args.RegisterBlockItem(Identifier.Parse("mymod:ruby_block"), block);
 
     args.RegisterItem(Identifier.Parse("mymod:ruby"), new RubyItem());
 });
@@ -626,10 +670,54 @@ public sealed class RubyItem : Item
 
 - `RegisterBlock(id, settings)` creates a block whose behavior comes from the settings: `Strength`, `LightLevel`, `RandomTicks`, `NoOcclusion`, `NoCollision`, state properties via `Property`, default values via `DefaultState`.
 - `RegisterBlock(id, block)` registers a `BlockBehaviour` subclass when behavior callbacks need overrides.
-- `RegisterItem(id, item)` registers an `Item` subclass.
-- Content base classes are the deliberate exception to the wrapper purity policy: `BlockBehaviour` and `Item` are meant to be subclassed, exactly like Fabric's `Block` and `Item`. A kernel rename breaks the mod, the same way it does in Fabric.
+- `RegisterBlockItem(id, block)` creates and registers a `BlockItem` for the block; the item keeps the mod's namespace and places the block through the kernel's placement path.
+- `RegisterBlockEntityType(id, type)` registers a `BlockEntityType` subclass into `BLOCK_ENTITY_TYPE` and the kernel's raw-id and key reverse maps. The type's `Id` must equal the key, and `RawId` must be unique; a block enables it by overriding `CreateBlockEntity` to return a matching `BlockEntity`.
+- `RegisterEntityType(id, type)` registers an `EntityType<object>` subclass into `ENTITY_TYPE` and its raw-id map. The type supplies its `Factory`; custom `Entity`/`Mob` subclasses are created through the type.
+- `RegisterEntityAttributes(type, attributes)` installs a `DefaultAttributes` table for an entity type, used when `Mob` constructs its attribute map.
+- Content base classes are the deliberate exception to the wrapper purity policy: `BlockBehaviour`, `Item`, `BlockItem`, `BlockEntity`, `BlockEntityType`, `Entity` and `EntityType` are meant to be subclassed, exactly like Fabric's counterparts. A kernel rename breaks the mod, the same way it does in Fabric.
 - The registration window is open only inside the callback (`IsOpen` is false outside it); a duplicate id throws, and the block's or item's `Id` must equal the registration key.
-- **Block items are not supported in v1**: `BlockItem` is `sealed` and hardcodes the `minecraft:` namespace, and the placement path checks the concrete type. A registered block can be placed with `/setblock` or worldgen, but not from a survival item yet. Registering a plain custom item works.
+
+Custom block entity and entity types use the same window:
+
+```csharp
+using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Level.Block;
+using NacreCraft.Nbt;
+using NacreCraft.Registry;
+using NacreCraft.Registry.EntityAttribute;
+
+NcContent.Register.Subscribe(args =>
+{
+    args.RegisterBlockEntityType(Identifier.Parse("mymod:ruby_entity"), new RubyBlockEntityType());
+    var golem = args.RegisterEntityType(Identifier.Parse("mymod:ruby_golem"), new RubyGolemType());
+    args.RegisterEntityAttributes(golem,
+        AttributeSupplier.Builder.Create()
+            .Add(EntityAttributes.MaxHealth, 40.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25)
+            .Build());
+});
+
+public sealed class RubyBlockEntityType : BlockEntityType
+{
+    public override Identifier Id => Identifier.Parse("mymod:ruby_entity");
+    public override int RawId => 200;
+    public override BlockEntity Create(BlockPos pos) => new RubyBlockEntity(this, pos);
+}
+
+public sealed class RubyBlockEntity(BlockEntityType type, BlockPos pos) : BlockEntity(type, pos)
+{
+}
+
+public sealed class RubyGolemType : EntityType<object>
+{
+    public override Identifier Id => Identifier.Parse("mymod:ruby_golem");
+    public override int RawId => 201;
+    //Mob subclasses take the type in their constructor; Factory is assigned by the mod
+}
+```
+
+- The kernel has no public registration entry for these types yet, so ModApi performs the registration through reflection into the same private kernel hooks the loader uses (`BlockEntityTypes.Register`, `EntityTypes.Register`, and the `ByRawId` collision maps). This is the .NET counterpart of Fabric API's accessor mixins for `BlockEntityType` and `DefaultAttributes`.
+- `RawId` is the numeric network index sent in entity and block-entity sync packets; both sides must assign the same value, and two types must not share one. Unlike Fabric's registry-sync layer there is no handshake that reconciles differing raw ids, so keep them stable in mod code.
 
 ### 4.7 Network channels
 
@@ -667,6 +755,74 @@ Boundaries of v1:
 - The client handler has no behavior to preserve, so the client probe publishes without replaying it; the server probe replays the play handler first.
 - A packet on a channel the receiving side never registered is logged and dropped.
 
+#### Typed channels
+
+The wire format stays raw bytes; a typed channel pairs a raw channel with an `INcPayloadCodec<T>` so senders and receivers pass values instead:
+
+```csharp
+using NacreCraft.ModApi.Network;
+
+var channel = NcNetworking.Register("mymod:state", NcCodecs.Json<MyState>());
+channel.Received.Subscribe(args => Use(args.Value, args.Player));
+
+channel.SendToPlayer(player, state);
+channel.SendToAll(state);
+channel.SendToServer(state);
+```
+
+| Entry | Notes |
+| --- | --- |
+| `NcNetworking.Register<T>(id, codec)` | registers a raw channel and wraps it as `NcTypedChannel<T>` |
+| `NcTypedChannel<T>.Received` | `NcEvent<NcTypedChannelMessageArgs<T>>`; `Value` is the decoded value. A payload the codec rejects is logged and dropped without throwing out of the probe |
+| `NcTypedChannel<T>.SendToPlayer` / `SendToAll` / `SendToServer` | encode `Value` and call the matching raw channel send |
+| `NcTypedChannel<T>.Raw` | the underlying `NcChannel` |
+| `INcPayloadCodec<T>` | `Encode` / `Decode`; `NcPayloadCodec<T>` and `NcCodecs.Create` build one from delegates, while `NcCodecs.Utf8` and `NcCodecs.Json<T>()` are ready-made |
+
+### 4.8 Storage
+
+`NcStorage` wraps the kernel's per-world `SavedDataStorage`. The table is resolved from the running server and also captured by the save probe before `SavedDataSaving` publishes; outside a server `IsAvailable` is false and every call throws. A mod defines a `SavedData` subclass and a `SavedDataType<T>` descriptor (the same extension pattern as `BlockBehaviour` / `Item`), then reaches the table through the facade:
+
+```csharp
+using NacreCraft.ModApi.Wrapper;
+using NacreCraft.Nbt;
+using NacreCraft.Registry;
+using NacreCraft.Storage;
+
+public sealed class MyData : SavedData
+{
+    public int Counter { get; set; }
+    public override string Id => "mymod:data";
+
+    public override CompoundTag Save(CompoundTag tag)
+    {
+        tag.PutInt("counter", Counter);
+        return tag;
+    }
+}
+
+public sealed class MyDataType : SavedDataType<MyData>
+{
+    public string Id => "mymod:data";
+
+    public MyData Create(CompoundTag tag, RegistryAccess registryAccess)
+        => new MyData { Counter = tag.GetIntValue("counter") };
+}
+
+var data = NcStorage.ComputeIfAbsent(new MyDataType());
+data.Counter++;
+NcStorage.Set(new MyDataType(), data);
+await NcStorage.ScheduleSave();
+```
+
+| Member | Notes |
+| --- | --- |
+| `IsAvailable` | true once the running server or the save probe has supplied the table |
+| `ComputeIfAbsent<T>(type)` | loads or creates the entry, caching it by `type.Id` |
+| `Get<T>` / `GetOrLoad<T>` / `Set<T>` | cached lookup, disk load, and cache-plus-dirty replacement |
+| `ScheduleSave()` | writes every dirty entry now |
+
+Files live under the world's `data/` directory: `namespace:path` becomes `namespace/path.dat`. The table is released when the server stops; a new server run captures its own.
+
 ***
 
 ## 5. Internals
@@ -679,14 +835,17 @@ You do not need this section to write mods, but it may help when debugging.
 | -------------------------------------------------------- | ----------- | ----------------------------------------------------------- |
 | `Internal.SignalProbe.OnSignal(string)`                  | Mark ×6     | all "something happened" signals funnel into one method, dispatched to the matching event by `label` |
 | `Internal.CommandProbe.OnCommandsReady(object)`          | CallSite    | replaces the call to `EffectCommand::Register`; after restoring the original call it fires `CommandRegister` |
+| `Internal.CommandProbe.OnExecute` / `OnSendSuccess` / `OnSendFailure` | CallSite ×3 | command execution and feedback; each replays the kernel call and publishes `CommandExecuted` or `CommandResponse` |
 | `Internal.PlayerProbe.OnXxx(object, ...)`                | CallSite ×6 | player events, one method per hook point; after restoring the original call it publishes the event |
 | `Internal.LevelProbe.OnChunkXxxAssigned(object, object)` | CallSite ×3 | chunk events, hooked at the assignment sites of `ServerChunkCache`'s three callback properties; a wrapper delegate is layered on before handing control back to the kernel |
 | `Internal.BlockProbe.OnXxx(...)`                         | CallSite ×3 | block events; breaking and drops hook `ServerBlockUpdates`, state changes hook the interface method on `IBlockUpdateSink`; the break probe reads back the cancellation verdict |
 | `Internal.InteractionProbe.OnXxx(object, object)`        | CallSite ×5 | interaction events; each probe replays the original packet handler first, then publishes |
 | `Internal.ClientProbe.OnXxx(object, object)`             | CallSite ×3 | client connection events; the login probe replays the original handler, the two disconnect probes cover the login phase and the configuration/play phases |
+| `Internal.ClientProbe.OnAddEntity(object, int, object, Vec3, float, float, Vec3, bool)` | CallSite | client entity spawn; replays `ClientLevel.AddEntity` through `NcAccess` and publishes `EntityAdded` |
 | `Internal.PackProbe.OnXxx(...)`                          | CallSite ×4 | mod packs; the discovery probes stage the packs before the source scans, the selection probes filter disabled packs and order the rest |
 | `Internal.NetworkProbe.OnScheduleIfPossible` / `OnHandleNow` | CallSite ×2 | inbound packets; one event covers every phase |
 | `Internal.NetworkChannelProbe.OnServerCustomPayload` / `OnClientCustomPayload` | CallSite ×2 | custom payload channels; the server probe replays the play handler, the client probe publishes directly |
+| `Internal.EntityProbe.OnTriggerDeath(object)`            | CallSite    | entity death; replays the private `TriggerDeath` through reflection and publishes after it returns |
 
 `SignalProbe`'s signature takes only `string`, and the reference-typed parameters of the other probes are declared as `object`. That is a widening choice: the replacement is called with whatever the original call site pushes, and `object` accepts all of it while staying valid if a kernel signature later widens to a base type. Kernel types appear only inside method bodies, where a cast is safe.
 
@@ -700,7 +859,7 @@ The order that keeps this true is in the loader, not in the probe: replacement a
 
 ### 5.2 Hook point list
 
-ModApi's `ncmod.json` contains thirty-nine rules; the event rows in 2.1 map one-to-one, the pack rows in 4.5 add four more, the content registration row in 4.6 adds one, and the network channel rows in 4.7 add two. To change a hook point or add a rule, edit this file; after editing, rebuild (it is an embedded resource) and put the resulting dll back into `mods/` — the latter is already done automatically by `pit build`'s deploy step, and missing it manifests as the rules not taking effect at all.
+ModApi's `ncmod.json` contains forty-three rules; the event rows in 2.1 map one-to-one, the pack rows in 4.5 add four more, the content registration row in 4.6 adds one, and the network channel rows in 4.7 add two. To change a hook point or add a rule, edit this file; after editing, rebuild (it is an embedded resource) and put the resulting dll back into `mods/` — the latter is already done automatically by `pit build`'s deploy step, and missing it manifests as the rules not taking effect at all.
 
 The four lifecycle phases come from three hook shapes: `Starting` is a Mark on `DedicatedServer::InitServer` (the first statement of boot), `Started` and `Stopping` are Marks on `MinecraftServer::Run` and `DedicatedServer::Stop` entries, and `Stopped` needs no rule of its own — `ServerProbe.OnServerRun` wraps the single call to `Run`, publishes `Stopped` when it returns, and only then lets the captured server instance go.
 
@@ -724,23 +883,21 @@ The following are hook points whose locations are confirmed but that have not ye
 
 | Direction         | Candidate hook points                                                        |
 | ----------------- | ---------------------------------------------------------------------------- |
-| Entities          | `ClientLevel::AddEntity`, `Entity::Die`                                      |
 | World             | level load and unload, `ServerChunkCache` chunk batching                     |
 | Terrain generation | `ChunkGenerator::Generate` stages per `ChunkStatus`, `WorldGenRegion::SetBlockState` |
-| Command execution | `CommandSourceStack::SendSuccess` / `SendFailure` (the response half, with many call sites) |
 | Network           | per-packet-type `ServerGamePacketListenerImpl::HandleXxx` (currently only a unified entry point) |
 
-Directions already done: level ticks became `ServerEvents.LevelTick`, saved data persistence became `ServerEvents.SavedDataSaving`, command execution became `ServerEvents.CommandExecuted`, blocks became `ServerEvents.BlockChanged` / `BlockBroken` / `ItemDropped`, the five player packet handlers became `PlayerUseBlock` / `PlayerUseItem` / `PlayerInteractEntity` / `PlayerPickItemFromBlock` / `PlayerPickItemFromEntity`, client connection phases became `ClientEvents.Join` / `Disconnect`, the lifecycle is now four phases (`Starting` / `Started` / `Stopping` / `Stopped`), and custom payloads became `NcNetworking` channels (section 4.7).
+Directions already done: level ticks became `ServerEvents.LevelTick`, saved data persistence became `ServerEvents.SavedDataSaving`, command execution became `ServerEvents.CommandExecuted`, command feedback became `ServerEvents.CommandResponse`, blocks became `ServerEvents.BlockChanged` / `BlockBroken` / `ItemDropped`, the five player packet handlers became `PlayerUseBlock` / `PlayerUseItem` / `PlayerInteractEntity` / `PlayerPickItemFromBlock` / `PlayerPickItemFromEntity`, client connection phases became `ClientEvents.Join` / `Disconnect`, client entity spawns became `ClientEvents.EntityAdded`, entity death became `ServerEvents.EntityDeath` (carrying an `NcEntity` handle), the lifecycle is now four phases (`Starting` / `Started` / `Stopping` / `Stopped`), and custom payloads became `NcNetworking` channels (section 4.7).
 
 Two infrastructure pieces landed with the wrapper purity policy: handler exceptions are isolated inside `NcEvent.Publish` (logged, never propagated into the kernel), and cancellable events exist as a mechanism (`INcCancellable` + probe-side verdict readback), first used by `ServerEvents.PlayerBlockBreak`.
 
-Content registration v1 is done for blocks and plain items (section 4.6). Block items still wait on a kernel-side change: `BlockItem` is `sealed` and hardcodes the `minecraft:` namespace, and `ServerBlockUpdates.PlaceHeldBlock` checks the concrete type.
+Content registration covers blocks, plain items, block items, block entity types, entity types and entity attributes (section 4.6). Block entity and entity types register through reflection into the kernel's private registration hooks and raw-id maps, since the kernel does not expose a public entry yet. Biomes and dimension/worldgen content still depend on data-pack and worldgen source hooks that the kernel has not opened.
 
 Hooking the block cell on `SetBlock` does not work: it has two default parameters, `notifyNeighbors` and `strict`, so compiled call sites take anywhere from 4 to 6 parameters, and since CallSite matches by "type + method name" without looking at the parameter list, one replacement method cannot handle all three stack shapes. Instead it hooks two places: state sync hooks `IBlockUpdateSink::BlockChanged` (the only interface call in `ServerLevel.SetBlock`, covering every change with client sync), and breaking and drops hook `ServerBlockUpdates`' own methods.
 
 The entity cell used to be blocked because `Entity` lives in `NacreCraft.Registry`, which was not on the injection list. That is no longer true: the loader now collects every assembly sitting in the kernel directory, excluding only the boot layer, the two loaders, the logger and the hook engine, so `NacreCraft.Registry` is a normal rewrite target. Verified with a throwaway `Mark` rule on `NacreCraft.Registry.Entity::Save`: the log shows `Rewrote and preloaded assembly NacreCraft.Registry` and the rule counting as landed.
 
-Two bounds remain. A call site is only rewritten inside an assembly that some rule targets, so targeting a Registry type rewrites Registry but not Game — hooking the Game half needs a rule that names a Game type. And protected members cannot be replayed from a probe directly: `Entity::Die` would still restore the original call through reflection, the same way `PlayerList::RespawnPlayer` does.
+Two bounds remain. A call site is only rewritten inside an assembly that some rule targets, so targeting a Registry type rewrites Registry but not Game — hooking the Game half needs a rule that names a Game type. And private/protected members cannot be replayed from a probe directly: `EntityProbe.OnTriggerDeath` restores the private `LivingEntity::TriggerDeath` call through reflection, the same way `PlayerList::RespawnPlayer` would.
 
 For the network cell, `HandleChat` has long existed and `NetworkEvents.PacketReceived` provides a unified entry point, so per-`HandleXxx` hooks are much less valuable; only scenarios needing fine-grained filtering by packet type are worth adding.
 

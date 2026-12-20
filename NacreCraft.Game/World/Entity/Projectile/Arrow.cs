@@ -1,3 +1,4 @@
+using NacreCraft.Game.World.Effect;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
@@ -18,8 +19,14 @@ public abstract class AbstractArrow : Projectile
 
     private bool _inGround;
     private int _inGroundTime;
+    private readonly List<MobEffectInstance> _effects = new();
 
     protected AbstractArrow(EntityType<object> type) : base(type) { }
+
+    //AddEffect adds an effect carried by the arrow and applied on hit, maps to vanilla addEffect
+    public void AddEffect(MobEffectInstance effect) => _effects.Add(effect);
+
+    public IReadOnlyList<MobEffectInstance> Effects => _effects;
 
     //DefaultGravity arrow gravity 0.05, maps to vanilla getDefaultGravity
     public override double DefaultGravity => 0.05;
@@ -74,6 +81,9 @@ public abstract class AbstractArrow : Projectile
         var damage = (float)Mth.Clamp(Velocity.Length() * BaseDamage, 0.0, int.MaxValue);
         //The source is the arrow's own position, the target is knocked back along the flight direction
         hit.Entity?.Hurt((float)Math.Ceiling(damage), Pos);
+        if (hit.Entity is LivingEntity living)
+            foreach (var effect in _effects)
+                living.AddEffect(new MobEffectInstance(effect));
         Discard();
     }
 }

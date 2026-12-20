@@ -1,14 +1,60 @@
+﻿using NacreCraft.Game.Core.Cauldron;
+using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
+using NacreCraft.Storage.Updates;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//LayeredCauldronBlock block type, maps to vanilla net.minecraft.world.level.block.LayeredCauldronBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class LayeredCauldronBlock : BlockBehaviour
+//LayeredCauldronBlock water or powder snow cauldron with a 1-3 fill level, maps to vanilla net.minecraft.world.level.block.LayeredCauldronBlock
+public class LayeredCauldronBlock : AbstractCauldronBlock
 {
-    private readonly string _name;
+    public const int MinFillLevel = 1;
+    public const int MaxFillLevel = 3;
 
-    public LayeredCauldronBlock(string name) => _name = name;
+    //LEVEL cauldron fill level property 1-3, maps to vanilla LayeredCauldronBlock.LEVEL
+    public static readonly IntegerProperty LEVEL = BlockStateProperties.LevelCauldron;
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    private readonly CauldronInteraction.Dispatcher _interactionMap;
+
+    public LayeredCauldronBlock(string name) : this(name, CauldronInteractions.WATER)
+    {
+    }
+
+    public LayeredCauldronBlock(string name, CauldronInteraction.Dispatcher interactionMap) : base(name)
+    {
+        _interactionMap = interactionMap;
+    }
+
+    public override CauldronInteraction.Dispatcher InteractionMap() => _interactionMap;
+
+    //IsFull whether the cauldron reached the maximum fill level, maps to vanilla isFull
+    public override bool IsFull(BlockState state) => state.GetValue(LEVEL) == MaxFillLevel;
+
+    //CanReceiveStalactiteDrip only a water cauldron accepts water drips, powder snow cauldrons reject them, maps to vanilla canReceiveStalactiteDrip
+    public override bool CanReceiveStalactiteDrip(Fluid fluid)
+        => fluid.IsSame(Fluids.Water) && ReferenceEquals(_interactionMap, CauldronInteractions.WATER);
+
+    //ReceiveStalactiteDrip raises the fill level by one up to the maximum, maps to vanilla receiveStalactiteDrip
+    public override void ReceiveStalactiteDrip(BlockState state, ServerLevel level, BlockPos pos, Fluid fluid)
+    {
+        if (IsFull(state)) return;
+        var newState = state.SetValue(LEVEL, state.GetValue(LEVEL) + 1);
+        level.SetBlock(pos, newState, BlockUpdateFlags.All);
+        level.GameEvent(null, GameEvent.BlockChange, new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5),
+            GameEvent.Context.Of(newState));
+        level.LevelEvent(LevelEvent.SoundDripWaterIntoCauldron, pos, 0);
+    }
+
+    //LowerFillLevel decrements the fill level by one and turns an emptied cauldron into the empty block, maps to vanilla lowerFillLevel
+    public static void LowerFillLevel(BlockState state, ServerLevel level, BlockPos pos)
+    {
+        var newLevel = state.GetValue(LEVEL) - 1;
+        var newState = newLevel == 0 ? Blocks.Cauldron.DefaultBlockState : state.SetValue(LEVEL, newLevel);
+        level.SetBlock(pos, newState);
+        level.GameEvent(null, GameEvent.BlockChange, pos);
+    }
 }
+

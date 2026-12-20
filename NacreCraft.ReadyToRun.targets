@@ -1,0 +1,44 @@
+<Project>
+
+  <!--NoModLoader publishes precompile the whole app graph with ReadyToRun. Composite mode works on the stock runtime;
+      the custom NacreCraft.Runtime fork crashes in composite shared generic code (AvaloniaList<T>.Add), so a custom
+      runtime publish keeps per-assembly ReadyToRun instead. NCN_REJIT and the native crash layer keep working there.-->
+  <PropertyGroup Condition="'$(EnableModLoader)' != 'true'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite Condition="'$(NcRuntimeActive)' != 'true'">true</PublishReadyToRunComposite>
+    <PublishReadyToRunComposite Condition="'$(NcRuntimeActive)' == 'true'">false</PublishReadyToRunComposite>
+  </PropertyGroup>
+
+  <!--Crossgen2 has to match the runtime patch it compiles for. The custom runtime pins RuntimeFrameworkVersion while
+      the SDK's bundled Crossgen2 pack defaults to the newest net10 patch, and a mismatched composite image crashes in
+      shared generic code at runtime.-->
+  <ItemGroup Condition="'$(NcRuntimeActive)' == 'true' and '$(RuntimeFrameworkVersion)' != ''">
+    <KnownCrossgen2Pack Update="Microsoft.NETCore.App.Crossgen2"
+                        Crossgen2PackVersion="$(RuntimeFrameworkVersion)" />
+  </ItemGroup>
+
+  <!--Packages such as TraceEvent contribute the same file through both runtime assets and buildTransitive content; the
+      publish copy deduplicates by target path, but crossgen2 sees the duplicate inputs and rejects them before compiling.
+      Deduplicate by source path once the publish list is complete and before ReadyToRun preparation reads it.
+      The custom runtime replaces System.Private.CoreLib, so crossgen2 must compile against that same image or the
+      composite image carries the stock MVID and the custom CLR rejects it at startup.-->
+  <Target Name="DeduplicateReadyToRunInputs"
+          BeforeTargets="_PrepareForReadyToRunCompilation"
+          DependsOnTargets="NcPrepareRuntime"
+          Condition="'$(EnableModLoader)' != 'true' and '$(PublishReadyToRun)' == 'true'">
+    <RemoveDuplicates Inputs="@(ResolvedFileToPublish)">
+      <Output TaskParameter="Filtered" ItemName="_NcReadyToRunPublishInputs" />
+    </RemoveDuplicates>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" />
+      <ResolvedFileToPublish Include="@(_NcReadyToRunPublishInputs)" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(NcRuntimeActive)' == 'true'">
+      <_NcRuntimeCoreLib Include="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'System.Private.CoreLib'" />
+      <ResolvedFileToPublish Remove="@(_NcRuntimeCoreLib)" />
+      <ResolvedFileToPublish Include="@(_NcRuntimeCoreLib->'$(NcRuntimeExtractDir)System.Private.CoreLib.dll')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

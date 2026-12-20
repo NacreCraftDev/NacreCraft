@@ -1,7 +1,11 @@
+using NacreCraft.Game.Advancements.Triggers;
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.Stats;
+using GameStats = NacreCraft.Game.Stats.Stats;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -71,6 +75,12 @@ public static class ServerBlockUpdates
         //destroy is ordered after the set-air; called only when it was actually replaced
         //A moving piston uses it to take the cell in the opposite FACING; the base does not get stuck extended when a player breaks a block mid-move
         if (changed && behaviour is not null) behaviour.Destroy(level, pos, state.Value);
+        if (changed && player is not null)
+        {
+            player.AwardStat(GameStats.BlockMined.Get(state.Value.Owner));
+            //any_block_use is the closest vanilla trigger for a block interaction; block breaking itself is not a separate vanilla trigger
+            CriteriaTriggers.AnyBlockUse.Trigger(player, pos, null);
+        }
         return changed;
     }
 
@@ -107,11 +117,21 @@ public static class ServerBlockUpdates
 
     //UseOn a player using on a block, handed to the block's own behavior; returns whether it was handled
     public static bool UseOn(PersistentServerLevel level, ServerPlayer player, BlockPos pos, Direction face)
+        => UseOn(level, player, pos, face, InteractionHand.MainHand);
+
+    public static bool UseOn(PersistentServerLevel level, ServerPlayer player, BlockPos pos, Direction face,
+        InteractionHand hand)
     {
         var state = level.GetBlockState(pos);
-        return state is not null
+        var used = state is not null
             && state.Value.Owner is BlockBehaviour behaviour
-            && behaviour.UseOn(level, player, pos, state.Value, face);
+            && behaviour.UseOn(level, player, pos, state.Value, face, hand);
+        if (used)
+        {
+            CriteriaTriggers.DefaultBlockUse.Trigger(player, pos, null);
+            CriteriaTriggers.AnyBlockUse.Trigger(player, pos, null);
+        }
+        return used;
     }
 
     //UseItemOn a player using a held item on a block, maps to vanilla ItemStack.useOn
@@ -122,8 +142,15 @@ public static class ServerBlockUpdates
         var held = hand == InteractionHand.OffHand
             ? player.Inventory.GetItem(PlayerInventory.OffhandSlot)
             : player.Inventory.GetSelectedItem();
-        return !held.IsEmpty() && held.GetItem() is IUseOnBlockItem item
-            && item.UseOn(level, player, held, pos, face);
+        if (held.IsEmpty() || held.GetItem() is not IUseOnBlockItem item) return false;
+        var used = item.UseOn(level, player, held, pos, face);
+        if (used)
+        {
+            player.AwardStat(GameStats.ItemUsed.Get(held.GetItem()));
+            CriteriaTriggers.ItemUsedOnBlock.Trigger(player, pos, held);
+            CriteriaTriggers.AnyBlockUse.Trigger(player, pos, held);
+        }
+        return used;
     }
 
     //PlaceHeldBlock a player using a held block item on a block face places a block
@@ -174,6 +201,21 @@ public static class ServerBlockUpdates
             return false;
 
         if (!SetBlock(level, players, placePos, state)) return false;
+        //Apply the block_state component carried by the item over the placed state, maps to vanilla BlockItem.updateBlockStateFromTag
+        if (held.Get<object>(DataComponents.BLOCK_STATE) is BlockItemStateProperties blockStateProperties
+            && !blockStateProperties.IsEmpty)
+        {
+            var modifiedState = blockStateProperties.Apply(state);
+            if (modifiedState != state)
+            {
+                SetBlock(level, players, placePos, modifiedState, notifyNeighbors: false);
+                state = modifiedState;
+            }
+        }
+        //The placement trigger runs after the state is written so its block predicate sees the placed block
+        player.AwardStat(GameStats.ItemUsed.Get(held.GetItem()));
+        CriteriaTriggers.PlacedBlock.Trigger(player, state, held);
+        CriteriaTriggers.AnyBlockUse.Trigger(player, state, held);
         //After placement, flush the item's block entity data into the new block entity, maps to vanilla updateCustomBlockEntityTag
         BlockItem.UpdateCustomBlockEntityTag(level, placePos, held);
         //A post-placement callback; repeaters use it to schedule their first tick, maps to vanilla Block.setPlacedBy

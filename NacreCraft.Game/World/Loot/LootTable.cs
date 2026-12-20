@@ -27,11 +27,43 @@ public sealed class LootTable
         _compositeFunction = LootItemFunctions.Compose(functions);
     }
 
+    public static Builder Create() => new();
+
     public ContextKeySet ParamSet { get; }
 
     public IReadOnlyList<LootPool> Pools { get; }
 
     public IReadOnlyList<LootItemFunction> Functions { get; }
+
+    //Builder accumulates pools and table-level functions, maps to vanilla LootTable.Builder
+    public sealed class Builder
+    {
+        private ContextKeySet _paramSet = LootContextParamSets.AllParams;
+        private readonly List<LootPool> _pools = new();
+        private readonly List<LootItemFunction> _functions = new();
+
+        public Builder SetParamSet(ContextKeySet paramSet)
+        {
+            _paramSet = paramSet;
+            return this;
+        }
+
+        public Builder WithPool(LootPool pool)
+        {
+            _pools.Add(pool);
+            return this;
+        }
+
+        public Builder WithPool(LootPool.Builder pool) => WithPool(pool.Build());
+
+        public Builder Apply(LootItemFunction function)
+        {
+            _functions.Add(function);
+            return this;
+        }
+
+        public LootTable Build() => new(_paramSet, _pools.ToArray(), _functions.ToArray());
+    }
 
     //GetRandomItems resolves the table and collects what it produced, maps to vanilla getRandomItems
     public List<ItemStack> GetRandomItems(LootParams parameters)

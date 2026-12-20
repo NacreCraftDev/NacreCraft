@@ -224,7 +224,7 @@ public sealed class ServerExplosion : Explosion
             if (_level.Random.NextInt(3) != 0) continue;
             if (_level.GetBlockState(pos) is not { } block || !block.Owner.IsAir) continue;
             if (_level.GetBlockState(pos.Offset(0, -1, 0)) is not { } below || !below.Owner.SolidRender(below)) continue;
-            _level.SetBlock(pos, NacreCraft.Game.World.Level.Block.Blocks.BaseFireBlock.GetState(_level, pos));
+            _level.SetBlock(pos, NacreCraft.Game.World.Level.Block.FireBlock.GetState(_level, pos));
         }
     }
 

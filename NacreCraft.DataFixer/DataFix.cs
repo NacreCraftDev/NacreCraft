@@ -73,11 +73,16 @@ public abstract class DataFix
 
     //fixTypeEverywhere builds an all-types rule from type and view
     protected TypeRewriteRule FixTypeEverywhere<A, B>(T.Type<A> type, RewriteResult<A, B> view)
-        => TypeRewriteRule.CheckOnce(
+    {
+        //C# generic invariance forbids rewriting RewriteResult<A,B> as RewriteResult<A,object>; Unsafe.As matches Java wildcard erasure
+        object viewObject = view;
+        var viewAsObject = System.Runtime.CompilerServices.Unsafe.As<object, RewriteResult<A, object>>(ref viewObject);
+        return TypeRewriteRule.CheckOnce(
             TypeRewriteRule.Everywhere(
-                TypeRewriteRule.IfSame(type, (RewriteResult<A, object>)(object)view),
+                TypeRewriteRule.IfSame(type, viewAsObject),
                 DataFixerUpper.OPTIMIZATION_RULE, true, true),
             t => OnFail(t));
+    }
 
     //unchecked wraps View.create to build a RewriteResult, maps to vanilla's private unchecked
     private static RewriteResult<A, B> Unchecked<A, B>(string name, T.Type<A> type, T.Type<B> newType, Func<DynamicOps<object>, Func<A, B>> function, BitSet bitSet)

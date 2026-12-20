@@ -72,6 +72,12 @@ public sealed class VulkanGuiApp : VulkanAppBase
     private IInputContext? _inputContext;
     //_pendingCursor the shape the GUI asked for, applied on the render thread because GLFW cursor calls are main thread only
     private CursorType? _pendingCursor;
+    //Mouse capture requested by the game layer: raw look input plus a hidden, locked cursor while playing
+    private bool _mouseCaptureRequested;
+    private bool _mouseCaptureApplied;
+    //Previous absolute cursor position used to turn MouseMove into raw deltas while captured
+    private int _lastMouseX, _lastMouseY;
+    private bool _lastMouseValid;
     //_latestSnapshot written on the Render thread by SubmitFrame immediately before it is consumed
     //Stage 7 Tick/Render decoupling; the tick thread no longer touches the GUI scene at all
     private volatile GuiRenderState? _latestSnapshot;
@@ -185,9 +191,17 @@ public sealed class VulkanGuiApp : VulkanAppBase
 
     //Raw input events; the Game layer subscribes so business keys and mouse clicks reach a Screen
     public event System.Action<int>? RawKeyDown;
+    //RawKeyUp held-key state release, used by movement input
+    public event System.Action<int>? RawKeyUp;
+    //RawMouseWheel vertical wheel delta, used by scrollable containers
+    public event System.Action<int>? RawMouseWheel;
     public event System.Action<GuiMouseButton, int, int>? RawMouseDown;
     public event System.Action<GuiMouseButton, int, int>? RawMouseUp;
     public event System.Action<int, int>? RawMouseMove;
+    //RawMouseDelta relative mouse movement while the cursor is captured, in window pixels
+    public event System.Action<int, int>? RawMouseDelta;
+    //FocusChanged window focus, used to release a captured cursor and cancel held keys
+    public event System.Action<bool>? FocusChanged;
     //SwapchainRecreated fired after resources are rebuilt, so the Game layer can re-inject textures and re-layout screens
     public event Action? SwapchainRecreated;
     //FrameTick the game logic callback invoked on the Tick thread, world logic only
@@ -229,6 +243,26 @@ public sealed class VulkanGuiApp : VulkanAppBase
             if (resource is null) return 0;
             using var stream = resource.Open();
             return _resourceManager.RegisterTexture(stream, location.ToString());
+        }
+    }
+
+    //RegisterTextureBytes registers an in-memory PNG, used by the multiplayer server-icon renderer
+    //cacheKey deduplicates repeated registrations of the same icon across screen rebuilds
+    public int RegisterTextureBytes(byte[] pngBytes, string cacheKey)
+    {
+        lock (_resourceLock)
+        {
+            if (_resourceManager is null || pngBytes.Length == 0) return 0;
+            try
+            {
+                using var stream = new MemoryStream(pngBytes);
+                return _resourceManager.RegisterTexture(stream, cacheKey);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"Server icon texture decode failed {cacheKey}: {ex.Message}");
+                return 0;
+            }
         }
     }
 
@@ -540,11 +574,23 @@ public sealed class VulkanGuiApp : VulkanAppBase
         _inputContext = _window.CreateInput();
         //The GUI asks for a cursor shape whenever the hovered widget changes
         Window.CursorApplier = SetCursor;
+        //Losing focus must release a captured cursor; the game layer also observes this through FocusChanged
+        _window.FocusChanged += focused =>
+        {
+            _windowFocused = focused;
+            if (!focused) Volatile.Write(ref _mouseCaptureRequested, false);
+            FocusChanged?.Invoke(focused);
+        };
         foreach (var mouse in _inputContext.Mice)
         {
             mouse.MouseDown += (_, b) => EnqueueMouse(b, down: true);
             mouse.MouseUp += (_, b) => EnqueueMouse(b, down: false);
             mouse.MouseMove += (_, p) => _inputQueue.Enqueue(new MouseMoveInput((int)p.X, (int)p.Y));
+            mouse.Scroll += (_, wheel) =>
+            {
+                var p = mouse.Position;
+                _inputQueue.Enqueue(new MouseWheelInput((int)p.X, (int)p.Y, (int)MathF.Sign(wheel.Y)));
+            };
         }
         foreach (var keyboard in _inputContext.Keyboards)
         {
@@ -554,15 +600,65 @@ public sealed class VulkanGuiApp : VulkanAppBase
         }
     }
 
+    //Latest focus state, updated from GLFW's GLFW_FOCUSED window attribute like vanilla Window.focused
+    private volatile bool _windowFocused = true;
+
+    //IsWindowFocused the focus state published by the render thread; tick-side capture logic reads this field
+    public bool IsWindowFocused => _windowFocused;
+
+    //QueryGlfwFocused reads GLFW_FOCUSED directly from the native window on the render thread
+    private unsafe bool QueryGlfwFocused()
+    {
+        var handle = _window?.Handle ?? 0;
+        if (handle == 0) return _windowFocused;
+        return Silk.NET.GLFW.Glfw.GetApi().GetWindowAttrib(
+            (Silk.NET.GLFW.WindowHandle*)handle, Silk.NET.GLFW.WindowAttributeGetter.Focused);
+    }
+
     //SetCursor records the GUI requested cursor shape, the render thread applies it
     private void SetCursor(CursorType cursor) => _pendingCursor = cursor;
+
+    //SetMouseCaptured asks for the hidden/raw cursor mode used by mouse look; applied on the render thread in OnFrameBegin
+    //A window that loses focus also clears the request, so the cursor never stays hidden outside the game
+    public void SetMouseCaptured(bool captured) => Volatile.Write(ref _mouseCaptureRequested, captured);
 
     //OnFrameBegin applies the queued cursor before the surface is touched, maps to vanilla CursorType.select
     protected override void OnFrameBegin()
     {
-        var cursor = Interlocked.Exchange(ref _pendingCursor, null);
-        if (cursor is null || _inputContext is null) return;
-        foreach (var mouse in _inputContext.Mice) cursor.Select(mouse.Cursor);
+        //Sync Window.focused from GLFW before applying capture; if another window is focused the cursor must be released
+        var focused = QueryGlfwFocused();
+        if (focused != _windowFocused)
+        {
+            _windowFocused = focused;
+            if (!focused) Volatile.Write(ref _mouseCaptureRequested, false);
+            FocusChanged?.Invoke(focused);
+        }
+        if (!focused) _mouseCaptureRequested = false;
+        var capture = Volatile.Read(ref _mouseCaptureRequested) && focused;
+        if (capture != _mouseCaptureApplied && _inputContext is not null)
+        {
+            foreach (var mouse in _inputContext.Mice)
+            {
+                var cursor = mouse.Cursor;
+                if (capture)
+                {
+                    //Raw mode keeps motion unscaled; fall back to Disabled when the backend cannot provide it
+                    cursor.CursorMode = cursor.IsSupported(CursorMode.Raw) ? CursorMode.Raw : CursorMode.Disabled;
+                }
+                else
+                {
+                    cursor.CursorMode = CursorMode.Normal;
+                }
+            }
+            _mouseCaptureApplied = capture;
+            //The first move after a mode switch is an absolute jump, not a look delta
+            _lastMouseValid = false;
+            Log.Debug($"mouse capture applied {capture}");
+        }
+        if (_mouseCaptureApplied) return;
+        var cursorShape = Interlocked.Exchange(ref _pendingCursor, null);
+        if (cursorShape is null || _inputContext is null) return;
+        foreach (var mouse in _inputContext.Mice) cursorShape.Select(mouse.Cursor);
     }
 
     //EnqueueMouse converts a Silk mouse button into a GuiMouseButton and enqueues a down/up event with the current cursor position
@@ -589,21 +685,46 @@ public sealed class VulkanGuiApp : VulkanAppBase
     //Raw business events fire first so the Game layer sees keys and clicks the control tree does not consume
     public void PollInput()
     {
+        var captured = Volatile.Read(ref _mouseCaptureApplied);
         while (_inputQueue.TryDequeue(out var inputEvent))
         {
             switch (inputEvent)
             {
                 case MouseDownInput down:
                     RawMouseDown?.Invoke(down.Button, down.X, down.Y);
-                    Window.ProcessMouseDown(down.Button, down.X, down.Y);
+                    //While the cursor is captured the GUI has no usable mouse position; only the game layer sees clicks
+                    if (!captured) Window.ProcessMouseDown(down.Button, down.X, down.Y);
                     break;
                 case MouseUpInput up:
                     RawMouseUp?.Invoke(up.Button, up.X, up.Y);
-                    Window.ProcessMouseUp(up.Button, up.X, up.Y);
+                    if (!captured) Window.ProcessMouseUp(up.Button, up.X, up.Y);
                     break;
                 case MouseMoveInput move:
-                    RawMouseMove?.Invoke(move.X, move.Y);
-                    Window.ProcessMouseMove(move.X, move.Y);
+                    if (captured)
+                    {
+                        //Captured cursor positions are virtual and keep growing; their difference is the look delta
+                        if (!_lastMouseValid)
+                        {
+                            _lastMouseValid = true;
+                        }
+                        else
+                        {
+                            var dx = move.X - _lastMouseX;
+                            var dy = move.Y - _lastMouseY;
+                            if (dx != 0 || dy != 0) RawMouseDelta?.Invoke(dx, dy);
+                        }
+                        _lastMouseX = move.X;
+                        _lastMouseY = move.Y;
+                    }
+                    else
+                    {
+                        RawMouseMove?.Invoke(move.X, move.Y);
+                        Window.ProcessMouseMove(move.X, move.Y);
+                    }
+                    break;
+                case MouseWheelInput wheel:
+                    RawMouseWheel?.Invoke(wheel.Delta);
+                    Window.ProcessMouseWheel(wheel.X, wheel.Y, wheel.Delta);
                     break;
                 case KeyInput key when key.Down:
                     //F11 is the vanilla default binding for key.fullscreen; the toggle only flips a flag and the frame
@@ -613,6 +734,7 @@ public sealed class VulkanGuiApp : VulkanAppBase
                     Window.ProcessKeyDown(key.Key);
                     break;
                 case KeyInput key:
+                    RawKeyUp?.Invoke(key.Key);
                     Window.ProcessKeyUp(key.Key);
                     break;
                 case CharInput ch:
@@ -858,6 +980,10 @@ public sealed class VulkanGuiApp : VulkanAppBase
                 _worldViewProjBuffer!.Upload<Matrix4x4>(new[] { _levelRenderer!.ViewProj });
                 _levelRenderer.Prepare();
                 _levelRenderer.Upload(_device);
+                //RenderType draws (entities/gizmos) read RenderSystem's projection UBO, so publish the same
+                //view-projection before the command buffer starts recording instead of midway through the pass
+                NacreCraft.Client.Blaze3d.Systems.RenderSystem.SetProjectionMatrix(_levelRenderer.ViewProj);
+                NacreCraft.Client.Blaze3d.Systems.RenderSystem.ResetModelViewMatrix();
             }
         }
         lock (_resourceLock)
@@ -886,10 +1012,11 @@ public sealed class VulkanGuiApp : VulkanAppBase
         if (_diagFrame++ % 60 == 0)
             Log.Debug($"gui frame recorded pass={passKind} meshes={_guiRenderer.MeshCount} vertices={_guiRenderer.VertexCount} drawCalls={_guiRenderer.DrawCallCount} worldEnabled={WorldRenderEnabled} worldVertices={WorldVertexCount} blurSplit={snapshot.HasBlurSplit} clear=({(int)(clearColor.X * 255)},{(int)(clearColor.Y * 255)},{(int)(clearColor.Z * 255)},{(int)(clearColor.W * 255)})");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            //Without this the render thread swallows the failure and the frame keeps showing only the clear color
-            Log.Debug($"gui frame recording failed: {ex}");
+            //Frame recording is all-or-nothing: propagate so the frame loop aborts and disposes the device
+            //instead of retrying the same failure every frame and leaking command buffers/fences
+            throw;
         }
     }
 
@@ -1095,6 +1222,7 @@ public sealed class VulkanGuiApp : VulkanAppBase
 internal abstract record InputEvent;
 internal sealed record MouseDownInput(GuiMouseButton Button, int X, int Y) : InputEvent;
 internal sealed record MouseUpInput(GuiMouseButton Button, int X, int Y) : InputEvent;
-internal sealed record MouseMoveInput(int X, int Y) : InputEvent;
+    internal sealed record MouseMoveInput(int X, int Y) : InputEvent;
+    internal sealed record MouseWheelInput(int X, int Y, int Delta) : InputEvent;
 internal sealed record KeyInput(int Key, bool Down) : InputEvent;
 internal sealed record CharInput(char Char) : InputEvent;

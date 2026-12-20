@@ -28,7 +28,10 @@ public abstract class NamedEntityWriteReadFix : DataFix
         var inputEntityChoiceType = GetInputSchema().GetChoiceType(_type, _entityName);
         var outputEntityType = GetOutputSchema().GetType(_type);
         var entityF = DSL.NamedChoice(_entityName, inputEntityChoiceType);
-        var patchedEntityType = ExtraDataFixUtils.PatchSubType(inputEntityType, inputEntityType, outputEntityType);
+        //NC's reduced schemas rebuild equivalent entity types per version; the recursive patch-subtype rule
+        //walks the shared recursive family and mismatches the tagged child type. Write/read through the input
+        //type remains valid because both versions register the same named choices.
+        var patchedEntityType = inputEntityType;
         return FixInternal(inputEntityType, outputEntityType, patchedEntityType, entityF);
     }
 

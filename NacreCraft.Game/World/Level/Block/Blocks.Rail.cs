@@ -1,4 +1,4 @@
-using NacreCraft.Primitives;
+﻿using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
 using NacreCraft.Registry.Enums;
@@ -27,9 +27,9 @@ public static partial class Blocks
         foreach (var block in blocks) real[block.Id.Path] = block;
     }
 
-    //BaseRail rail base class, maps to vanilla BaseRailBlock
+    //BaseRailBlock rail base class, maps to vanilla BaseRailBlock
     //Flat is two pixels high and a slope eight; it drops when support is gone or the raised side is empty
-    public abstract class BaseRail : BlockBehaviour
+    public abstract class BaseRailBlock : BlockBehaviour
     {
         private static readonly VoxelShape FlatShape = NacreCraft.Registry.Block.Column(16.0, 0.0, 2.0);
         private static readonly VoxelShape SlopeShape = NacreCraft.Registry.Block.Column(16.0, 0.0, 8.0);
@@ -41,11 +41,11 @@ public static partial class Blocks
         protected abstract EnumProperty<RailShape> RailShapeProperty { get; }
 
         //IsRail whether the state belongs to a rail block, maps to vanilla BaseRailBlock.isRail
-        public static bool IsRail(BlockState state) => state.Owner is BaseRail;
+        public static bool IsRail(BlockState state) => state.Owner is BaseRailBlock;
 
         //GetRailShape the shape carried by the state, maps to reading the shape property of vanilla BaseRailBlock
         public static RailShape GetRailShape(BlockState state)
-            => state.Owner is BaseRail rail ? state.GetValue(rail.RailShapeProperty) : RailShape.north_south;
+            => state.Owner is BaseRailBlock rail ? state.GetValue(rail.RailShapeProperty) : RailShape.north_south;
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => state.GetValue(RailShapeProperty).IsSlope() ? SlopeShape : FlatShape;
@@ -140,7 +140,7 @@ public static partial class Blocks
         //IsRail whether the cell is a rail, maps to vanilla isRail(level, pos) which only checks that cell
         //Used for slope checks; an earlier mistaken three-step lookup also counted rails below and misjudged flat rails as slopes
         private static bool IsRail(ServerLevel level, BlockPos pos)
-            => level.GetBlockState(pos) is { Owner: BaseRail };
+            => level.GetBlockState(pos) is { Owner: BaseRailBlock };
 
         //RailState rail connection derivation, maps to vanilla RailState
         //The shape determines two connection points; a connectable rail at a point keeps it, then the shape is re-decided from the four neighbors
@@ -148,7 +148,7 @@ public static partial class Blocks
         {
             private readonly ServerLevel _level;
             private readonly BlockPos _pos;
-            private readonly BaseRail _block;
+            private readonly BaseRailBlock _block;
             private readonly bool _isStraight;
             private readonly List<BlockPos> _connections = new();
             private BlockState _state;
@@ -158,7 +158,7 @@ public static partial class Blocks
                 _level = level;
                 _pos = pos;
                 _state = state;
-                _block = (BaseRail)state.Owner;
+                _block = (BaseRailBlock)state.Owner;
                 _isStraight = _block.IsStraight;
                 UpdateConnections(state.GetValue(_block.RailShapeProperty));
             }
@@ -232,13 +232,13 @@ public static partial class Blocks
             //GetRail finds a rail at this position plus the cells above and below, maps to vanilla getRail
             private RailState? GetRail(BlockPos pos)
             {
-                if (_level.GetBlockState(pos) is { Owner: BaseRail } here)
+                if (_level.GetBlockState(pos) is { Owner: BaseRailBlock } here)
                     return new RailState(_level, pos, here);
                 var above = pos.Offset(Direction.Up);
-                if (_level.GetBlockState(above) is { Owner: BaseRail } up)
+                if (_level.GetBlockState(above) is { Owner: BaseRailBlock } up)
                     return new RailState(_level, above, up);
                 var below = pos.Offset(Direction.Down);
-                if (_level.GetBlockState(below) is { Owner: BaseRail } down)
+                if (_level.GetBlockState(below) is { Owner: BaseRailBlock } down)
                     return new RailState(_level, below, down);
                 return null;
             }
@@ -383,7 +383,7 @@ public static partial class Blocks
     }
 
     //RailBlock normal rail with curves and slopes, maps to vanilla RailBlock
-    public sealed class RailBlock : BaseRail
+    public sealed class RailBlock : BaseRailBlock
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("rail");
 
@@ -404,7 +404,7 @@ public static partial class Blocks
 
     //PoweredRailBlock powered rail that accelerates minecarts when powered, maps to vanilla PoweredRailBlock
     //This project has no minecarts, only the powered state and power propagation up to eight blocks along the track are kept
-    public sealed class PoweredRailBlock : BaseRail
+    public sealed class PoweredRailBlock : BaseRailBlock
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("powered_rail");
 
@@ -502,7 +502,7 @@ public static partial class Blocks
 
     //DetectorRailBlock detector rail, maps to vanilla DetectorRailBlock
     //Vanilla powers it from a minecart on the rail; this project has no minecart entity, so only the shape derivation and the upward direct signal are kept
-    public sealed class DetectorRailBlock : BaseRail
+    public sealed class DetectorRailBlock : BaseRailBlock
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("detector_rail");
 
@@ -530,7 +530,7 @@ public static partial class Blocks
 
     //ActivatorRailBlock activator rail, maps to the vanilla block of the same name
     //Vanilla activates minecarts on the rail when powered; this project has no minecarts, so only the redstone-driven powered state is kept
-    public sealed class ActivatorRailBlock : BaseRail
+    public sealed class ActivatorRailBlock : BaseRailBlock
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("activator_rail");
 
@@ -563,3 +563,4 @@ public static partial class Blocks
         }
     }
 }
+

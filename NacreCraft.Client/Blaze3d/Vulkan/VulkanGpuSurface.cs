@@ -198,6 +198,9 @@ public sealed unsafe class VulkanGpuSurface : GpuSurfaceBackend
             throw new SurfaceException($"QueuePresent failed with {result}: {DescribeCheckpoints(result == Result.ErrorDeviceLost)}");
     }
 
+    //Abandon drops the acquired image state without presenting, used when a lost device is being torn down
+    public void Abandon() => _hasAcquired = false;
+
     //DescribeCheckpoints formats the markers recorded in this pass, so a hang names the render pass that stopped
     private string DescribeCheckpoints(bool isDeviceLost)
         => CheckpointFormatter.Format(_device.CheckpointExtension.RetrieveCheckpoints(isDeviceLost));

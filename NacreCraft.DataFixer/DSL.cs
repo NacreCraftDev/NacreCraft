@@ -244,14 +244,14 @@ public interface DSL
     //Instances caches basic Type instances and the TaggedChoiceType cache
     public static class Instances
     {
-        public static readonly T.Type<bool> BOOL_TYPE = new Const.PrimitiveType<bool>(null!);
-        public static readonly T.Type<int> INT_TYPE = new Const.PrimitiveType<int>(null!);
-        public static readonly T.Type<long> LONG_TYPE = new Const.PrimitiveType<long>(null!);
-        public static readonly T.Type<byte> BYTE_TYPE = new Const.PrimitiveType<byte>(null!);
-        public static readonly T.Type<short> SHORT_TYPE = new Const.PrimitiveType<short>(null!);
-        public static readonly T.Type<float> FLOAT_TYPE = new Const.PrimitiveType<float>(null!);
-        public static readonly T.Type<double> DOUBLE_TYPE = new Const.PrimitiveType<double>(null!);
-        public static readonly T.Type<string> STRING_TYPE = new Const.PrimitiveType<string>(null!);
+        public static readonly T.Type<bool> BOOL_TYPE = new Const.PrimitiveType<bool>(Codecs.Bool);
+        public static readonly T.Type<int> INT_TYPE = new Const.PrimitiveType<int>(Codecs.Int);
+        public static readonly T.Type<long> LONG_TYPE = new Const.PrimitiveType<long>(Codecs.Long);
+        public static readonly T.Type<byte> BYTE_TYPE = new Const.PrimitiveType<byte>(Codecs.Byte);
+        public static readonly T.Type<short> SHORT_TYPE = new Const.PrimitiveType<short>(Codecs.Short);
+        public static readonly T.Type<float> FLOAT_TYPE = new Const.PrimitiveType<float>(Codecs.Float);
+        public static readonly T.Type<double> DOUBLE_TYPE = new Const.PrimitiveType<double>(Codecs.Double);
+        public static readonly T.Type<string> STRING_TYPE = new Const.PrimitiveType<string>(Codecs.String);
         public static readonly T.Type<Unit> EMPTY_PART = new EmptyPart();
         public static readonly T.Type<Dynamic<object>> EMPTY_PASSTHROUGH = new EmptyPartPassthrough();
 

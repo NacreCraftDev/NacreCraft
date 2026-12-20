@@ -66,7 +66,6 @@ public sealed record TradeCost(Holder<Item> Item, NacreCraft.Game.World.Loot.Num
 }
 
 //Merchant a trade provider, maps to vanilla net.minecraft.world.item.trading.Merchant
-//The trade screen/menu layer is not ported; the offer and xp hooks are kept
 public interface Merchant
 {
     void SetTradingPlayer(Player? player);
@@ -82,4 +81,26 @@ public interface Merchant
     bool IsClientSide();
     bool StillValid(Player player);
     bool CanRestock() => false;
+
+    //OpenTradingScreen opens the merchant menu and sends the offer list to the client
+    //Maps to vanilla Merchant.openTradingScreen
+    void OpenTradingScreen(Player player, NacreCraft.Network.Chat.Component title, int level)
+    {
+        if (player is not NacreCraft.Game.Server.ServerPlayer serverPlayer) return;
+        serverPlayer.OpenMenu(new MerchantMenuProvider(this, title));
+        var offers = GetOffers();
+        if (!offers.IsEmpty)
+            serverPlayer.SendMerchantOffers(serverPlayer.ContainerMenu?.ContainerId ?? 0, offers, level,
+                GetVillagerXp(), ShowProgressBar(), CanRestock());
+    }
+}
+
+//MerchantMenuProvider menu provider used when a merchant opens a trading screen
+public sealed class MerchantMenuProvider(Merchant merchant, NacreCraft.Network.Chat.Component title) : NacreCraft.Game.World.Inventory.MenuProvider
+{
+    public NacreCraft.Network.Chat.Component DisplayName => title;
+
+    public NacreCraft.Game.World.Inventory.AbstractContainerMenu? CreateMenu(int containerId,
+        NacreCraft.Game.World.Inventory.PlayerInventory inventory, NacreCraft.Game.Server.ServerPlayer player)
+        => new NacreCraft.Game.World.Inventory.MerchantMenu(containerId, inventory, merchant);
 }

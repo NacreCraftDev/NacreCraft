@@ -7,6 +7,7 @@ using NacreCraft.Registry.Environment;
 using NacreCraft.Util;
 using AmbientSoundSettings = NacreCraft.Registry.Environment.AmbientSounds;
 using BackgroundMusicSettings = NacreCraft.Registry.Environment.BackgroundMusic;
+using GameActivity = NacreCraft.Game.World.Entity.Ai.Activity;
 
 namespace NacreCraft.Game.World.Attribute;
 
@@ -43,8 +44,8 @@ public static class AttributeTypes
     public static readonly AttributeType<MoonPhase> MoonPhaseType = Register("moon_phase",
         AttributeType<MoonPhase>.OfNotInterpolated(MoonPhases.Codec));
 
-    public static readonly AttributeType<Activity> ActivityType = Register("activity",
-        AttributeType<Activity>.OfNotInterpolated(new RegistryNameCodec<Activity>(BuiltInRegistries.ACTIVITY)));
+    public static readonly AttributeType<GameActivity> ActivityType = Register("activity",
+        AttributeType<GameActivity>.OfNotInterpolated(new ActivityNameCodec()));
 
     public static readonly AttributeType<BedRule> BedRuleType = Register("bed_rule",
         AttributeType<BedRule>.OfNotInterpolated(NacreCraft.Game.World.Attribute.BedRule.Codec));

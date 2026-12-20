@@ -1,11 +1,12 @@
+using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Primitives;
 using NacreCraft.Storage;
+using MemoryModuleType = NacreCraft.Game.World.Entity.Ai.Memory.MemoryModuleType;
 
 namespace NacreCraft.Game.World.Entity;
 
 //PathfinderMob a mob that walks with a path navigator, maps to vanilla net.minecraft.world.entity.PathfinderMob
-//NC has no goal selector, brain or navigation yet, so panicking and path finding report false and the walk target value is flat;
-//the leash-follow helpers are the parts that do not need those systems
+//The walk target value defaults to flat; species override it for land random position weighting
 public abstract class PathfinderMob : Mob
 {
     protected const float DefaultWalkTargetValue = 0f;
@@ -20,14 +21,22 @@ public abstract class PathfinderMob : Mob
     public float GetWalkTargetValue(BlockPos pos, ServerLevel level) => DefaultWalkTargetValue;
 
     //CheckSpawnRules whether the spawn position is acceptable, maps to vanilla checkSpawnRules
-    public virtual bool CheckSpawnRules(object level, EntitySpawnReason spawnReason)
+    public override bool CheckSpawnRules(ServerLevel level, EntitySpawnReason spawnReason)
         => GetWalkTargetValue(BlockPosition()) >= 0f;
 
-    //IsPathFinding whether a path is being followed; no navigation exists, so always false
-    public bool IsPathFinding() => false;
+    //IsPathFinding whether a path is being followed, maps to vanilla isPathFinding
+    public bool IsPathFinding() => Level is ServerLevel && !GetNavigation().IsDone();
 
-    //IsPanicking whether a panic goal is running; no goal selector exists, so always false
-    public bool IsPanicking() => false;
+    //IsPanicking whether the brain panic memory is set or a PanicGoal is running, maps to vanilla isPanicking
+    public bool IsPanicking()
+    {
+        var brain = GetBrainOrNull();
+        if (brain is not null && brain.HasMemoryValue(MemoryModuleType.IsPanicking)) return true;
+        foreach (var wrapped in GoalSelector.GetAvailableGoals())
+            if (wrapped.IsRunning && wrapped.Goal is PanicGoal)
+                return true;
+        return false;
+    }
 
     //ShouldStayCloseToLeashHolder whether leash following pulls the mob toward its holder
     protected virtual bool ShouldStayCloseToLeashHolder() => true;

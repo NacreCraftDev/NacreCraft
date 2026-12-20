@@ -234,6 +234,8 @@ public static class GuiKeys
     public const int Down = 264;
     public const int Home = 268;
     public const int End = 269;
+    public const int PageUp = 266;
+    public const int PageDown = 267;
     public const int BackSpace = 259;
     public const int Delete = 261;
     public const int LeftShift = 340;

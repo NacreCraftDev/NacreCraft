@@ -23,6 +23,15 @@ public sealed class GpuSurface : IDisposable
         _backend.Dispose();
     }
 
+    //Abandon discards a not-yet-presented image, so device-lost cleanup can close the surface
+    public void Abandon()
+    {
+        if (!_hasImageAcquired) return;
+        _backend.Abandon();
+        _hasImageAcquired = false;
+        _hasBlittedTexture = false;
+    }
+
     public void Configure(Configuration config)
     {
         if (_hasImageAcquired)

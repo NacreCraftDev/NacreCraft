@@ -236,6 +236,9 @@ public sealed class BlockModelBaker
     public BlockModelBaker(ITextureAtlas atlas)
         => _baker = new SimpleModelBaker(atlas, atlas.GetSprite("minecraft:missingno") ?? MissingSprite);
 
+    //Materials the shared material baker, used by the fluid model set
+    public MaterialBaker Materials => _baker.Materials;
+
     public BakedBlockModel Bake(BlockModelDefinition model)
     {
         var name = new ModelName(model.ModelId);

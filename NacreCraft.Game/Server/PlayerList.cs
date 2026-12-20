@@ -94,7 +94,9 @@ public class PlayerList
 
     //PlaceNewPlayer creates a ServerPlayer, adds it to the player list and sends the Clientbound packet sequence needed to enter the world
     //Returns null when full; the caller should send a disconnect packet and disconnect
-    public ServerPlayer? PlaceNewPlayer(Connection connection, GameProfile profile)
+    //spawnPosition is the resolved configuration-phase spawn point; when omitted the existing save/default position is kept
+    public ServerPlayer? PlaceNewPlayer(Connection connection, GameProfile profile,
+        Vec3? spawnPosition = null, float spawnYaw = 0f, float spawnPitch = 0f)
     {
         ServerPlayer? player;
         bool restored;
@@ -112,6 +114,8 @@ public class PlayerList
             player = new ServerPlayer(profile, connection, _server.Overworld);
             //The player keeps a server link for the subsystems that have no level-to-server path, maps to level.getServer() in vanilla
             player.Server = _server;
+            //Statistics are stored per player in world/stats and loaded into the counter before the join packets
+            player.Stats = new NacreCraft.Game.Stats.ServerStatsCounter(_server.PlayerData.StatsPathFor(player));
             //The reverse reference on the player list; the item pickup sound must broadcast to the whole server, maps to the level/players the vanilla ServerPlayer gets
             player.OwnerList = this;
             //Applies the server default game type from settings.gamemode
@@ -120,6 +124,8 @@ public class PlayerList
             player.PermissionLevel = _server.OpList.GetPermissionLevel(profile);
             //The player save takes precedence over defaults; position/facing/health/xp/inventory must be in place before the join packet is sent
             restored = _server.PlayerData.LoadInto(player);
+            //The configuration phase resolves the saved or respawn position; place the player there before join packets go out
+            if (spawnPosition is { } position) player.SetPos(position, spawnYaw, spawnPitch);
             //Entity tracking decides visibility by player view distance; take the player list configuration
             player.ViewDistanceChunks = ViewDistance;
             _players.Add(player);
@@ -288,6 +294,9 @@ public class PlayerList
             player.ChunkSender.UpdateCenter(chunkX, chunkZ, viewDistance);
             //Tick rate state: if the world is frozen the client must know immediately, or the local world advances on its own, maps to vanilla updateJoiningPlayer
             _server.TickRate.SendStateToJoiningPlayer(player);
+            //Loaded counters are sent once on join; later awards go out through the per-tick dirty set
+            player.Stats.MarkAllDirty();
+            player.Stats.SendStats(player);
             //ClientboundCommands the command tree, from which the client parses the player's slash commands
             //Placed after the join packets so an encoding exception does not block the position/health/block chain
             _server.Commands.SendCommands(player);

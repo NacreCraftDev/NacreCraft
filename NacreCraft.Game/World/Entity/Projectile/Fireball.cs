@@ -1,5 +1,7 @@
+using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Game.World.Level;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
@@ -33,11 +35,9 @@ public abstract class Fireball : AbstractHurtingProjectile, ItemSupplier
 }
 
 //LargeFireball a ghast fireball, maps to vanilla net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball
-//NC has no explosion engine, so the blast is approximated by direct fireball damage to every living entity in the blast radius
+//The hit runs the server explosion engine with mob griefing deciding whether blocks are destroyed
 public sealed class LargeFireball : Fireball
 {
-    private const float DirectDamage = 6f;
-
     public LargeFireball(EntityType<object> type) : base(type)
     {
     }
@@ -55,12 +55,10 @@ public sealed class LargeFireball : Fireball
     protected override void OnHit(ProjectileHitResult hit)
     {
         if (Level is not ServerLevel level) return;
-        var box = BoundingBox.Inflate(ExplosionPower + 1.0, ExplosionPower + 1.0, ExplosionPower + 1.0);
-        foreach (var living in level.GetEntitiesOfClass<LivingEntity>(box))
-        {
-            if (living.IsDeadOrDying) continue;
-            living.HurtServer(level, living.DamageSources().Fireball(this, GetOwnerLiving()), DirectDamage);
-        }
+        var griefing = level.GameRules?.GetBool(NacreCraft.Game.World.Level.GameRules.MobGriefing) ?? true;
+        var interaction = griefing ? BlockInteraction.Destroy : BlockInteraction.Keep;
+        var damageSource = new DamageSources(BuiltInRegistries.DAMAGE_TYPE).Fireball(this, GetOwnerLiving());
+        new ServerExplosion(level, this, damageSource, null, Pos, ExplosionPower, true, interaction).Explode();
         Discard();
     }
 

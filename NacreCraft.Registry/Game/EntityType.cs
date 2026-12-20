@@ -20,10 +20,26 @@ public abstract class EntityType<T> where T : class
     //Height hitbox height (in blocks), maps to vanilla EntityType.Builder.sized height
     public virtual float Height => 1.8f;
 
+    //MobCategory spawn category, maps to vanilla EntityType.getCategory; defaults to Misc for non-mob entities
+    public virtual MobCategory MobCategory => MobCategory.Misc;
+
+    //CanSummon whether the type may be created by commands and spawn eggs, maps to vanilla EntityType.canSummon
+    public virtual bool CanSummon => true;
+
+    //CanSpawnFarFromPlayer whether natural spawning may place it past the category despawn distance, maps to vanilla EntityType.canSpawnFarFromPlayer
+    public virtual bool CanSpawnFarFromPlayer => false;
+
     //Factory entity factory, maps to vanilla EntityType.EntityFactory
     //level uses object as a placeholder, consistent with Entity.Level
     //Types without a factory cannot be instantiated (e.g. player entities go through playerdata and have no entity storage)
     public Func<EntityType<T>, object?, Entity>? Factory { get; init; }
+
+    //GetSpawnAABB the collision box a mob of this type would occupy at spawn, maps to vanilla getSpawnAABB
+    public Primitives.AABB GetSpawnAABB(double x, double y, double z)
+    {
+        var half = Width / 2f;
+        return new Primitives.AABB(x - half, y, z - half, x + half, y + Height, z + half);
+    }
 
     //Create creates an entity instance from the factory and backfills the level onto it, maps to vanilla EntityType.create
     //Returns null when there is no factory or the factory returns null

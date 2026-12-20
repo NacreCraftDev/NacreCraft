@@ -44,11 +44,17 @@ public class DefaultDispenseItemBehavior : DispenseItemBehavior
     }
 
     //PlaySound plays the dispense sound, maps to world event 1000 of vanilla playDefaultSound
-    protected virtual void PlaySound(BlockSource source)
-        => source.Level.LevelEvent(1000, source.Pos, 0);
+    protected virtual void PlaySound(BlockSource source) => PlayDefaultSound(source);
 
     //PlayAnimation plays the dispense animation, maps to world event 2000 of vanilla playDefaultAnimation
-    protected virtual void PlayAnimation(BlockSource source)
+    protected virtual void PlayAnimation(BlockSource source) => PlayDefaultAnimation(source);
+
+    //PlayDefaultSound posts the plain dispenser sound event, maps to vanilla playDefaultSound
+    private static void PlayDefaultSound(BlockSource source)
+        => source.Level.LevelEvent(1000, source.Pos, 0);
+
+    //PlayDefaultAnimation posts the dispenser mouth animation, maps to vanilla playDefaultAnimation
+    private static void PlayDefaultAnimation(BlockSource source)
         => source.Level.LevelEvent(2000, source.Pos, FacingOf(source.State).ToPrimitive().Id3D);
 
     //SpawnItem drops the item entity at the landing point, initial velocity along the facing with triangular spread, maps to vanilla spawnItem
@@ -80,6 +86,29 @@ public class DefaultDispenseItemBehavior : DispenseItemBehavior
     //ConsumeOne charges one item for a reusable tool that vanilla would damage instead
     //nc has no durability system, so flint and steel and shears are consumed one per successful use, matching the hand-use path
     protected static void ConsumeOne(ItemStack stack) => stack.Shrink(1);
+
+    //ConsumeWithRemainder consumes one item and returns the remainder when the slot empties, maps to vanilla consumeWithRemainder
+    //A stack with items left keeps its slot; the remainder is inserted into the dispenser or dropped in front when it is full
+    protected static ItemStack ConsumeWithRemainder(BlockSource source, ItemStack dispensed, ItemStack remainder)
+    {
+        dispensed.Shrink(1);
+        if (dispensed.IsEmpty()) return remainder;
+        AddToInventoryOrDispense(source, remainder);
+        return dispensed;
+    }
+
+    //AddToInventoryOrDispense puts the remainder back into the dispenser, dropping it in front with the default dispense sound when full
+    //Maps to vanilla addToInventoryOrDispense
+    private static void AddToInventoryOrDispense(BlockSource source, ItemStack remainder)
+    {
+        if (remainder.IsEmpty()) return;
+        var leftover = source.BlockEntity.InsertItem(remainder);
+        if (leftover.IsEmpty()) return;
+        var direction = FacingOf(source.State).ToPrimitive();
+        SpawnItem(source.Level, leftover, DefaultAccuracy, direction, Blocks.DispenserBlock.GetDispensePosition(source));
+        PlayDefaultSound(source);
+        PlayDefaultAnimation(source);
+    }
 
     //FacingOf reads the facing from the block state; block states use Registry.Enums.Direction
     protected static NacreCraft.Registry.Enums.Direction FacingOf(BlockState state)
@@ -120,10 +149,10 @@ public sealed class ProjectileDispenseBehavior : DefaultDispenseItemBehavior
 }
 
 //DispenseBehaviors built-in dispense behavior registration, maps to vanilla DispenseItemBehavior.bootStrap
-//Here only items that can actually fire are registered; potions, fireworks, boats, minecarts, spawn eggs and the like wait until the matching entity, item and component systems land
+//Items whose behavior needs an unported subsystem are not registered yet; boats, minecarts, spawn eggs and the like wait until the matching entity, item and component systems land
 public static class DispenseBehaviors
 {
-    //Bootstrap attaches dispense behaviors to projectile items and flint and steel; must be called after the item registry is filled
+    //Bootstrap attaches dispense behaviors to projectile items, flint and steel and buckets; must be called after the item registry is filled
     public static void Bootstrap()
     {
         Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.ARROW);
@@ -132,5 +161,9 @@ public static class DispenseBehaviors
         Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.ENDER_PEARL);
         Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.FIRE_CHARGE);
         Blocks.DispenserBlock.RegisterBehavior(NCItems.FLINT_AND_STEEL, new FlintAndSteelDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.WATER_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.LAVA_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.POWDER_SNOW_BUCKET, new BucketDispenseItemBehavior());
     }
 }

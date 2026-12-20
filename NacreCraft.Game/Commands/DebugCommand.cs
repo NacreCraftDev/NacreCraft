@@ -16,6 +16,8 @@ using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
 using NacreCraft.Util;
+//The entity package now also has EntitySelector; the command argument type with the same name stays the one used here
+using EntitySelector = NacreCraft.Game.Commands.Arguments.EntitySelector;
 
 namespace NacreCraft.Game.Commands;
 

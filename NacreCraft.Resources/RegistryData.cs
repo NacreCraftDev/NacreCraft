@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NacreCraft.Codec;
 using NacreCraft.Registry;
 
@@ -24,6 +25,12 @@ public abstract class RegistryData
 
     //Register writes a decoded element into the target registry, must run on the loading thread
     internal abstract void Register(Identifier elementId, object value);
+
+    //Snapshot enumerates the current registry elements for data generation, id plus boxed value
+    public abstract IReadOnlyList<(Identifier Id, object Value)> Snapshot();
+
+    //Encode serializes one element to JSON using this declaration's codec, maps to the datagen dump path
+    public abstract JsonNode? Encode(object value, RegistryAccess context);
 
     //Boxed, weakly typed registry loading, for registries declared as Registry<object> on the Registries side
     //The Registry project cannot reference the Game density function/noise settings types in reverse, those registries can only be declared with object keys
@@ -57,6 +64,12 @@ public sealed class RegistryData<T> : RegistryData where T : class
     public Codec<T> ElementCodec { get; }
 
     public override Identifier RegistryId => Registry.Key.Identifier;
+
+    public override IReadOnlyList<(Identifier Id, object Value)> Snapshot()
+        => Registry.EntrySet.Select(entry => (entry.Key.Identifier, (object)entry.Value)).ToList();
+
+    public override JsonNode? Encode(object value, RegistryAccess context)
+        => ElementCodec.EncodeStart(new RegistryOps<JsonNode?>(JsonOps.Instance, context), (T)value).GetOrThrow();
 
     internal override void PrepareHolder(Identifier elementId)
     {
@@ -109,6 +122,12 @@ internal sealed class BoxedRegistryData<T> : RegistryData where T : class
     }
 
     public override Identifier RegistryId => _registry.Key.Identifier;
+
+    public override IReadOnlyList<(Identifier Id, object Value)> Snapshot()
+        => _registry.EntrySet.Select(entry => (entry.Key.Identifier, (object)entry.Value)).ToList();
+
+    public override JsonNode? Encode(object value, RegistryAccess context)
+        => _codec.EncodeStart(new RegistryOps<JsonNode?>(JsonOps.Instance, context), (T)value).GetOrThrow();
 
     internal override void PrepareHolder(Identifier elementId)
     {

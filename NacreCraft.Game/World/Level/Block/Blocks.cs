@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NacreCraft.Game.Core.Cauldron;
 using NacreCraft.Logging;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -152,9 +153,35 @@ public static partial class Blocks
     //NetherPortal nether portal block, placed by the portal shape and forcer, maps to vanilla Blocks.NETHER_PORTAL
     public static BlockBehaviour NetherPortal => Lookup("nether_portal");
 
+    //Cauldron empty cauldron block, maps to vanilla Blocks.CAULDRON
+    public static BlockBehaviour Cauldron => Lookup("cauldron");
+
+    //WaterCauldron water-filled layered cauldron, maps to vanilla Blocks.WATER_CAULDRON
+    public static BlockBehaviour WaterCauldron => Lookup("water_cauldron");
+
+    //LavaCauldron lava-filled cauldron, maps to vanilla Blocks.LAVA_CAULDRON
+    public static BlockBehaviour LavaCauldron => Lookup("lava_cauldron");
+
+    //PowderSnowCauldron powder snow layered cauldron, maps to vanilla Blocks.POWDER_SNOW_CAULDRON
+    public static BlockBehaviour PowderSnowCauldron => Lookup("powder_snow_cauldron");
+
     //Lookup returns a registered block by registry name, falls back to air before the block table has bootstrapped
     private static BlockBehaviour Lookup(string path)
         => BuiltInRegistries.BLOCK.GetValue(Identifier.WithDefaultNamespace(path)) as BlockBehaviour ?? AIR;
+
+    //GetBlock public lookup by registry path for block behavior ports; returns air when absent
+    public static BlockBehaviour GetBlock(string path) => Lookup(path);
+
+    //GetState default state of the block with the given registry path; returns air state when absent
+    public static BlockState GetState(string path) => Lookup(path).DefaultBlockState;
+
+    //TryGetBlock returns whether a block with that registry path exists and is not air
+    public static bool TryGetBlock(string path, out BlockBehaviour block)
+    {
+        var found = BuiltInRegistries.BLOCK.GetValue(Identifier.WithDefaultNamespace(path)) as BlockBehaviour;
+        block = found ?? AIR;
+        return found is not null && !found.IsAir;
+    }
 
     //Bootstrap registers all blocks in vanilla order
     //Both the order and each block's state count align with vanilla 26.2, the client decodes the palette with the same global BlockState ids
@@ -169,7 +196,12 @@ public static partial class Blocks
             ["grass_block"] = GRASS_BLOCK,
             ["water"] = WATER,
             ["lava"] = LAVA,
-            ["bedrock"] = BEDROCK
+            ["bedrock"] = BEDROCK,
+            ["powder_snow"] = new PowderSnowBlock("powder_snow"),
+            ["cauldron"] = new CauldronBlock("cauldron"),
+            ["water_cauldron"] = new LayeredCauldronBlock("water_cauldron", CauldronInteractions.WATER),
+            ["lava_cauldron"] = new LavaCauldronBlock("lava_cauldron"),
+            ["powder_snow_cauldron"] = new LayeredCauldronBlock("powder_snow_cauldron", CauldronInteractions.POWDER_SNOW)
         };
         //Redstone components are numerous and registered in a separate table, see Blocks.Redstone.cs
         RegisterRedstone(real);
@@ -182,6 +214,8 @@ public static partial class Blocks
         //Structure block and jigsaw, see Blocks.StructureBlock.cs and Blocks.Jigsaw.cs
         RegisterStructureBlock(real);
         RegisterJigsaw(real);
+        //Test block, see TestBlock.cs
+        RegisterTestBlock(real);
         //TNT, see Blocks.Tnt.cs
         RegisterTnt(real);
         //Sculk family, see Blocks.Sculk.cs
@@ -212,6 +246,10 @@ public static partial class Blocks
         RegisterCrafting(real);
         //Smelting blocks, see Blocks.Furnace.cs
         RegisterFurnaces(real);
+        //First block-Types batch, see Blocks.TypesWave1.cs
+        RegisterTypesWave1(real);
+        //Priority 2 falling/landing, lightning, cauldron drip and copper families, see Blocks.Priority2.cs
+        RegisterTypesPriority2(real);
         //The extension sections of the table carry the default state overrides from vanilla registerDefaultState, the placement facing category and light occlusion
         //Real block classes are injected too, so placeholders and implementations do not end up with two different sets of default states
         //Block registration is the largest startup step; split its budget into table parsing, property application,
@@ -251,6 +289,9 @@ public static partial class Blocks
             registryTicks += factoryStart - registryStart;
             factoryTicks += end - factoryStart;
         }
+
+        //Resolve the flammable block table now that every block is registered
+        FireBlock.BootStrap();
 
         static double ToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
         Log.Info($"[blocks] table={tableMs}ms apply={(long)ToMs(applyTicks)}ms states={(long)ToMs(stateTicks)}ms "

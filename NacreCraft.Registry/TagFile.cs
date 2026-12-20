@@ -48,7 +48,17 @@ public sealed record TagFile(bool Replace, List<TagEntry> Entries)
             writer.WriteStartArray("values");
             foreach (var entry in Entries)
             {
-                writer.WriteStringValue(entry.AsString());
+                if (entry.Required)
+                {
+                    writer.WriteStringValue(entry.AsString());
+                }
+                else
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("id", entry.IsTag ? "#" + entry.EntryId : entry.EntryId.ToString());
+                    writer.WriteBoolean("required", false);
+                    writer.WriteEndObject();
+                }
             }
             writer.WriteEndArray();
             writer.WriteEndObject();

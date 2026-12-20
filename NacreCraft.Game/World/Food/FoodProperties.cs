@@ -1,4 +1,8 @@
-﻿using NacreCraft.Codec;
+using NacreCraft.Codec;
+using NacreCraft.Game.Advancements.Triggers;
+using NacreCraft.Game.Server;
+using NacreCraft.Game.Stats;
+using GameStats = NacreCraft.Game.Stats.Stats;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Network;
@@ -47,6 +51,11 @@ public sealed class FoodProperties : IEquatable<FoodProperties>
         level.PlaySound(consumedSound, SoundSource.Neutral, user.BlockPosition(), 1f, random.Triangle(1f, 0.4f));
         if (user is not Player player) return;
         player.Food.Eat(this);
+        if (player is ServerPlayer serverPlayer)
+        {
+            serverPlayer.AwardStat(GameStats.ItemUsed.Get(stack.GetItem()));
+            CriteriaTriggers.ConsumeItem.Trigger(serverPlayer, stack);
+        }
         level.PlaySound(SoundEvents.PlayerBurp, SoundSource.Players, player.BlockPosition(), 0.5f,
             random.NextFloat() * 0.1f + 0.9f);
     }

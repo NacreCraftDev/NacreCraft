@@ -1,4 +1,7 @@
+using NacreCraft.Game.Advancements.Triggers;
 using NacreCraft.Game.Commands;
+using NacreCraft.Game.Stats;
+using GameStats = NacreCraft.Game.Stats.Stats;
 using NacreCraft.Network.Protocol.Common;
 using NacreCraft.Network.Protocol.Cookie;
 using NacreCraft.Network.Protocol.Login;
@@ -383,7 +386,7 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         var haveSomethingInOurHands = !Player.Inventory.GetSelectedItem().IsEmpty()
             || !Player.Inventory.GetItem(PlayerInventory.OffhandSlot).IsEmpty();
         var suppressUsingBlock = Player.IsSneaking && haveSomethingInOurHands;
-        var handled = !suppressUsingBlock && ServerBlockUpdates.UseOn(level, Player, pos, face);
+        var handled = !suppressUsingBlock && ServerBlockUpdates.UseOn(level, Player, pos, face, packet.Hand);
         if (!handled) handled = ServerBlockUpdates.UseItemOn(level, Player, pos, face, packet.Hand);
         if (!handled)
         {
@@ -595,6 +598,11 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         if (playerTarget is not null)
         {
             var damaged = Players.HurtPlayer(playerTarget, attacker, damage);
+            if (playerTarget.IsDeadOrDying)
+            {
+                attacker.AwardStat(GameStats.Custom.Get(GameStats.PlayerKills));
+                CriteriaTriggers.PlayerKilledEntity.Trigger(attacker, playerTarget);
+            }
             PlayAttackSound(attacker, damaged);
             Log.Debug($"Attack player target={playerTarget.Profile.Name} damage={damage} hit={damaged} profile={_profile.Name}");
             return;
@@ -607,6 +615,12 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         //The mob hurt animation uses entity event 2, maps to broadcastEntityEvent(2) in vanilla LivingEntity.hurt
         if (hurt)
         {
+            if (entity is NacreCraft.Game.World.Entity.LivingEntity { IsDeadOrDying: true } killed)
+            {
+                attacker.AwardStat(GameStats.Custom.Get(GameStats.MobKills));
+                if (killed.Type is { } killedType) attacker.AwardStat(GameStats.EntityKilled.Get(killedType));
+                CriteriaTriggers.PlayerKilledEntity.Trigger(attacker, killed);
+            }
             Players.BroadcastAll(new ClientboundEntityEventPacket(entity.EntityId, 2));
             //The hurt sound plays at the mob's own position; this project has no per-entity sound table so the generic hurt sound is used
             ServerSounds.PlaySound(Players, SoundEvents.GenericHurt, SoundSource.Neutral,
@@ -792,12 +806,12 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         if (player?.Level is not PersistentServerLevel level) return;
         var state = level.GetBlockState(packet.Pos);
         //States without an Owner such as unloaded chunks or air are ignored
-        if (state?.Owner is not { } block) return;
-        //Looks up the same-named item by block registry name; the vast majority of blocks have a corresponding BlockItem
-        var holder = BuiltInRegistries.ITEM.Get(block.Id);
-        if (holder is null) return;
+        if (state is not { } blockState || blockState.Owner is not BlockBehaviour behaviour
+            || blockState.IsAir) return;
+        //Blocks with block entity data such as banners, shields and loot containers supply a custom clone stack
+        var stack = behaviour.GetCloneItemStack(level, packet.Pos, blockState);
+        if (stack.IsEmpty()) return;
         var inventory = player.Inventory;
-        var stack = new ItemStack(holder, 1, DataComponentPatch.Empty);
         //Vanilla tryPickItem order: find the same item in the whole inventory -> switch to it if in the hotbar, swap it out if in the main inventory -> only give a new one if neither and in creative mode
         var matching = inventory.FindSlotMatchingItem(stack);
         if (matching != -1)
@@ -874,7 +888,15 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
     }
     public void HandleSetTestBlock(ServerboundSetTestBlockPacket packet) { }
     public void HandleTestInstanceBlockAction(ServerboundTestInstanceBlockActionPacket packet) { }
-    public void HandleSelectTrade(ServerboundSelectTradePacket packet) { }
+    public void HandleSelectTrade(ServerboundSelectTradePacket packet)
+    {
+        var player = Player;
+        if (player?.ContainerMenu is not MerchantMenu menu) return;
+        if (!menu.StillValid(player)) return;
+        menu.SetSelectionHint(packet.Item);
+        menu.TryMoveItems(packet.Item);
+        menu.BroadcastChanges();
+    }
     public void HandleEditBook(ServerboundEditBookPacket packet) { }
     public void HandleEntityTagQuery(ServerboundEntityTagQueryPacket packet) { }
     public void HandleContainerSlotStateChanged(ServerboundContainerSlotStateChangedPacket packet) { }

@@ -1,9 +1,11 @@
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Nbt;
 using NacreCraft.Network.Chat;
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
 using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -18,7 +20,13 @@ public class ChestBlockEntity : BlockEntity, Container, MenuProvider
     //ContainerDistanceSqr squared menu invalidation distance, vanilla 8 blocks
     private const double ContainerDistanceSqr = 64.0;
 
+    //SoundEvents does not expose vanilla chest open/close yet, so these local constants carry the same ids (listed in ContentTables)
+    private static readonly SoundEvent ChestOpenSound = new(Identifier.WithDefaultNamespace("block.chest.open"));
+    private static readonly SoundEvent ChestCloseSound = new(Identifier.WithDefaultNamespace("block.chest.close"));
+
     private readonly SimpleContainer _items = new(ChestSize);
+    //_openCount number of players currently viewing this container, maps to vanilla ChestBlockEntity.openCount
+    private int _openCount;
 
     public ChestBlockEntity(BlockPos pos) : base(BlockEntityTypes.CHEST, pos) { }
 
@@ -49,6 +57,39 @@ public class ChestBlockEntity : BlockEntity, Container, MenuProvider
     public void ClearContent() => _items.ClearContent();
 
     public bool CanPlaceItem(int slot, ItemStack stack) => true;
+
+    //OpenCount number of active viewers, read by the copper chest oxidation guard
+    public int OpenCount => _openCount;
+
+    //StartOpen increments the viewer count and plays the open sound when the first viewer arrives, maps to vanilla ChestBlockEntity.startOpen
+    public void StartOpen(Player? player)
+    {
+        _openCount++;
+        if (_openCount == 1 && Level is ServerLevel level) PlayOpenCloseSound(level, opening: true);
+    }
+
+    //StopOpen decrements the viewer count clamped at zero and plays the close sound when the last viewer leaves, maps to vanilla ChestBlockEntity.stopOpen
+    public void StopOpen(Player? player)
+    {
+        if (_openCount <= 0)
+        {
+            _openCount = 0;
+            return;
+        }
+        _openCount--;
+        if (_openCount == 0 && Level is ServerLevel level) PlayOpenCloseSound(level, opening: false);
+    }
+
+    //PlayOpenCloseSound uses the copper chest variant's sound when this block is a copper chest, otherwise the vanilla chest sound
+    private void PlayOpenCloseSound(ServerLevel level, bool opening)
+    {
+        if (level.GetBlockState(Pos) is { } state && state.Owner is CopperChestBlock copper)
+            level.PlaySound(opening ? copper.GetOpenChestSound() : copper.GetCloseChestSound(),
+                SoundSource.Blocks, Pos, 1f, 1f);
+        else
+            level.PlaySound(opening ? ChestOpenSound : ChestCloseSound,
+                SoundSource.Blocks, Pos, 1f, 1f);
+    }
 
     //StillValid whether the menu is still valid: block still in place and player within 8 blocks, maps to vanilla Container.stillValidBlockEntity
     public bool StillValid(ServerPlayer player)

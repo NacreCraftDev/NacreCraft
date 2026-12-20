@@ -31,6 +31,13 @@ public sealed class FluidState
     //IsSource this cell is an infinite source, maps to vanilla isSource
     public bool IsSource => Type.IsSource(this);
 
+    //Is whether this state belongs to the given fluid, maps to vanilla FluidState.is(Fluid)
+    //Identity compare: water source and flowing water are different Fluid instances and only the exact type matches
+    public bool Is(Fluid type) => ReferenceEquals(Type, type);
+
+    //IsSourceOfType whether this state is a source of the exact given fluid type, maps to vanilla isSourceOfType
+    public bool IsSourceOfType(Fluid fluidType) => ReferenceEquals(Type, fluidType) && IsSource;
+
     //IsFull the fluid level is full, maps to vanilla isFull
     public bool IsFull => Amount >= 8;
 

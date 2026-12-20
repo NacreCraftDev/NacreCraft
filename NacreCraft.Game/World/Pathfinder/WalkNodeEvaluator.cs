@@ -386,9 +386,13 @@ public class WalkNodeEvaluator : NodeEvaluator
         => GetPathTypeStatic(context, new BlockPos(x, y, z));
 
     public static PathType GetPathTypeStatic(Mob mob, BlockPos pos)
-        => mob.Level is Game.World.Phys.Collision.CollisionGetter level
-            ? GetPathTypeStatic(new PathfindingContext(level, mob), pos)
-            : PathType.BLOCKED;
+    {
+        var level = mob.Level as CollisionGetter;
+        if (level is null && mob.Level is ServerLevel serverLevel)
+            level = new LevelCollisionGetter(serverLevel, serverLevel.MinBuildHeight >> 4,
+                (serverLevel.MaxBuildHeight - serverLevel.MinBuildHeight) >> 4);
+        return level is not null ? GetPathTypeStatic(new PathfindingContext(level, mob), pos) : PathType.BLOCKED;
+    }
 
     public static PathType GetPathTypeStatic(PathfindingContext context, BlockPos pos)
     {
@@ -449,7 +453,7 @@ public class WalkNodeEvaluator : NodeEvaluator
             return blockState.GetValue(BlockStateProperties.Open)
                 ? PathType.DOOR_OPEN
                 : door.CanOpenByHand ? PathType.DOOR_WOOD_CLOSED : PathType.DOOR_IRON_CLOSED;
-        if (block is BaseRailBlock) return PathType.RAIL;
+        if (block is Blocks.BaseRailBlock) return PathType.RAIL;
         if (block is LeavesBlock) return PathType.LEAVES;
         if (blockState.Is(BlockTags.Fences) || blockState.Is(BlockTags.Walls)
             || (block is Blocks.FenceGateBlock && !blockState.GetValue(BlockStateProperties.Open)))

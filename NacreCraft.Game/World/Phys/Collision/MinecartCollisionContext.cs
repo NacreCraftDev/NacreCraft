@@ -22,9 +22,9 @@ public sealed class MinecartCollisionContext : EntityCollisionContext
         : base(entity, alwaysStandOnFluid, false)
     {
         var state = level.GetBlockState(currentRailPos);
-        if (state is null || !Blocks.BaseRail.IsRail(state.Value)) return;
+        if (state is null || !Blocks.BaseRailBlock.IsRail(state.Value)) return;
         _ignoreBelow = currentRailPos.Offset(Direction.Down);
-        var shape = Blocks.BaseRail.GetRailShape(state.Value);
+        var shape = Blocks.BaseRailBlock.GetRailShape(state.Value);
         if (!shape.IsSlope()) return;
         _slopeIgnore = shape switch
         {

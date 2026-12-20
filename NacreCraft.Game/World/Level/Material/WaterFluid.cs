@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -27,6 +28,13 @@ public abstract class WaterFluid : FlowingFluid
     public override float ExplosionResistance => 100f;
 
     public override FogType GetFogType() => FogType.Water;
+
+    //GetPickupSound water pickup plays the bucket fill sound, maps to vanilla WaterFluid.getPickupSound
+    public override Optional<SoundEvent> GetPickupSound() => Optional<SoundEvent>.Of(SoundEvents.BucketFill);
+
+    //GetBucket water source and flowing water both map to the water bucket, maps to vanilla WaterFluid.getBucket
+    public override Item? GetBucket()
+        => BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("water_bucket"));
 
     //GetHeight counts as full when same-family fluid presses from above, maps to vanilla getHeight
     public override float GetHeight(FluidState state, ServerLevel level, BlockPos pos)

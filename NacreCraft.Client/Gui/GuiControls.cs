@@ -34,7 +34,6 @@ using NacreCraft.Client.Model;
 using NacreCraft.Client.Model.Geom;
 using NacreCraft.Client.Resources.Metadata.Gui;
 using NacreCraft.Client.Blaze3d.Platform.Cursor;
-using NacreCraft.Logging;
 
 namespace NacreCraft.Client.Gui;
 
@@ -43,18 +42,36 @@ namespace NacreCraft.Client.Gui;
 //Nine-slice texture background with three states button.png/button_highlighted.png/button_disabled.png, corresponding to vanilla widget sprites
 //P0 the three states use sprite identifiers; GuiSpriteManager dispatches nine-slice/tile/stretch by .mcmeta
 //Falls back to a color block when BackgroundSprite is unset, for legacy code
-public sealed class GuiButton : GuiControl
+public class GuiButton : GuiControl
 {
     private bool _pressed;
     private bool _hover;
-    //Counts the traced label placements, keeping the diagnostic output bounded
-    private static int s_textDiag;
+    //_hoverProgress 0..1 animated highlight, so hover is a short fade instead of an instant sprite swap
+    private float _hoverProgress;
 
-    public string Text { get; set; } = string.Empty;
+    //Global interaction sound hooks, injected by MinecraftClient so the GUI layer does not depend on the audio manager
+    public static System.Action? ClickSound { get; set; }
+    public static System.Action? HoverSound { get; set; }
+
+    private string _text = string.Empty;
+    //Text is cached into the retained render, so changing it has to invalidate the widget
+    public string Text
+    {
+        get => _text;
+        set { _text = value; MarkDirty(); }
+    }
     public GuiColor BackgroundColor { get; set; } = GuiColor.FromRgb(60, 90, 160);
     public GuiColor HoverColor { get; set; } = GuiColor.FromRgb(80, 120, 200);
     public GuiColor PressedColor { get; set; } = GuiColor.FromRgb(40, 60, 120);
     public GuiColor ForegroundColor { get; set; } = GuiColor.White;
+
+    private bool _selected;
+    //Selected keeps a persistent highlight for list rows without consuming the hover state
+    public bool Selected
+    {
+        get => _selected;
+        set { _selected = value; MarkDirty(); }
+    }
 
     //BackgroundSprite normal-state sprite identifier like minecraft:textures/gui/sprites/widget/button
     //null/an empty string means a color-block placeholder; GuiSpriteManager parses .mcmeta to decide nine_slice/stretch/tile
@@ -67,6 +84,10 @@ public sealed class GuiButton : GuiControl
     public GuiColor ImageTint { get; set; } = GuiColor.White;
 
     public event EventHandler<EventArgs>? Click;
+
+    //IsHovered/IsPressed exposed to subclasses that redraw the button content (icon buttons, plain text buttons)
+    protected bool IsHovered => _hover;
+    protected bool IsPressed => _pressed;
 
     //RequestedCursor a clickable button shows the pointing hand, a disabled one forbids the click
     public override CursorType RequestedCursor => Enabled ? CursorTypes.PointingHand : CursorTypes.NotAllowed;
@@ -98,9 +119,14 @@ public sealed class GuiButton : GuiControl
     protected internal override void OnMouseClick(MouseEventArgs e)
     {
         if (!Enabled) return;
+        ClickSound?.Invoke();
         base.OnMouseClick(e);
         Click?.Invoke(this, EventArgs.Empty);
     }
+
+    private static GuiColor LerpColor(GuiColor from, GuiColor to, float t)
+        => new(from.R + (to.R - from.R) * t, from.G + (to.G - from.G) * t,
+            from.B + (to.B - from.B) * t, from.A + (to.A - from.A) * t);
 
     //OnKeyDown activates on Enter or Space, maps to vanilla AbstractButton keyPressed isSelection
     protected internal override void OnKeyDown(KeyEventArgs e)
@@ -116,7 +142,23 @@ public sealed class GuiButton : GuiControl
     protected internal override void OnMouseEnter(MouseEventArgs e)
     {
         _hover = true;
+        if (Enabled) HoverSound?.Invoke();
         base.OnMouseEnter(e);
+    }
+
+    //Update fades the hover highlight toward its target and invalidates the cached render while it moves
+    public override void Update(double delta)
+    {
+        var target = Enabled && (_hover || IsFocused) ? 1f : 0f;
+        if (MathF.Abs(_hoverProgress - target) > 0.001f)
+        {
+            var step = (float)Math.Clamp(delta * 12.0, 0.0, 1.0);
+            _hoverProgress = MathF.Abs(target - _hoverProgress) <= step
+                ? target
+                : _hoverProgress + MathF.Sign(target - _hoverProgress) * step;
+            MarkDirty();
+        }
+        base.Update(delta);
     }
 
     protected internal override void OnMouseLeave(MouseEventArgs e)
@@ -141,10 +183,18 @@ public sealed class GuiButton : GuiControl
         {
             //DrawSprite dispatched by GuiSpriteManager as nine_slice/stretch/tile by .mcmeta
             context.DrawSprite(sprite, X, Y, Width, Height, ImageTint);
+            if (_hoverProgress > 0.01f)
+                context.DrawQuad(X, Y, Width, Height,
+                    GuiColor.FromRgba(255, 255, 255, (int)(36f * _hoverProgress)));
+            if (_pressed)
+                context.DrawQuad(X, Y, Width, Height, GuiColor.FromRgba(0, 0, 0, 36));
+            else if (_selected)
+                context.DrawQuad(X, Y, Width, Height, GuiColor.FromRgba(90, 150, 255, 70));
         }
         else
         {
-            var color = _pressed ? PressedColor : (_hover || IsFocused ? HoverColor : BackgroundColor);
+            var color = _pressed ? PressedColor : LerpColor(BackgroundColor, HoverColor, _hoverProgress);
+            if (_selected && !_pressed) color = LerpColor(color, GuiColor.FromRgb(90, 150, 255), 0.55f);
             context.DrawQuad(X, Y, Width, Height, color);
         }
         if (!string.IsNullOrEmpty(Text))
@@ -154,13 +204,6 @@ public sealed class GuiButton : GuiControl
             var textWidth = (int)context.MeasureText(Text);
             var textX = X + (Width - textWidth) / 2;
             var textY = Y + (Height - context.LineHeight) / 2 + 1;
-            //Diagnostic: a zero measurement leaves the label starting at the button center, which looks like a layout
-            //bug rather than a missing text metric
-            if (s_textDiag < 6)
-            {
-                s_textDiag++;
-                Log.Debug($"button label '{Text}' x={X} width={Width} textWidth={textWidth} lineHeight={context.LineHeight} textX={textX} textY={textY}");
-            }
             //Vanilla greys the label of an inactive widget, maps to AbstractWidget.getFGColor
             var labelColor = Enabled ? ForegroundColor : GuiColor.FromRgb(160, 160, 160);
             context.DrawText(textX, textY, Text, labelColor);
@@ -171,7 +214,13 @@ public sealed class GuiButton : GuiControl
 //Label static text display widget
 public sealed class GuiLabel : GuiControl
 {
-    public string Text { get; set; } = string.Empty;
+    private string _text = string.Empty;
+    //Text is cached into the retained render, so changing it has to invalidate the widget
+    public string Text
+    {
+        get => _text;
+        set { _text = value; MarkDirty(); }
+    }
     public GuiColor ForegroundColor { get; set; } = GuiColor.White;
     public GuiColor? BackgroundColor { get; set; }
     //TextAlign horizontal text alignment Left left Center center Right right

@@ -42,6 +42,11 @@ namespace NacreCraft.Client.Gui;
 public sealed class GuiWindow : GuiContainer
 {
     private GuiControl? _hoveredControl;
+    //Tooltip state: the hovered widget text, when the hover began, and the current mouse position
+    private string? _tooltipText;
+    private long _tooltipHoverStartTicks;
+    private int _tooltipMouseX;
+    private int _tooltipMouseY;
     //_shiftDown/_ctrlDown maintained by ProcessKeyDown/Up from the Shift/Ctrl key codes
     //TextBox checks e.Modifiers to extend the selection or handle Ctrl+C/V/X combos
     private bool _shiftDown;
@@ -97,6 +102,14 @@ public sealed class GuiWindow : GuiContainer
     //SetFocused is the normal writer so both widgets get notified; the internal setter only serves tests
     public GuiControl? FocusedControl { get; internal set; }
 
+    //Mouse capture keeps move/up events flowing to the widget the drag started on, even when the cursor leaves it
+    //Sliders, scroll lists and text selection all depend on this; without it a drag stops at the widget border
+    private GuiControl? _mouseCapture;
+
+    //CapturedControl read by containers so removing a subtree can cancel an in-flight drag
+    internal GuiControl? CapturedControl => _mouseCapture;
+    internal void ClearMouseCapture() => _mouseCapture = null;
+
     //CursorApplier applies a cursor shape to the platform window, injected by VulkanGuiApp
     public Action<CursorType>? CursorApplier { get; set; }
     //_appliedCursor the shape last sent out; cursor types are static instances so a reference check is enough
@@ -140,6 +153,7 @@ public sealed class GuiWindow : GuiContainer
         {
             //A click outside every widget clears focus, as vanilla does
             SetFocused(null);
+            _mouseCapture = null;
             return;
         }
         SetFocused(hit);
@@ -152,14 +166,17 @@ public sealed class GuiWindow : GuiContainer
         {
             hit.OnMouseDown(args);
         }
+        //The widget that received the press owns the drag until the button comes back up
+        _mouseCapture = hit;
         //A press can start a drag, which changes the cursor the widget asks for
         ApplyCursor();
     }
 
     //ApplyCursor asks the platform window for the hovered widget's cursor, only when the shape changes
+    //A captured drag keeps its own cursor even when the pointer leaves the widget
     private void ApplyCursor()
     {
-        var cursor = _hoveredControl?.RequestedCursor ?? CursorTypes.Arrow;
+        var cursor = (_mouseCapture ?? _hoveredControl)?.RequestedCursor ?? CursorTypes.Arrow;
         if (ReferenceEquals(cursor, _appliedCursor)) return;
         _appliedCursor = cursor;
         CursorApplier?.Invoke(cursor);
@@ -189,9 +206,20 @@ public sealed class GuiWindow : GuiContainer
     {
         x /= GuiScale;
         y /= GuiScale;
+        var args = new MouseEventArgs(button, x, y, CurrentModifiers());
+        var capture = _mouseCapture;
+        _mouseCapture = null;
+        if (capture is not null)
+        {
+            if (ReferenceEquals(capture, this)) base.OnMouseUp(args);
+            else capture.OnMouseUp(args);
+            //A drag can end outside the widget that owns it; re-evaluate hover at the release point
+            RefreshHover(x, y);
+            ApplyCursor();
+            return;
+        }
         var hit = HitTest(x, y);
         if (hit is null) return;
-        var args = new MouseEventArgs(button, x, y, CurrentModifiers());
         if (hit == this)
         {
             base.OnMouseUp(args);
@@ -204,11 +232,35 @@ public sealed class GuiWindow : GuiContainer
         ApplyCursor();
     }
 
+    //RefreshHover recomputes the hovered widget without dispatching a move event
+    private void RefreshHover(int x, int y)
+    {
+        var hit = HitTest(x, y);
+        if (ReferenceEquals(hit, _hoveredControl)) return;
+        var args = new MouseEventArgs(GuiMouseButton.None, x, y, CurrentModifiers());
+        _hoveredControl?.OnMouseLeave(args);
+        _hoveredControl = hit;
+        _tooltipText = hit?.Tooltip;
+        _tooltipHoverStartTicks = Environment.TickCount64;
+        hit?.OnMouseEnter(args);
+        MarkDirty();
+    }
+
     //ProcessMouseMove handles mouse movement and maintains hover state, firing enter/leave events
     public void ProcessMouseMove(int x, int y)
     {
         x /= GuiScale;
         y /= GuiScale;
+        _tooltipMouseX = x;
+        _tooltipMouseY = y;
+        //While a drag is captured the original widget keeps receiving moves even outside its bounds
+        if (_mouseCapture is not null)
+        {
+            var dragArgs = new MouseEventArgs(GuiMouseButton.None, x, y, CurrentModifiers());
+            if (ReferenceEquals(_mouseCapture, this)) base.OnMouseMove(dragArgs);
+            else _mouseCapture.OnMouseMove(dragArgs);
+            return;
+        }
         var args = new MouseEventArgs(GuiMouseButton.None, x, y, CurrentModifiers());
         var hit = HitTest(x, y);
 
@@ -216,6 +268,8 @@ public sealed class GuiWindow : GuiContainer
         {
             _hoveredControl?.OnMouseLeave(args);
             _hoveredControl = hit;
+            _tooltipText = hit?.Tooltip;
+            _tooltipHoverStartTicks = Environment.TickCount64;
             hit?.OnMouseEnter(args);
             //Hover changes the drawing of two controls, and the scene is only rebuilt when something marks it dirty,
             //so without this the highlight never follows the cursor
@@ -235,7 +289,26 @@ public sealed class GuiWindow : GuiContainer
         else
         {
             hit.OnMouseMove(args);
+            //A list or other composite widget can change its tooltip while the cursor moves inside it; refresh the
+            //text after dispatch and restart the delay so the new row's tooltip gets its full hover time
+            var tooltip = hit.Tooltip;
+            if (!string.Equals(_tooltipText, tooltip, StringComparison.Ordinal))
+            {
+                _tooltipText = tooltip;
+                _tooltipHoverStartTicks = Environment.TickCount64;
+            }
         }
+    }
+
+    //ProcessMouseWheel routes a vertical wheel delta to the widget under the cursor
+    public void ProcessMouseWheel(int x, int y, int delta)
+    {
+        x /= GuiScale;
+        y /= GuiScale;
+        var hit = HitTest(x, y);
+        if (hit is null) return;
+        if (hit == this) base.OnMouseWheel(delta);
+        else hit.OnMouseWheel(delta);
     }
 
     //GLFW_KEY_TAB key code; Tab triggers focus navigation and is not dispatched to the focused widget
@@ -472,6 +545,24 @@ public sealed class GuiWindow : GuiContainer
         }
         //RenderForegroundHook draws directly every frame after widgets without caching; HUD hearts change every frame
         RenderForegroundHook?.Invoke(context);
+        RenderTooltip(context);
         if (trace) Log.Debug("gui window render exit");
+    }
+
+    //RenderTooltip draws the hovered widget's tooltip after the window's tooltip delay
+    private void RenderTooltip(IGuiRenderContext context)
+    {
+        if (_tooltipText is null || Environment.TickCount64 - _tooltipHoverStartTicks < 500) return;
+        var lines = _tooltipText.Split('\n');
+        var width = 8;
+        foreach (var line in lines) width = Math.Max(width, (int)context.MeasureText(line) + 8);
+        var height = lines.Length * context.LineHeight + 6;
+        var x = Math.Clamp(_tooltipMouseX + 8, 0, Math.Max(0, ScaledWidth - width));
+        var y = Math.Clamp(_tooltipMouseY + 8, 0, Math.Max(0, ScaledHeight - height));
+        context.DrawQuad(x, y, width, height, GuiColor.FromRgba(16, 0, 16, 240));
+        context.DrawQuad(x, y, width, 1, GuiColor.FromRgba(80, 40, 120, 255));
+        context.DrawQuad(x, y + height - 1, width, 1, GuiColor.FromRgba(80, 40, 120, 255));
+        for (var i = 0; i < lines.Length; i++)
+            context.DrawText(x + 4, y + 3 + i * context.LineHeight, lines[i], GuiColor.White);
     }
 }

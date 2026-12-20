@@ -1,4 +1,7 @@
 using NacreCraft.Game.Server;
+using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Network.Chat;
@@ -43,8 +46,8 @@ public static partial class Blocks
     public static readonly LanternBlock SOUL_LANTERN = new("soul_lantern");
     public static readonly CampfireBlock CAMPFIRE = new("campfire");
     public static readonly CampfireBlock SOUL_CAMPFIRE = new("soul_campfire");
-    public static readonly BaseFireBlock FIRE = new("fire");
-    public static readonly BaseFireBlock SOUL_FIRE = new("soul_fire");
+    public static readonly FireBlock FIRE = new("fire");
+    public static readonly SoulFireBlock SOUL_FIRE = new("soul_fire");
     public static readonly SnowLayerBlock SNOW = new("snow");
     public static readonly CakeBlock CAKE = new("cake");
     public static readonly ComposterBlock COMPOSTER = new("composter");
@@ -780,11 +783,168 @@ public static partial class Blocks
     }
 
     //ComposterBlock composter, a pit in the middle that gets shallower with the fill level
+    //Ports the fill/extract server behavior used by farmer work; the client particle fill effect remains until ParticleTypes carries composter
     public sealed class ComposterBlock : NamedBlock
     {
+        public const int Ready = 8;
+        public const int MinLevel = 0;
+        public const int MaxLevel = 7;
+
+        private static readonly Dictionary<string, float> Compostables = BuildCompostables();
         private static readonly VoxelShape[] ShapeTable = BuildShapeTable();
 
         public ComposterBlock(string name) : base(name) { }
+
+        private static Dictionary<string, float> BuildCompostables()
+        {
+            var map = new Dictionary<string, float>(StringComparer.Ordinal);
+            void Add(float chance, params string[] names)
+            {
+                foreach (var name in names) map[name] = chance;
+            }
+            Add(0.3f, "jungle_leaves", "oak_leaves", "spruce_leaves", "dark_oak_leaves", "pale_oak_leaves",
+                "acacia_leaves", "cherry_leaves", "birch_leaves", "azalea_leaves", "mangrove_leaves",
+                "oak_sapling", "spruce_sapling", "birch_sapling", "jungle_sapling", "acacia_sapling",
+                "cherry_sapling", "dark_oak_sapling", "pale_oak_sapling", "mangrove_propagule",
+                "beetroot_seeds", "dried_kelp", "short_grass", "kelp", "melon_seeds", "pumpkin_seeds",
+                "seagrass", "sweet_berries", "glow_berries", "wheat_seeds", "moss_carpet",
+                "pale_moss_carpet", "pale_hanging_moss", "pink_petals", "wildflowers", "leaf_litter",
+                "small_dripleaf", "hanging_roots", "mangrove_roots", "torchflower_seeds", "pitcher_pod",
+                "firefly_bush", "bush", "cactus_flower", "dry_short_grass", "dry_tall_grass");
+            Add(0.5f, "dried_kelp_block", "tall_grass", "flowering_azalea_leaves", "cactus", "sugar_cane",
+                "vine", "nether_sprouts", "weeping_vines", "twisting_vines", "melon_slice", "glow_lichen");
+            Add(0.65f, "sea_pickle", "lily_pad", "pumpkin", "carved_pumpkin", "melon", "apple", "beetroot",
+                "carrot", "cocoa_beans", "potato", "wheat", "brown_mushroom", "red_mushroom",
+                "mushroom_stem", "crimson_fungus", "warped_fungus", "nether_wart", "crimson_roots",
+                "warped_roots", "shroomlight", "dandelion", "poppy", "blue_orchid", "allium", "azure_bluet",
+                "red_tulip", "orange_tulip", "white_tulip", "pink_tulip", "oxeye_daisy", "cornflower",
+                "lily_of_the_valley", "wither_rose", "open_eyeblossom", "closed_eyeblossom", "fern",
+                "sunflower", "lilac", "rose_bush", "peony", "large_fern", "spore_blossom", "azalea",
+                "moss_block", "pale_moss_block", "big_dripleaf");
+            Add(0.85f, "hay_block", "brown_mushroom_block", "red_mushroom_block", "nether_wart_block",
+                "warped_wart_block", "flowering_azalea", "bread", "baked_potato", "cookie", "torchflower",
+                "pitcher_plant");
+            Add(1.0f, "cake", "pumpkin_pie");
+            return map;
+        }
+
+        //CompostChance returns the compost chance of an item, -1 when it is not compostable, maps to vanilla COMPOSTABLES.getFloat
+        public static float CompostChance(NacreCraft.Registry.Item item)
+            => Compostables.TryGetValue(item.Id.Path, out var chance) ? chance : -1f;
+
+        public static bool IsCompostable(NacreCraft.Registry.Item item)
+            => Compostables.ContainsKey(item.Id.Path);
+
+        //InsertItem inserts one item into the composter, returning the possibly advanced state
+        //Maps to vanilla ComposterBlock.insertItem
+        public static BlockState InsertItem(NacreCraft.Registry.Entity? sourceEntity, BlockState state,
+            ServerLevel level, ItemStack itemStack, BlockPos pos)
+        {
+            var fillLevel = state.GetValue(BlockStateProperties.LevelComposter);
+            if (fillLevel < MaxLevel && !itemStack.IsEmpty() && IsCompostable(itemStack.GetItem()))
+            {
+                var newState = AddItem(sourceEntity, state, level, pos, itemStack);
+                itemStack.Shrink(1);
+                return newState;
+            }
+            return state;
+        }
+
+        //ExtractProduce empties a ready composter and drops bone meal, maps to vanilla ComposterBlock.extractProduce
+        public static BlockState ExtractProduce(NacreCraft.Registry.Entity? sourceEntity, BlockState state,
+            ServerLevel level, BlockPos pos)
+        {
+            var random = level.Random;
+            var itemPos = new Vec3(
+                pos.X + 0.5 + (random.NextDouble() - 0.5) * 0.7,
+                pos.Y + 1.01,
+                pos.Z + 0.5 + (random.NextDouble() - 0.5) * 0.7);
+            var boneMeal = NacreCraft.Registry.BuiltInRegistries.ITEM.GetValue(
+                Identifier.WithDefaultNamespace("bone_meal"));
+            if (boneMeal is not null)
+            {
+                var entity = new ItemEntity(EntityTypes.ITEM, itemPos.X, itemPos.Y, itemPos.Z,
+                    new NacreCraft.Game.World.Items.ItemStack(boneMeal.BuiltInRegistryHolder, 1,
+                        NacreCraft.Game.World.Items.Component.DataComponentPatch.Empty));
+                entity.SetDefaultPickUpDelay();
+                level.AddEntity(entity);
+            }
+            var emptyState = Empty(sourceEntity, state, level, pos);
+            level.PlaySound(SoundEvents.ComposterEmpty, SoundSource.Blocks, pos, 1.0f, 1.0f);
+            return emptyState;
+        }
+
+        private static BlockState Empty(NacreCraft.Registry.Entity? sourceEntity, BlockState state,
+            ServerLevel level, BlockPos pos)
+        {
+            var newState = state.SetValue(BlockStateProperties.LevelComposter, 0);
+            level.SetBlock(pos, newState, 3);
+            level.GameEvent(sourceEntity, GameEvent.BlockChange, pos);
+            return newState;
+        }
+
+        private static BlockState AddItem(NacreCraft.Registry.Entity? sourceEntity, BlockState state,
+            ServerLevel level, BlockPos pos, ItemStack itemStack)
+        {
+            var fillLevel = state.GetValue(BlockStateProperties.LevelComposter);
+            var chance = CompostChance(itemStack.GetItem());
+            if ((fillLevel == 0 && chance > 0f) || level.Random.NextDouble() < chance)
+            {
+                var newLevel = fillLevel + 1;
+                var newState = state.SetValue(BlockStateProperties.LevelComposter, newLevel);
+                level.SetBlock(pos, newState, 3);
+                level.GameEvent(sourceEntity, GameEvent.BlockChange, pos);
+                if (newLevel == MaxLevel)
+                    level.ScheduleTick(pos, state.Owner, 20);
+                return newState;
+            }
+            return state;
+        }
+
+        //UseOn handles players inserting compostables or extracting bone meal from a full composter
+        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state,
+            NacreCraft.Primitives.Direction face, InteractionHand hand)
+        {
+            var itemStack = player.GetItemInHand(hand);
+            var fillLevel = state.GetValue(BlockStateProperties.LevelComposter);
+            if (fillLevel < Ready && !itemStack.IsEmpty() && IsCompostable(itemStack.GetItem()))
+            {
+                if (fillLevel < MaxLevel)
+                {
+                    var newState = AddItem(player, state, level, pos, itemStack);
+                    level.LevelEvent(LevelEvent.ComposterFill, pos, state != newState ? 1 : 0);
+                    itemStack.Shrink(1);
+                }
+                return true;
+            }
+            if (itemStack.IsEmpty() && fillLevel == Ready)
+            {
+                ExtractProduce(player, state, level, pos);
+                return true;
+            }
+            return false;
+        }
+
+        //OnPlace schedules maturation when a level seven composter appears, maps to vanilla onPlace
+        public override void OnPlace(ServerLevel level, BlockPos pos, BlockState state, BlockState oldState,
+            bool movedByPiston)
+        {
+            if (state.GetValue(BlockStateProperties.LevelComposter) == MaxLevel)
+                level.ScheduleTick(pos, state.Owner, 20);
+        }
+
+        //Tick matures a level seven composter into ready level eight, maps to vanilla tick
+        public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+        {
+            if (state.GetValue(BlockStateProperties.LevelComposter) != MaxLevel) return;
+            level.SetBlock(pos, state.Cycle(BlockStateProperties.LevelComposter), 3);
+            level.PlaySound(SoundEvents.ComposterReady, SoundSource.Blocks, pos, 1.0f, 1.0f);
+        }
+
+        //GetAnalogOutputSignal exposes the fill level as comparator output, maps to vanilla getAnalogOutputSignal
+        public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state,
+            NacreCraft.Primitives.Direction direction)
+            => state.GetValue(BlockStateProperties.LevelComposter);
 
         //BuildShapeTable digs the middle pit out of a full block, the pit floor rises with the level, the eighth level is full and reuses the seventh
         private static VoxelShape[] BuildShapeTable()

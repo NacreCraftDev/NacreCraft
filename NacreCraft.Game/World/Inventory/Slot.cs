@@ -72,4 +72,9 @@ public class Slot
 
     //IsSameInventory whether two slots share the same container
     public bool IsSameInventory(Slot other) => ReferenceEquals(Container, other.Container);
+
+    //OnTake called after a player takes items from this slot, maps to vanilla Slot.onTake
+    public virtual void OnTake(NacreCraft.Game.Server.ServerPlayer player, ItemStack stack)
+    {
+    }
 }

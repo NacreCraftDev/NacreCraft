@@ -32,7 +32,9 @@ using NacreCraft.Client.Gui.Font.Providers;
 using NacreCraft.Client.Gui.Font.Glyphs;
 using NacreCraft.Client.Model;
 using NacreCraft.Client.Model.Geom;
+using NacreCraft.Client.Render.Rendertype;
 using NacreCraft.Client.Resources.Metadata.Gui;
+using NacreCraft.Registry;
 
 namespace NacreCraft.Client.Render.Entity;
 
@@ -44,11 +46,14 @@ public abstract class EntityRenderer
     //Model entity model, provided by subclasses
     public abstract EntityModel Model { get; }
 
+    //Texture the entity skin sampled by the default render type
+    public abstract Identifier Texture { get; }
+
     //Pipeline legacy pipeline, kept for callers that still read it; RenderType is what the dispatcher batches on now
     public virtual RenderPipeline Pipeline => Model.Pipeline;
 
-    //RenderType the render type this renderer's vertices are batched under
-    public virtual RenderType RenderType(EntityRenderState state) => RenderTypes.EntityCutout(RenderTypes.BlockAtlasLocation);
+    //RenderType the render type this renderer's vertices are batched under; entity skins use cutout alpha
+    public virtual RenderType RenderType(EntityRenderState state) => RenderTypes.EntityCutout(Texture);
 
     //ShadowRadius shadow radius; 0 means no shadow
     public virtual float ShadowRadius => 0f;
@@ -65,6 +70,6 @@ public abstract class EntityRenderer
     {
         Model.SetupAnim(state);
         //Light coordinates are read from state and filled by the caller from the light level at the entity's position; FullBright by default
-        Model.RenderToBuffer(poseStack, builder, state.LightCoords, 0, -1);
+        Model.RenderToBuffer(poseStack, builder, state.LightCoords, 0, -1, state.Position);
     }
 }

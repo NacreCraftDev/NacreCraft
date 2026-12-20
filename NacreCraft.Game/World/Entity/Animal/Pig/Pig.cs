@@ -1,4 +1,5 @@
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
@@ -38,6 +39,23 @@ public class Pig : Animal, ItemSteerable, Leashable
         _steering = new ItemBasedSteering(SyncedData, DataBoostTime);
     }
 
+    protected override void RegisterGoals()
+    {
+        GoalSelector.AddGoal(0, new FloatGoal(this));
+        GoalSelector.AddGoal(1, new PanicGoal(this, 1.25));
+        GoalSelector.AddGoal(3, new BreedGoal(this, 1.0));
+        GoalSelector.AddGoal(4, new TemptGoal(this, 1.2, stack => IsItem(stack, "carrot_on_a_stick"), false));
+        GoalSelector.AddGoal(4, new TemptGoal(this, 1.2, stack => stack.Is(ItemTags.PigFood), false));
+        GoalSelector.AddGoal(5, new FollowParentGoal(this, 1.1));
+        GoalSelector.AddGoal(6, new WaterAvoidingRandomStrollGoal(this, 1.0));
+        GoalSelector.AddGoal(7, new LookAtPlayerGoal(this, typeof(Player), 6.0f));
+        GoalSelector.AddGoal(8, new RandomLookAroundGoal(this));
+    }
+
+    //IsItem whether the stack holds the named item, the item table is name driven in NC
+    private static bool IsItem(ItemStack stack, string id)
+        => !stack.IsEmpty() && stack.GetItem().Id == Identifier.WithDefaultNamespace(id);
+
     private static Holder<RegistryPigVariant> DefaultVariant()
     {
         var registry = BuiltInRegistries.PIG_VARIANT;
@@ -68,6 +86,14 @@ public class Pig : Animal, ItemSteerable, Leashable
         var sounds = (PigSoundVariant)GetSoundVariant().Value;
         return IsBaby ? sounds.BabySounds : sounds.AdultSounds;
     }
+
+    public override SoundEvent? GetAmbientSound() => GetSoundSet().AmbientSound;
+
+    public override SoundEvent? GetHurtSound(NacreCraft.Game.World.Damage.DamageSource source) => GetSoundSet().HurtSound;
+
+    public override SoundEvent? GetDeathSound() => GetSoundSet().DeathSound;
+
+    public override SoundEvent? GetStepSound() => GetSoundSet().StepSound;
 
     //IsSaddled whether the saddle slot holds a saddle, maps to vanilla isSaddled
     public bool IsSaddled() => GetItemBySlot(EquipmentSlot.SADDLE).Is(ItemTags.Saddles);

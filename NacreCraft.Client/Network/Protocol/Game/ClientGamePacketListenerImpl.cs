@@ -391,9 +391,20 @@ public sealed class ClientGamePacketListenerImpl : ClientGamePacketListener
         else State.Passengers[packet.Vehicle] = packet.Passengers;
     }
 
-    //HandleExplosion explosion particle, sound and knockback; recorded until the particle and audio layers exist
+    //HandleExplosion explosion particles, sound and knockback; queued for the tick thread particle engine
     public void HandleExplosion(ClientboundExplodePacket packet)
-        => Log.Debug($"HandleExplosion at {packet.CenterX},{packet.CenterY},{packet.CenterZ} radius={packet.Radius}");
+    {
+        var record = new ClientPacketState.ExplosionEventRecord(packet.CenterX, packet.CenterY, packet.CenterZ,
+            packet.Radius, packet.BlockCount, packet.HasKnockback, packet.KnockbackX, packet.KnockbackY,
+            packet.KnockbackZ, packet.ExplosionParticle, packet.ExplosionSound, packet.BlockParticles);
+        State.Explosions.Add(record);
+        if (State.Explosions.Count > 128) State.Explosions.RemoveAt(0);
+        ExplosionReceived?.Invoke(record);
+        if (packet.ExplosionSound is NacreCraft.Registry.SoundEvent sound)
+            SoundReceived?.Invoke(new ClientPacketState.SoundEventRecord(sound, NacreCraft.Registry.SoundSource.Blocks,
+                packet.CenterX, packet.CenterY, packet.CenterZ, 4.0f, 1.0f, 0, 0));
+        Log.Debug($"HandleExplosion at {packet.CenterX},{packet.CenterY},{packet.CenterZ} radius={packet.Radius}");
+    }
 
     //HandleGameEvent world game events; the ones that change persistent client state are applied, the rest are logged
     public void HandleGameEvent(ClientboundGameEventPacket packet)
@@ -420,13 +431,58 @@ public sealed class ClientGamePacketListenerImpl : ClientGamePacketListener
     public void HandleChunksBiomes(ClientboundChunksBiomesPacket packet)
         => Log.Debug($"HandleChunksBiomes chunks={packet.Chunks.Count}");
 
-    //HandleLevelEvent world event (sound, particle, break effect); recorded until the effect layer exists
+    //HandleLevelEvent world event (sound, particle, break effect); sound-carrying events go to the sound manager and
+    //block break events are queued for the particle engine
     public void HandleLevelEvent(ClientboundLevelEventPacket packet)
-        => Log.Debug($"HandleLevelEvent kind={packet.Kind} pos={packet.Pos} data={packet.Data}");
+    {
+        var pos = packet.Pos;
+        if (TryMapLevelEventSound(packet.Kind, out var sound, out var source, out var volume))
+        {
+            var pitch = 1.0f + (Random.Shared.NextSingle() - Random.Shared.NextSingle()) * 0.2f;
+            SoundReceived?.Invoke(new ClientPacketState.SoundEventRecord(sound, source,
+                pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5, volume, pitch, 0, 0));
+        }
+        if (packet.Kind is 2000 or 2001)
+        {
+            var smoke = NacreCraft.Game.World.Particle.ParticleTypes.Smoke;
+            var option = smoke is null ? null : new NacreCraft.Game.World.Particle.SimpleParticleOption(smoke);
+            var record = new ClientPacketState.ParticleEventRecord(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5,
+                0.35f, 0.35f, 0.35f, 0.2f, packet.Kind == 2001 ? 12 : 6, true, true, option);
+            State.Particles.Add(record);
+            if (State.Particles.Count > 256) State.Particles.RemoveAt(0);
+            ParticleReceived?.Invoke(record);
+        }
+        Log.Debug($"HandleLevelEvent kind={packet.Kind} pos={packet.Pos} data={packet.Data}");
+    }
 
-    //RecordEntityEvent keeps the latest status event per entity for the render layer to consume
+    private static bool TryMapLevelEventSound(int kind, out NacreCraft.Registry.SoundEvent sound,
+        out NacreCraft.Registry.SoundSource source, out float volume)
+    {
+        source = NacreCraft.Registry.SoundSource.Hostile;
+        volume = 1.0f;
+        switch (kind)
+        {
+            case 1015: sound = NacreCraft.Registry.SoundEvents.GhastWarn; volume = 10.0f; return true;
+            case 1016: sound = NacreCraft.Registry.SoundEvents.GhastShoot; volume = 10.0f; return true;
+            case 1018: sound = NacreCraft.Registry.SoundEvents.BlazeShoot; volume = 2.0f; return true;
+            case 1025: sound = NacreCraft.Registry.SoundEvents.BatTakeoff;
+                source = NacreCraft.Registry.SoundSource.Neutral; volume = 0.05f; return true;
+            case 1026: sound = NacreCraft.Registry.SoundEvents.ZombieInfect; volume = 2.0f; return true;
+            case 1027: sound = NacreCraft.Registry.SoundEvents.ZombieVillagerConverted; volume = 2.0f; return true;
+            case 1039: sound = NacreCraft.Registry.SoundEvents.PhantomBite; volume = 0.3f; return true;
+            case 1040: sound = NacreCraft.Registry.SoundEvents.ZombieConvertedToDrowned; volume = 2.0f; return true;
+            case 1041: sound = NacreCraft.Registry.SoundEvents.HuskConvertedToZombie; volume = 2.0f; return true;
+            case 1048: sound = NacreCraft.Registry.SoundEvents.SkeletonConvertedToStray; volume = 2.0f; return true;
+            default: sound = null!; return false;
+        }
+    }
+
+    //RecordEntityEvent keeps the latest status event per entity for the render layer and particle hooks
     private void RecordEntityEvent(int entityId, byte eventId)
-        => State.LastEntityEvent[entityId] = eventId;
+    {
+        State.LastEntityEvent[entityId] = eventId;
+        EntityEffectReceived?.Invoke(entityId, eventId);
+    }
     //HandleMoveEntity relative displacement and rotation packet; displacement is restored at 1/4096 block units
     public void HandleMoveEntity(ClientboundMoveEntityPacket packet)
     {
@@ -518,7 +574,11 @@ public sealed class ClientGamePacketListenerImpl : ClientGamePacketListener
 
     //HandleRotateMob head yaw update; the byte is unpacked to degrees like other entity angles
     public void HandleRotateMob(ClientboundRotateHeadPacket packet)
-        => State.HeadYaw[packet.EntityId] = Mth.UnpackDegrees(packet.YHeadRot);
+    {
+        var yaw = Mth.UnpackDegrees(packet.YHeadRot);
+        State.HeadYaw[packet.EntityId] = yaw;
+        _level?.SetEntityHeadYaw(packet.EntityId, yaw);
+    }
 
     //HandleSetHeldSlot server-selected hotbar slot
     public void HandleSetHeldSlot(ClientboundSetHeldSlotPacket packet) => State.SelectedSlot = packet.Slot;
@@ -542,7 +602,11 @@ public sealed class ClientGamePacketListenerImpl : ClientGamePacketListener
     {
         if (!State.Equipment.TryGetValue(packet.Entity, out var slots))
             State.Equipment[packet.Entity] = slots = new Dictionary<EquipmentSlot, ItemStack>();
-        foreach (var pair in packet.Slots) slots[pair.Key] = pair.Value;
+        foreach (var pair in packet.Slots)
+        {
+            slots[pair.Key] = pair.Value;
+            _level?.SetEntityEquipment(packet.Entity, pair.Key, pair.Value);
+        }
     }
 
     //HandleSetPlayerTeamPacket team create/remove/update and player membership changes
@@ -596,22 +660,41 @@ public sealed class ClientGamePacketListenerImpl : ClientGamePacketListener
         foreach (var clock in packet.ClockUpdates) State.Clocks[clock.ClockId] = clock;
     }
 
+    //SoundReceived/SoundStopped audio hooks injected by the client sound manager
+    //Packet handling runs on the network read thread, so the manager only enqueues playback for its render-thread tick
+    public static System.Action<ClientPacketState.SoundEventRecord>? SoundReceived;
+    public static System.Action<Identifier?, SoundSource?>? SoundStopped;
+
     //HandleTakeItemEntity an entity picked up an item; recorded for the pickup animation
     public void HandleTakeItemEntity(ClientboundTakeItemEntityPacket packet)
         => Log.Debug($"HandleTakeItemEntity item={packet.ItemId} collector={packet.PlayerId} amount={packet.Amount}");
-    //HandleSoundEvent positional sound; recorded for the audio layer, which does not exist yet
+    //HandleSoundEvent positional sound, forwarded to the client sound manager
     public void HandleSoundEvent(ClientboundSoundPacket packet)
-        => State.Sounds.Add(new ClientPacketState.SoundEventRecord(packet.Sound, packet.Source,
+    {
+        SoundReceived?.Invoke(new ClientPacketState.SoundEventRecord(packet.Sound, packet.Source,
             packet.X, packet.Y, packet.Z, packet.Volume, packet.Pitch, packet.Seed, 0));
+    }
     //HandleSoundEntityEvent sound bound to an entity, following it while it moves
     public void HandleSoundEntityEvent(ClientboundSoundEntityPacket packet)
-        => State.Sounds.Add(new ClientPacketState.SoundEventRecord(packet.Sound, packet.Source,
+    {
+        SoundReceived?.Invoke(new ClientPacketState.SoundEventRecord(packet.Sound, packet.Source,
             0, 0, 0, packet.Volume, packet.Pitch, packet.Seed, packet.Id));
-    //HandleParticleEvent particle burst; recorded for the particle layer, which does not exist yet
+    }
+    //ParticleReceived/ExplosionReceived/EntityEffectReceived hooks injected by the client particle engine
+    public static System.Action<ClientPacketState.ParticleEventRecord>? ParticleReceived;
+    public static System.Action<ClientPacketState.ExplosionEventRecord>? ExplosionReceived;
+    public static System.Action<int, byte>? EntityEffectReceived;
+
+    //HandleParticleEvent particle burst, recorded and queued for the client particle engine
     public void HandleParticleEvent(ClientboundLevelParticlesPacket packet)
-        => State.Particles.Add(new ClientPacketState.ParticleEventRecord(packet.X, packet.Y, packet.Z,
+    {
+        var record = new ClientPacketState.ParticleEventRecord(packet.X, packet.Y, packet.Z,
             packet.XDist, packet.YDist, packet.ZDist, packet.MaxSpeed, packet.Count, packet.OverrideLimiter,
-            packet.AlwaysShow, packet.Particle));
+            packet.AlwaysShow, packet.Particle);
+        State.Particles.Add(record);
+        if (State.Particles.Count > 256) State.Particles.RemoveAt(0);
+        ParticleReceived?.Invoke(record);
+    }
     //HandleEntityPositionSync server-authoritative position sync; overwrites the entity position and orientation entirely
     //The entity position baseline is reset with it, so later incremental displacements are relative to the new position, maps to vanilla handleEntityPositionSync
     public void HandleEntityPositionSync(ClientboundEntityPositionSyncPacket packet)
@@ -760,7 +843,11 @@ public sealed class ClientGamePacketListenerImpl : ClientGamePacketListener
     //HandleOpenBook requests opening the written book screen
     public void HandleOpenBook(ClientboundOpenBookPacket packet) => Log.Debug($"HandleOpenBook hand={packet.Hand}");
     public void HandleCommands(ClientboundCommandsPacket packet) => CommandRoot = packet.Root;
-    public void HandleStopSoundEvent(ClientboundStopSoundPacket packet) => Log.Debug($"Stop sound received name={packet.Name} source={packet.Source}");
+    public void HandleStopSoundEvent(ClientboundStopSoundPacket packet)
+    {
+        Log.Debug($"Stop sound received name={packet.Name} source={packet.Source}");
+        SoundStopped?.Invoke(packet.Name, packet.Source);
+    }
     //HandleOpenScreen the server requests opening a menu screen; container contents are filled in afterwards by container_set_content
     public void HandleOpenScreen(ClientboundOpenScreenPacket packet)
     {

@@ -5,6 +5,7 @@ using NacreCraft.Commands.Context;
 using NacreCraft.Commands.Exceptions;
 using NacreCraft.Commands.Suggestion;
 using NacreCraft.Game.Commands.Arguments;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -83,6 +84,8 @@ public static class SummonCommand
         if (entity is null) throw ErrorFailed.Create();
         if (nbt is not null) entity.Load(nbt);
         entity.SetPos(pos, entity.YRot, entity.XRot);
+        if (nbt is null && entity is Mob mob)
+            mob.FinalizeSpawn(level, EntitySpawnReason.COMMAND, null);
         if (!level.AddEntity(entity)) throw ErrorDuplicateUuid.Create();
 
         source.SendSuccess($"summoned {id}");

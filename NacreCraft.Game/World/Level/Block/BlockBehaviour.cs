@@ -1,3 +1,4 @@
+using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Phys.Collision;
@@ -19,7 +20,7 @@ namespace NacreCraft.Game.World.Level.Block;
 //Behavior callbacks default to empty, the server block update entry dispatches them by event and the client is not involved
 //The current namespace segment named Block clashes with the Registry.Block type, so fully qualified names avoid ambiguity
 public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBehaviour, IBlockSignalBehaviour,
-    IEntityInsideBehaviour
+    IEntityInsideBehaviour, IStepOnBehaviour, IFallOnBehaviour, IEntityInsideCollisionShapeProvider
 {
     private BlockState? _defaultState;
     private BlockStateDefinition? _stateDefinition;
@@ -169,9 +170,46 @@ public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBe
         return new[] { new ItemStack(item.BuiltInRegistryHolder, 1, DataComponentPatch.Empty) };
     }
 
+    //GetCloneItemStack the stack picked by middle-click, defaults to the block's own block item
+    //Maps to vanilla BlockBehaviour.getCloneItemStack
+    public virtual ItemStack GetCloneItemStack(BlockState state)
+    {
+        var item = NacreCraft.Game.World.Items.Items.ItemForBlock(this);
+        if (item is null || ReferenceEquals(item, NacreCraft.Game.World.Items.Items.AIR)) return ItemStack.Empty;
+        return new ItemStack(item.BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
+    }
+
+    //GetCloneItemStack with position context, blocks with block entity data override the position-aware overload
+    public virtual ItemStack GetCloneItemStack(ServerLevel level, BlockPos pos, BlockState state)
+        => GetCloneItemStack(state);
+    //GetRenderShape rendering shape, model by default; liquid, portals and gateways override invisible
+    //Maps to vanilla getRenderShape
+    public virtual RenderShape GetRenderShape(BlockState state) => RenderShape.MODEL;
+
+    //GetShadeBrightness ambient occlusion shading of this state, solid full blocks are darker
+    //Maps to vanilla getShadeBrightness
+    public virtual float GetShadeBrightness(BlockState state, BlockGetter level, BlockPos pos)
+        => IsCollisionShapeFullBlock(state, level, pos) ? 0.2f : 1.0f;
+
+    //BounceRestitution vertical bounce restitution of this block, zero for normal blocks and 1 for slime
+    //Maps to vanilla BlockBehaviour.bounceRestitution
+    public override float BounceRestitution => 0f;
+
+    //SkipRendering whether the face between this state and the neighbor can be culled, maps to vanilla skipRendering
+    public virtual bool SkipRendering(BlockState state, BlockState neighborState, Direction direction) => false;
+
+    //AnimateTick ambient client-style animation callback exposed for server particle/sound hooks, maps to vanilla animateTick
+    public virtual void AnimateTick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random) { }
+
     //UseOn a player uses the block on the given face, returns whether the interaction was consumed, unhandled by default
     public virtual bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
         => false;
+
+    //UseOn hand-aware overload used by blocks such as cauldrons that dispatch on the held item
+    //Defaults to the handless hook so existing block behaviors keep their behavior
+    public virtual bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state,
+        Direction face, InteractionHand hand)
+        => UseOn(level, player, pos, state, face);
 
     //CanBeReplaced whether the block at this position can be replaced directly by placing a held block, maps to vanilla canBeReplaced
     //Coverable blocks such as air and water return true
@@ -335,6 +373,21 @@ public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBe
     //entity is null only on the player path, where the game layer injects a box and has no entity to hand over
     public virtual void OnEntityInside(ServerLevel level, BlockPos pos, BlockState state,
         NacreCraft.Registry.Entity? entity) { }
+
+    //GetEntityInsideCollisionShape shape used when testing whether an entity is inside this block, maps to vanilla getEntityInsideCollisionShape
+    public virtual VoxelShape GetEntityInsideCollisionShape(BlockState state, BlockGetter? level, BlockPos pos,
+        NacreCraft.Registry.Entity entity)
+        => GetCollisionShape(state, level ?? EmptyBlockGetter.Instance, pos, CollisionContext.Of(entity));
+
+    //StepOn called each tick while an entity stands on this block, maps to vanilla stepOn
+    public virtual void StepOn(ServerLevel level, BlockPos pos, BlockState state, NacreCraft.Registry.Entity entity) { }
+
+    //FallOn called when an entity lands on this block after falling, returns the fall damage handling
+    //The default settles ordinary fall damage; hay, slime, powder snow and pointed dripstone override it
+    //Maps to vanilla fallOn
+    public virtual void FallOn(ServerLevel level, BlockState state, BlockPos pos, NacreCraft.Registry.Entity entity,
+        double fallDistance)
+        => entity.CauseFallDamage(fallDistance, 1.0f);
 
     //OnProjectileHit callback when hit by a projectile, maps to vanilla onProjectileHit, no behavior by default
     //hit carries the hit point and entered face; blocks like targets use the hit point to compute the output strength

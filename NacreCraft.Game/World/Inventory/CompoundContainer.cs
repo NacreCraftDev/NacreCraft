@@ -1,4 +1,5 @@
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Block;
 
@@ -49,6 +50,20 @@ public sealed class CompoundContainer(Container first, Container second) : Conta
         => slot < First.Size
             ? First.CanPlaceItem(slot, stack)
             : Second.CanPlaceItem(slot - First.Size, stack);
+
+    //StartOpen notifies both halves that a viewer opened the combined container, maps to vanilla CompoundContainer.startOpen
+    public void StartOpen(Player? player)
+    {
+        if (First is ChestBlockEntity first) first.StartOpen(player);
+        if (Second is ChestBlockEntity second) second.StartOpen(player);
+    }
+
+    //StopOpen notifies both halves that a viewer closed the combined container, maps to vanilla CompoundContainer.stopOpen
+    public void StopOpen(Player? player)
+    {
+        if (First is ChestBlockEntity first) first.StopOpen(player);
+        if (Second is ChestBlockEntity second) second.StopOpen(player);
+    }
 
     //StillValid valid while both halves remain and the player is within 8 blocks, maps to vanilla CompoundContainer.stillValid
     public bool StillValid(ServerPlayer player)

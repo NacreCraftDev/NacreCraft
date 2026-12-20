@@ -59,14 +59,28 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
             Level = CommandBufferLevel.Primary,
             CommandBufferCount = 1
         };
-        if (_vk.AllocateCommandBuffers(_device, &allocInfo, out _handle) != Result.Success)
-            throw new InvalidOperationException("Command buffer allocation failed");
+        var allocateResult = _vk.AllocateCommandBuffers(_device, &allocInfo, out _handle);
+        if (allocateResult != Result.Success)
+            throw new VulkanFatalException("Command buffer allocation failed", allocateResult);
         var fenceInfo = new FenceCreateInfo { SType = StructureType.FenceCreateInfo };
-        if (_vk.CreateFence(_device, &fenceInfo, null, out _submitFence) != Result.Success)
-            throw new InvalidOperationException("Submit fence creation failed");
+        var fenceResult = _vk.CreateFence(_device, &fenceInfo, null, out _submitFence);
+        if (fenceResult != Result.Success)
+        {
+            //A failed setup must not strand the command buffer in the pool
+            var orphan = _handle;
+            _vk.FreeCommandBuffers(_device, _commandPool, 1, &orphan);
+            throw new VulkanFatalException("Submit fence creation failed", fenceResult);
+        }
         var beginInfo = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo };
-        if (_vk.BeginCommandBuffer(_handle, &beginInfo) != Result.Success)
-            throw new InvalidOperationException("Failed to begin command buffer recording");
+        var beginResult = _vk.BeginCommandBuffer(_handle, &beginInfo);
+        if (beginResult != Result.Success)
+        {
+            var orphan = _handle;
+            _vk.FreeCommandBuffers(_device, _commandPool, 1, &orphan);
+            var orphanFence = _submitFence;
+            _vk.DestroyFence(_device, orphanFence, null);
+            throw new VulkanFatalException("Failed to begin command buffer recording", beginResult);
+        }
         _recording = true;
     }
 
@@ -293,7 +307,20 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
         vkDst.TransitionLayout(_handle, ImageLayout.ShaderReadOnlyOptimal);
     }
 
-    public GpuFence CreateFence() => new VulkanFence(_vk, _device);
+    //CreateFence creates a fence already associated with an empty submit
+    //A bare VkFence is never signaled by the driver, so ring buffers waiting on it would hang forever; an empty
+    //submit signals it once all previously submitted GPU work completes, which is exactly the reuse guarantee needed
+    public GpuFence CreateFence()
+    {
+        var fence = new VulkanFence(_vk, _device);
+        lock (_gpuDevice.QueueLock)
+        {
+            var result = _vk.QueueSubmit(_graphicsQueue, 0, null, fence.Handle);
+            if (result != Result.Success)
+                throw new VulkanFatalException("Empty fence submit failed", result);
+        }
+        return fence;
+    }
 
     public TransientMemory TransientMemory()
         => throw new NotSupportedException("TransientMemory is not implemented in the Vulkan backend");
@@ -323,8 +350,9 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
     public void Submit()
     {
         if (!_recording) return;
-        if (_vk.EndCommandBuffer(_handle) != Result.Success)
-            throw new InvalidOperationException("Failed to end command buffer recording");
+        var end = _vk.EndCommandBuffer(_handle);
+        if (end != Result.Success)
+            throw new VulkanFatalException("Failed to end command buffer recording", end);
         _recording = false;
         var cmd = _handle;
         var fence = _submitFence;
@@ -338,9 +366,16 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
         {
             var result = _vk.QueueSubmit(_graphicsQueue, 1, &submitInfo, fence);
             if (result != Result.Success)
+            {
+                VulkanFatalException.ThrowIfFatal("QueueSubmit", result);
                 throw new InvalidOperationException($"QueueSubmit failed: {result}");
-            _vk.WaitForFences(_device, 1, &fence, Vk.True, ulong.MaxValue);
-            _vk.ResetFences(_device, 1, &fence);
+            }
+            var wait = _vk.WaitForFences(_device, 1, &fence, Vk.True, ulong.MaxValue);
+            if (wait != Result.Success)
+                throw new VulkanFatalException($"WaitForFences failed{DescribeDeviceLost(wait == Result.ErrorDeviceLost)}", wait);
+            var resetFence = _vk.ResetFences(_device, 1, &fence);
+            if (resetFence != Result.Success)
+                throw new VulkanFatalException("ResetFences failed", resetFence);
         }
         foreach (var sb in _stagingBuffers) sb.Dispose();
         _stagingBuffers.Clear();
@@ -354,8 +389,9 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
     public void SubmitAsync()
     {
         if (!_recording) return;
-        if (_vk.EndCommandBuffer(_handle) != Result.Success)
-            throw new InvalidOperationException("Failed to end command buffer recording");
+        var end = _vk.EndCommandBuffer(_handle);
+        if (end != Result.Success)
+            throw new VulkanFatalException("Failed to end command buffer recording", end);
         _recording = false;
         var cmd = _handle;
         var fence = _submitFence;
@@ -369,7 +405,10 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
         {
             var result = _vk.QueueSubmit(_graphicsQueue, 1, &submitInfo, fence);
             if (result != Result.Success)
+            {
+                VulkanFatalException.ThrowIfFatal("QueueSubmit", result);
                 throw new InvalidOperationException($"QueueSubmit failed: {result}");
+            }
         }
         _pendingSubmit = true;
         _pendingStagingBuffers.AddRange(_stagingBuffers);
@@ -381,8 +420,12 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
     {
         if (!_pendingSubmit) return;
         var fence = _submitFence;
-        _vk.WaitForFences(_device, 1, &fence, Vk.True, ulong.MaxValue);
-        _vk.ResetFences(_device, 1, &fence);
+        var wait = _vk.WaitForFences(_device, 1, &fence, Vk.True, ulong.MaxValue);
+        if (wait != Result.Success)
+            throw new VulkanFatalException("WaitForFences failed", wait);
+        var reset = _vk.ResetFences(_device, 1, &fence);
+        if (reset != Result.Success)
+            throw new VulkanFatalException("ResetFences failed", reset);
         foreach (var sb in _pendingStagingBuffers) sb.Dispose();
         _pendingStagingBuffers.Clear();
         foreach (var cb in _pendingCallbacks) cb();
@@ -392,16 +435,34 @@ public sealed unsafe class VulkanCommandEncoder : CommandEncoderBackend
         _checkpointStorage.Rotate();
     }
 
+    //DescribeDeviceLost appends driver checkpoints so a device-lost report names the last completed stage
+    private string DescribeDeviceLost(bool isDeviceLost)
+    {
+        if (!isDeviceLost) return string.Empty;
+        try
+        {
+            return "\n" + NacreCraft.Client.Blaze3d.Vulkan.Checkpoints.CheckpointFormatter.Format(
+                _gpuDevice.CheckpointExtension.RetrieveCheckpoints(true));
+        }
+        catch (Exception ex)
+        {
+            return $" checkpoint retrieval failed: {ex.Message}";
+        }
+    }
+
     //BeginRecording restarts command recording so the encoder can be reused across frames
     public void BeginRecording()
     {
         if (_recording) return;
         if (_pendingSubmit)
             throw new InvalidOperationException("Cannot BeginRecording after SubmitAsync without WaitForCompletion");
-        _vk.ResetCommandBuffer(_handle, CommandBufferResetFlags.None);
+        var reset = _vk.ResetCommandBuffer(_handle, CommandBufferResetFlags.None);
+        if (reset != Result.Success)
+            throw new VulkanFatalException("Failed to reset command buffer", reset);
         var beginInfo = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo };
-        if (_vk.BeginCommandBuffer(_handle, &beginInfo) != Result.Success)
-            throw new InvalidOperationException("Failed to begin command buffer recording");
+        var begin = _vk.BeginCommandBuffer(_handle, &beginInfo);
+        if (begin != Result.Success)
+            throw new VulkanFatalException("Failed to begin command buffer recording", begin);
         _recording = true;
     }
 

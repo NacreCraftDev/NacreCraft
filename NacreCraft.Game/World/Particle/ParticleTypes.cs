@@ -1,4 +1,4 @@
-using NacreCraft.Network;
+﻿using NacreCraft.Network;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Particle;
@@ -21,6 +21,14 @@ public static class ParticleTypes
     //Published for the same reason: the catalyst spits it out and the bootstrap keeps no reference
     public static SimpleParticleType SculkSoul { get; private set; } = null!;
 
+    //Combat/squid particles that are sent from entity code, maps to the matching vanilla constants
+    public static SimpleParticleType Bubble { get; private set; } = null!;
+    public static SimpleParticleType SquidInk { get; private set; } = null!;
+    public static SimpleParticleType GlowSquidInk { get; private set; } = null!;
+    public static SimpleParticleType Glow { get; private set; } = null!;
+    public static SimpleParticleType Smoke { get; private set; } = null!;
+    public static SimpleParticleType Explosion { get; private set; } = null!;
+
     //Bootstrap registers all built-in particle types in vanilla declaration order, idempotent
     public static void Bootstrap()
     {
@@ -29,7 +37,7 @@ public static class ParticleTypes
         Simple("angry_villager", false);                                  //0
         BlockType("block", false);                                        //1
         BlockType("block_marker", true);                                  //2
-        Simple("bubble", false);                                          //3
+        Bubble = Simple("bubble", false);                                          //3
         Simple("sulfur_bubbles", false);                                  //4
         Simple("noxious_gas", false);                                     //5
         Simple("noxious_gas_cloud", false);                               //6
@@ -56,7 +64,7 @@ public static class ParticleTypes
         Simple("end_rod", false);                                         //27
         ColorType("entity_effect", false);                                //28
         Simple("explosion_emitter", true);                                //29
-        Simple("explosion", true);                                        //30
+        Explosion = Simple("explosion", true);                                        //30
         Simple("gust", true);                                             //31
         Simple("small_gust", false);                                      //32
         Simple("gust_emitter_large", true);                               //33
@@ -95,11 +103,11 @@ public static class ParticleTypes
         Simple("poof", true);                                             //66
         Simple("portal", false);                                          //67
         Simple("rain", false);                                            //68
-        Simple("smoke", false);                                           //69
+        Smoke = Simple("smoke", false);                                           //69
         Simple("white_smoke", false);                                     //70
         Simple("sneeze", false);                                          //71
         Simple("spit", true);                                             //72
-        Simple("squid_ink", true);                                        //73
+        SquidInk = Simple("squid_ink", true);                                        //73
         Simple("sweep_attack", true);                                     //74
         Simple("totem_of_undying", false);                                //75
         Simple("underwater", false);                                      //76
@@ -132,8 +140,8 @@ public static class ParticleTypes
         Simple("falling_dripstone_lava", false);                          //103
         Simple("dripping_dripstone_water", false);                        //104
         Simple("falling_dripstone_water", false);                         //105
-        Simple("glow_squid_ink", true);                                   //106
-        Simple("glow", true);                                             //107
+        GlowSquidInk = Simple("glow_squid_ink", true);                                   //106
+        Glow = Simple("glow", true);                                             //107
         Simple("wax_on", true);                                           //108
         Simple("wax_off", true);                                          //109
         Simple("electric_spark", true);                                   //110
@@ -230,3 +238,4 @@ public static class ParticleTypes
         }
     }
 }
+

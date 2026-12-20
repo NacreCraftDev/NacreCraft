@@ -1,4 +1,5 @@
 using NacreCraft.Codec;
+using NacreCraft.Network;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Items.Component;
@@ -43,7 +44,25 @@ public sealed record BlockItemStateProperties(IReadOnlyDictionary<string, string
             map => new BlockItemStateProperties(map),
             value => value.Properties.ToDictionary(pair => pair.Key, pair => pair.Value));
 
+    //StreamCodec item component network sync codec, maps to vanilla BlockItemStateProperties.STREAM_CODEC
+    public static readonly StreamCodec<RegistryFriendlyByteBuf, BlockItemStateProperties> StreamCodec =
+        new BlockItemStatePropertiesStreamCodec();
+
     public bool IsEmpty => Properties.Count == 0;
+
+    //Apply applies the stored property values onto a block state, ignoring unknown properties and values, maps to vanilla BlockItemStateProperties.apply
+    public NacreCraft.Registry.State.BlockState Apply(NacreCraft.Registry.State.BlockState state)
+    {
+        var result = state;
+        if (state.Owner is not NacreCraft.Game.World.Level.Block.BlockBehaviour behaviour) return result;
+        foreach (var (name, valueName) in Properties)
+        {
+            if (behaviour.StateDefinition.GetProperty(name) is not { } property) continue;
+            if (property.GetValueForName(valueName) is not { } value) continue;
+            result = result.SetValue(property, value);
+        }
+        return result;
+    }
 
     //With stores a property value by its serialized name, maps to vanilla with(Property, T)
     public BlockItemStateProperties With<T>(NacreCraft.Registry.State.Property<T> property, T value)
@@ -64,4 +83,34 @@ public sealed record BlockItemStateProperties(IReadOnlyDictionary<string, string
         => Properties.TryGetValue(property.Name, out var name) && property.TryGetValue(name, out var value)
             ? value
             : default;
+}
+
+//BlockItemStatePropertiesStreamCodec network codec for the block state component, maps to vanilla BlockItemStateProperties.STREAM_CODEC
+internal sealed class BlockItemStatePropertiesStreamCodec : StreamCodec<RegistryFriendlyByteBuf, BlockItemStateProperties>
+{
+    private const int MaxStringLength = 32767;
+    private const int MaxInitialCollectionSize = 65536;
+
+    public BlockItemStateProperties Decode(RegistryFriendlyByteBuf buf)
+    {
+        var count = buf.ReadVarInt();
+        var map = new Dictionary<string, string>(Math.Min(count, MaxInitialCollectionSize));
+        for (var i = 0; i < count; i++)
+        {
+            var key = buf.ReadString(MaxStringLength);
+            var value = buf.ReadString(MaxStringLength);
+            map[key] = value;
+        }
+        return new BlockItemStateProperties(map);
+    }
+
+    public void Encode(RegistryFriendlyByteBuf buf, BlockItemStateProperties value)
+    {
+        buf.WriteVarInt(value.Properties.Count);
+        foreach (var (key, propertyValue) in value.Properties)
+        {
+            buf.WriteString(key, MaxStringLength);
+            buf.WriteString(propertyValue, MaxStringLength);
+        }
+    }
 }

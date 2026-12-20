@@ -84,7 +84,7 @@ public sealed class PauseScreen : Screen
         _optionsBtn.Click += (_, _) => Manager.PushScreen(new OptionsScreen());
         _quitToTitleBtn = AddWidget(new GuiButton(I18n.Get("menu.returnToMenu")) { X = cx - 100, Y = cy + 30, Width = 200, Height = 20 });
         ApplyButtonSpriteSkin(_quitToTitleBtn, skin);
-        _quitToTitleBtn.Click += (_, _) => Manager.SetScreen(new TitleScreen());
+        _quitToTitleBtn.Click += (_, _) => Minecraft.DisconnectToTitle();
     }
 
     //RenderBackground draws the tiled dirt background over the Window's solid color background

@@ -12,18 +12,40 @@ public enum EntityAttachment
     WARDEN_CHEST,
 }
 
+//Fallback fallback attachment point table, maps to vanilla EntityAttachment.Fallback
+//C# enums cannot nest types, so the nested interface is hoisted next to the enum; each preset returns the default points when a dimension has no explicit ones
+public abstract class Fallback
+{
+    public static readonly IReadOnlyList<Vec3> Zero = new[] { Vec3.Zero };
+    public static readonly Fallback AtFeet = new FixedFallback(Zero);
+    public static readonly Fallback AtHeight = new DelegateFallback((width, height) => new[] { new Vec3(0.0, height, 0.0) });
+    public static readonly Fallback AtCenter = new DelegateFallback((width, height) => new[] { new Vec3(0.0, height / 2.0, 0.0) });
+
+    public abstract IReadOnlyList<Vec3> Create(float width, float height);
+
+    private sealed class FixedFallback(IReadOnlyList<Vec3> points) : Fallback
+    {
+        public override IReadOnlyList<Vec3> Create(float width, float height) => points;
+    }
+
+    private sealed class DelegateFallback(Func<float, float, IReadOnlyList<Vec3>> factory) : Fallback
+    {
+        public override IReadOnlyList<Vec3> Create(float width, float height) => factory(width, height);
+    }
+}
+
 //EntityAttachmentExtensions fallback point tables, maps to the vanilla Fallback interface constants
 public static class EntityAttachmentExtensions
 {
     public static IReadOnlyList<Vec3> CreateFallbackPoints(this EntityAttachment attachment, float width, float height)
-        => attachment switch
+        => (attachment switch
         {
-            EntityAttachment.PASSENGER => new[] { new Vec3(0, height, 0) },
-            EntityAttachment.VEHICLE => new[] { Vec3.Zero },
-            EntityAttachment.NAME_TAG => new[] { new Vec3(0, height, 0) },
-            EntityAttachment.WARDEN_CHEST => new[] { new Vec3(0, height / 2.0, 0) },
-            _ => Array.Empty<Vec3>(),
-        };
+            EntityAttachment.PASSENGER => Fallback.AtHeight,
+            EntityAttachment.VEHICLE => Fallback.AtFeet,
+            EntityAttachment.NAME_TAG => Fallback.AtHeight,
+            EntityAttachment.WARDEN_CHEST => Fallback.AtCenter,
+            _ => null,
+        })?.Create(width, height) ?? Array.Empty<Vec3>();
 }
 
 //EntityAttachments the attachment points of one entity size, maps to vanilla net.minecraft.world.entity.EntityAttachments

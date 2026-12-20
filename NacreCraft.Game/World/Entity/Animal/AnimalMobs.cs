@@ -21,6 +21,30 @@ public abstract class Animal : AgeableMob
 
     public abstract bool IsFood(ItemStack stack);
 
+    //CheckAnimalSpawnRules standard farm-animal spawn rules, maps to vanilla Animal.checkAnimalSpawnRules
+    public static bool CheckAnimalSpawnRules(EntityType<object> type, ServerLevel level, EntitySpawnReason spawnReason,
+        BlockPos pos, NacreCraft.Util.Random.RandomSource random)
+    {
+        if (spawnReason is EntitySpawnReason.SPAWNER or EntitySpawnReason.TRIAL_SPAWNER) return true;
+        if (level.GetBlockState(pos.Offset(0, -1, 0)) is not { } below
+            || !below.Is(NacreCraft.Game.World.Level.Block.BlockTags.AnimalsSpawnableOn)) return false;
+        return level.GetMaxLocalRawBrightness(pos) > 8;
+    }
+
+    //BootstrapSpawnPlacements registers the spawn placement rules of the implemented animals
+    public static void BootstrapSpawnPlacements()
+    {
+        EntityType<object>[] types = { EntityTypes.PIG, EntityTypes.COW, EntityTypes.MOOSHROOM,
+            EntityTypes.CHICKEN, EntityTypes.SHEEP, EntityTypes.POLAR_BEAR };
+        foreach (var type in types)
+            SpawnPlacements.Register(type, SpawnPlacementTypes.OnGround,
+                NacreCraft.Registry.Heightmap.Types.MotionBlockingNoLeaves, CheckAnimalSpawnRules);
+        SpawnPlacements.Register(EntityTypes.SQUID, SpawnPlacementTypes.InWater,
+            NacreCraft.Registry.Heightmap.Types.MotionBlocking, AgeableWaterCreature.CheckSurfaceAgeableWaterCreatureSpawnRules);
+        SpawnPlacements.Register(EntityTypes.GLOW_SQUID, SpawnPlacementTypes.InWater,
+            NacreCraft.Registry.Heightmap.Types.MotionBlocking, AgeableWaterCreature.CheckSurfaceAgeableWaterCreatureSpawnRules);
+    }
+
     public bool IsInLove => _inLove > 0;
     public int GetInLoveTime() => _inLove;
     public ServerPlayer? GetLoveCause() => _loveCause;
@@ -56,7 +80,7 @@ public abstract class Animal : AgeableMob
         partner.ResetLove();
     }
 
-    public virtual InteractionResult MobInteract(Player player, NacreCraft.Game.Network.Protocol.Game.InteractionHand hand)
+    public override InteractionResult MobInteract(Player player, NacreCraft.Game.Network.Protocol.Game.InteractionHand hand)
     {
         var stack = player.GetItemInHand(hand);
         if (!IsFood(stack) || !CanFallInLove()) return InteractionResult.Pass;
@@ -95,8 +119,8 @@ public abstract class AgeableWaterCreature : AgeableMob
     {
     }
 
-    public virtual bool CheckSpawnObstruction(ServerLevel level)
-        => level.GetBlockState(BlockPosition()) is { IsAir: true };
+    public override bool CheckSpawnObstruction(ServerLevel level)
+        => !ContainsAnyLiquid(level, BoundingBox) && base.CheckSpawnObstruction(level);
 
     public static bool CheckSurfaceAgeableWaterCreatureSpawnRules(EntityType<object> type, ServerLevel level,
         EntitySpawnReason reason, BlockPos pos, NacreCraft.Util.Random.RandomSource random)

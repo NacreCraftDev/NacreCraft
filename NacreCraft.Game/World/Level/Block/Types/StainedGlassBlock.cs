@@ -1,14 +1,30 @@
-using NacreCraft.Primitives;
+using NacreCraft.Game.World.Items;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//StainedGlassBlock block type, maps to vanilla net.minecraft.world.level.block.StainedGlassBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class StainedGlassBlock : BlockBehaviour
+//StainedGlassBlock stained glass block, maps to vanilla net.minecraft.world.level.block.StainedGlassBlock
+//Transparent glass carrying a dye color that tints beacon beams and hides faces against the same stained glass
+public class StainedGlassBlock : TransparentBlock, BeaconBeamBlock
 {
-    private readonly string _name;
+    private readonly DyeColor _color;
 
-    public StainedGlassBlock(string name) => _name = name;
+    public StainedGlassBlock(string name) : this(name, ColorFromName(name)) { }
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public StainedGlassBlock(string name, DyeColor color) : base(name) => _color = color;
+
+    //GetColor dye color of this stained glass, maps to vanilla getColor
+    public DyeColor GetColor() => _color;
+
+    //Color color of this stained glass, convenience property mirroring the vanilla color field
+    public DyeColor Color => _color;
+
+    //ColorFromName resolves the dye color from the registry name prefix
+    internal static DyeColor ColorFromName(string name)
+    {
+        foreach (var color in DyeColor.Values)
+        {
+            if (name.StartsWith(color.Name + "_", StringComparison.Ordinal)) return color;
+        }
+        return DyeColor.White;
+    }
 }

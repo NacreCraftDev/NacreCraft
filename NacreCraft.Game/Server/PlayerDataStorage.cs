@@ -19,9 +19,17 @@ public sealed class PlayerDataStorage
     private const string OverworldDimension = "minecraft:overworld";
 
     private readonly string _directory;
+    private readonly string _statsDirectory;
 
     public PlayerDataStorage(string worldDir)
-        => _directory = Path.Combine(worldDir, "players");
+    {
+        _directory = Path.Combine(worldDir, "players");
+        _statsDirectory = Path.Combine(worldDir, "stats");
+    }
+
+    //StatsPathFor the per-player statistics file, maps to the vanilla world/stats/<uuid>.json path
+    public string StatsPathFor(ServerPlayer player)
+        => Path.Combine(_statsDirectory, player.Profile.Id.ToString("D") + ".json");
 
     //Save writes the player save; a temp file atomic replace prevents a half write from corrupting it
     //A disk write failure only logs without throwing, to avoid one player's save problem halting the main loop
@@ -34,6 +42,8 @@ public sealed class PlayerDataStorage
             var tmp = path + ".tmp";
             NbtIo.WriteCompressed(CreateTag(player), tmp);
             File.Move(tmp, path, overwrite: true);
+            //Statistics live beside playerdata in their own file, maps to vanilla ServerStatsCounter.save
+            player.Stats.Save();
         }
         catch (Exception e)
         {
@@ -59,9 +69,28 @@ public sealed class PlayerDataStorage
         }
     }
 
+    //ReadSavedTag reads the raw player save tag without constructing a player, used by configuration spawn preparation
+    //Maps to the loadPlayerData read of vanilla PrepareSpawnTask; missing or corrupt saves return null
+    public CompoundTag? ReadSavedTag(Guid uuid)
+    {
+        var path = PathFor(uuid);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            return NbtIo.ReadCompressed(path, NbtAccounter.UnlimitedHeap());
+        }
+        catch (Exception e)
+        {
+            Log.Error($"Player save read failed {path}: {e.Message}");
+            return null;
+        }
+    }
+
     //PathFor the player save file path; uuid uses the standard hyphenated form aligned with the vanilla file name
-    private string PathFor(ServerPlayer player)
-        => Path.Combine(_directory, player.Profile.Id.ToString("D") + ".dat");
+    private string PathFor(ServerPlayer player) => PathFor(player.Profile.Id);
+
+    private string PathFor(Guid uuid)
+        => Path.Combine(_directory, uuid.ToString("D") + ".dat");
 
     //CreateTag builds the player NBT with field names aligned with vanilla Entity/Player save
     //Exposed for /data get entity to read player entity data, sharing the same serialization as the save
@@ -81,6 +110,8 @@ public sealed class PlayerDataStorage
         tag.PutInt("XpLevel", player.XpLevel);
         tag.PutFloat("XpP", player.XpP);
         tag.PutInt("XpTotal", player.XpTotal);
+        if (player.GetRaidOmenPosition() is { } raidOmenPosition)
+            tag.PutIntArray("RaidOmenPos", new[] { raidOmenPosition.X, raidOmenPosition.Y, raidOmenPosition.Z });
         tag.Put("Inventory", InventoryToTag(player.Inventory));
         return tag;
     }
@@ -106,6 +137,10 @@ public sealed class PlayerDataStorage
         player.XpLevel = tag.GetIntValue("XpLevel");
         player.XpP = tag.GetFloatValue("XpP");
         player.XpTotal = tag.GetIntValue("XpTotal");
+        if (tag.GetIntArray("RaidOmenPos") is { Value: { Length: >= 3 } raidOmenPos })
+            player.SetRaidOmenPosition(new BlockPos(raidOmenPos[0], raidOmenPos[1], raidOmenPos[2]));
+        else
+            player.ClearRaidOmenPosition();
         ApplyInventory(tag.GetList("Inventory"), player.Inventory);
     }
 

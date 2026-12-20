@@ -13,6 +13,7 @@ using NacreCraft.Client.Blaze3d.Platform;
 using NacreCraft.Client.Blaze3d.Font;
 using NacreCraft.Client.Blaze3d.Pipeline;
 using NacreCraft.Client.Render;
+using NacreCraft.Client.Render.Particle;
 using NacreCraft.Primitives;
 using NacreCraft.Client.Blaze3d.Resource;
 using NacreCraft.Client.Blaze3d.Audio;
@@ -78,6 +79,9 @@ public sealed class LevelRenderer : IDisposable, IWorldRenderer
     //MovingBlocks moving block render pass; null means no rendering of advancing pistons, injected by the Game layer
     public MovingBlockRenderer? MovingBlocks { get; set; }
 
+    //Particles client particle simulation drawn as camera-facing quads after entities
+    public ParticleEngine? Particles { get; set; }
+
     //Gizmos collected debug gizmos drawn at the end of the world pass, injected by the client
     public NacreCraft.Game.Gizmos.SimpleGizmoCollector? Gizmos { get; set; }
 
@@ -132,21 +136,252 @@ public sealed class LevelRenderer : IDisposable, IWorldRenderer
         foreach (var entity in _level.Entities)
         {
             var typeName = entity.Type.Id.ToString();
-            entities.AddEntity(typeName, new EntityRenderState
+            var age = _level.TickCount - entity.SpawnedAtTick;
+            //Walk speed comes from the synced velocity; the phase integrates with the age so a moving mob swings its limbs
+            var speed = Math.Clamp((float)Math.Sqrt(entity.Velocity.X * entity.Velocity.X
+                + entity.Velocity.Z * entity.Velocity.Z) * 4f, 0f, 1f);
+            var blockPos = new BlockPos(
+                (int)Math.Floor(entity.Pos.X), (int)Math.Floor(entity.Pos.Y), (int)Math.Floor(entity.Pos.Z));
+            var lightCoords = (_level.GetBlockLight(blockPos) << 4) | (_level.GetSkyLight(blockPos) << 20);
+            object? customData = entity.DroppedItem;
+            if (typeName is "minecraft:guardian" or "minecraft:elder_guardian"
+                && entity.Data.TryGetValue(1, out var targetId) && targetId is int guardianTarget && guardianTarget != 0
+                && _level.TryGetEntity(guardianTarget, out var targetEntity) && targetEntity is not null)
+                customData = targetEntity.Pos;
+            var state = new EntityRenderState
             {
                 Position = new Vector3((float)entity.Pos.X, (float)entity.Pos.Y, (float)entity.Pos.Z),
-                YRot = entity.YRot,
+                //YRot is head yaw relative to the body, matching vanilla LivingEntityRenderState.yRot
+                YRot = NacreCraft.Util.Mth.WrapDegrees((entity.HeadYaw ?? entity.YRot) - entity.YRot),
                 XRot = entity.XRot,
+                YBodyRot = entity.YRot,
                 Name = typeName,
                 //Age in ticks is derived from the client world tick; when the world is frozen the count does not advance, so animation stops
-                AgeInTicks = _level.TickCount - entity.SpawnedAtTick,
+                AgeInTicks = age,
                 BobOffset = entity.BobOffset,
+                WalkAnimationSpeed = speed,
+                WalkAnimationPos = age * 0.4f * speed,
+                LightCoords = lightCoords,
+                IsBaby = IsBabyEntity(entity),
+                Equipment = entity.Equipment.Count > 0
+                    ? new Dictionary<NacreCraft.Game.World.Entity.EquipmentSlot, NacreCraft.Game.World.Items.ItemStack>(entity.Equipment)
+                    : null,
+                Source = entity,
                 //Business data the renderer needs is passed through here; the Gpu layer does not know entity types
-                CustomData = entity.DroppedItem,
-            });
+                CustomData = customData,
+            };
+            ExtractVariantState(entity, state);
+            entities.AddEntity(typeName, state);
         }
         AddDebugItemEntity(entities);
-        entities.Prepare(_camera.Position);
+        AddDebugMobs(entities);
+        entities.Prepare(_camera.Position, _level);
+    }
+
+    //AddDebugMobs lays one of every registered mob model in front of the camera, enabled with NC_DEBUG_MOBS=1
+    //It exercises the model layers, skin textures and living-entity transform without a server
+    private void AddDebugMobs(EntityRenderDispatcher entities)
+    {
+        var setting = Environment.GetEnvironmentVariable("NC_DEBUG_MOBS");
+        if (string.IsNullOrEmpty(setting) || setting == "0") return;
+        string[] types;
+        if (setting == "1")
+        {
+            types = new[]
+            {
+                "minecraft:player", "minecraft:zombie", "minecraft:skeleton", "minecraft:creeper",
+                "minecraft:cow", "minecraft:pig", "minecraft:sheep", "minecraft:chicken", "minecraft:spider"
+            };
+        }
+        else
+        {
+            types = setting.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+        var origin = _camera.Position + _camera.Forward * 5f;
+        var debugEquipment = CreateDebugEquipment();
+        //Optional debug floor: NC_DEBUG_MOB_FLOOR=1 places stone under the lineup so shadows can be verified without a server
+        if (Environment.GetEnvironmentVariable("NC_DEBUG_MOB_FLOOR") == "1")
+        {
+            var floorY = (int)Math.Floor(origin.Y) - 1;
+            for (var i = 0; i < types.Length; i++)
+            {
+                var px = (int)Math.Floor(origin.X + (i - types.Length / 2) * 1.4f);
+                var pz = (int)Math.Floor(origin.Z);
+                for (var dx = -1; dx <= 1; dx++)
+                for (var dz = -1; dz <= 2; dz++)
+                    _level.SetBlockState(new BlockPos(px + dx, floorY, pz + dz),
+                        NacreCraft.Game.World.Level.Block.Blocks.STONE.DefaultBlockState);
+            }
+        }
+        for (var i = 0; i < types.Length; i++)
+        {
+            var type = types[i];
+            var isBaby = false;
+            if (type.StartsWith("baby:", StringComparison.OrdinalIgnoreCase))
+            {
+                isBaby = true;
+                type = type[5..];
+            }
+            string? debugVariant = null;
+            var variantIndex = type.IndexOf('@');
+            if (variantIndex >= 0)
+            {
+                debugVariant = type[(variantIndex + 1)..];
+                type = type[..variantIndex];
+            }
+            if (type == "quad") type = "nc:debug_quad";
+            else if (!type.Contains(':')) type = "minecraft:" + type;
+            var state = new EntityRenderState
+            {
+                Position = origin + new Vector3((i - types.Length / 2) * 1.4f, 0f, 0f),
+                //YRot is the relative head yaw; zero faces along the body, which debug mobs yaw 180 degrees
+                YRot = 0f,
+                YBodyRot = 180f,
+                XRot = 0f,
+                AgeInTicks = _level.TickCount,
+                WalkAnimationPos = _level.TickCount * 0.4f,
+                WalkAnimationSpeed = 0.4f,
+                LightCoords = 0xF000F0,
+                Name = type,
+                IsBaby = isBaby,
+                Equipment = debugEquipment
+            };
+            ApplyDebugVariant(type, debugVariant, state);
+            entities.AddEntity(type, state);
+        }
+    }
+
+    //ApplyDebugVariant applies a '@variant' suffix on debug mob names (e.g. cow@cold, sheep@red, sheep@sheared)
+    private static void ApplyDebugVariant(string type, string? variant, EntityRenderState state)
+    {
+        if (string.IsNullOrEmpty(variant)) return;
+        var path = type.Contains(':') ? type.Split(':', 2)[1] : type;
+        variant = variant.ToLowerInvariant();
+        switch (path)
+        {
+            case "cow" when variant is "cold" or "warm":
+                state.VariantModel = variant;
+                state.VariantTexture = Identifier.WithDefaultNamespace($"entity/cow/cow_{variant}");
+                state.BabyVariantTexture = Identifier.WithDefaultNamespace($"entity/cow/cow_{variant}_baby");
+                break;
+            case "pig" when variant is "cold":
+                state.VariantModel = variant;
+                state.VariantTexture = Identifier.WithDefaultNamespace("entity/pig/pig_cold");
+                state.BabyVariantTexture = Identifier.WithDefaultNamespace("entity/pig/pig_cold_baby");
+                break;
+            case "chicken" when variant is "cold":
+                state.VariantModel = variant;
+                state.VariantTexture = Identifier.WithDefaultNamespace("entity/chicken/chicken_cold");
+                state.BabyVariantTexture = Identifier.WithDefaultNamespace("entity/chicken/chicken_cold_baby");
+                break;
+            case "mooshroom" when variant is "brown" or "red":
+                state.VariantTexture = Identifier.WithDefaultNamespace($"entity/cow/mooshroom_{variant}");
+                state.BabyVariantTexture = Identifier.WithDefaultNamespace($"entity/cow/mooshroom_{variant}_baby");
+                break;
+            case "sheep" when variant is "sheared":
+                state.IsSheared = true;
+                break;
+            case "sheep":
+            {
+                var color = NacreCraft.Game.World.Items.DyeColor.Values
+                    .FirstOrDefault(c => string.Equals(c.Name, variant, StringComparison.OrdinalIgnoreCase));
+                if (color is not null) state.WoolColor = color.TextureDiffuseColor;
+                break;
+            }
+        }
+    }
+
+    //ExtractVariantState reads NC-local synced metadata for sheep wool and cow/pig/chicken model variants
+    private static void ExtractVariantState(ClientLevel.ClientEntity entity, EntityRenderState state)
+    {
+        var path = entity.Type.Id.Path;
+        switch (path)
+        {
+            case "sheep":
+                if (entity.Data.TryGetValue(0, out var wool) && wool is byte woolByte)
+                {
+                    state.IsSheared = (woolByte & 0x10) != 0;
+                    state.WoolColor = NacreCraft.Game.World.Items.DyeColor.ById(woolByte & 0x0F).TextureDiffuseColor;
+                }
+                break;
+            case "cow":
+                if (entity.Data.TryGetValue(0, out var cowValue)
+                    && cowValue is NacreCraft.Registry.Holder<NacreCraft.Registry.CowVariant> cowHolder
+                    && cowHolder.Value is NacreCraft.Game.World.Entity.Animal.Cow.CowVariant cowVariant)
+                {
+                    state.VariantModel = cowVariant.ModelAndTexture.Model
+                        == NacreCraft.Game.World.Entity.Animal.Cow.CowVariant.ModelType.Cold ? "cold"
+                        : cowVariant.ModelAndTexture.Model == NacreCraft.Game.World.Entity.Animal.Cow.CowVariant.ModelType.Warm ? "warm"
+                        : "normal";
+                    state.VariantTexture = cowVariant.ModelAndTexture.Asset.TexturePath;
+                    state.BabyVariantTexture = cowVariant.BabyTexture.TexturePath;
+                }
+                break;
+            case "mooshroom":
+                var brown = entity.Data.TryGetValue(0, out var mushroomType) && mushroomType is int typeId && typeId == 1;
+                state.VariantTexture = Identifier.WithDefaultNamespace(
+                    brown ? "entity/cow/mooshroom_brown" : "entity/cow/mooshroom_red");
+                state.BabyVariantTexture = Identifier.WithDefaultNamespace(
+                    brown ? "entity/cow/mooshroom_brown_baby" : "entity/cow/mooshroom_red_baby");
+                break;
+            case "pig":
+                if (entity.Data.TryGetValue(1, out var pigValue)
+                    && pigValue is NacreCraft.Registry.Holder<NacreCraft.Registry.PigVariant> pigHolder
+                    && pigHolder.Value is NacreCraft.Game.World.Entity.Animal.Pig.PigVariant pigVariant)
+                {
+                    state.VariantModel = pigVariant.ModelAndTexture.Model
+                        == NacreCraft.Game.World.Entity.Animal.Pig.PigVariant.ModelType.Cold ? "cold" : "normal";
+                    state.VariantTexture = pigVariant.ModelAndTexture.Asset.TexturePath;
+                    state.BabyVariantTexture = pigVariant.BabyTexture.TexturePath;
+                }
+                break;
+            case "chicken":
+                if (entity.Data.TryGetValue(0, out var chickenValue)
+                    && chickenValue is NacreCraft.Registry.Holder<NacreCraft.Registry.ChickenVariant> chickenHolder
+                    && chickenHolder.Value is NacreCraft.Game.World.Entity.Animal.Chicken.ChickenVariant chickenVariant)
+                {
+                    state.VariantModel = chickenVariant.ModelAndTexture.Model
+                        == NacreCraft.Game.World.Entity.Animal.Chicken.ChickenVariant.ModelType.Cold ? "cold" : "normal";
+                    state.VariantTexture = chickenVariant.ModelAndTexture.Asset.TexturePath;
+                    state.BabyVariantTexture = chickenVariant.BabyTexture.TexturePath;
+                }
+                break;
+        }
+    }
+
+    //CreateDebugEquipment synthesizes a full armor set when NC_DEBUG_MOB_ARMOR names an equipment asset (e.g. iron)
+    private static Dictionary<NacreCraft.Game.World.Entity.EquipmentSlot, NacreCraft.Game.World.Items.ItemStack>? CreateDebugEquipment()
+    {
+        var setting = Environment.GetEnvironmentVariable("NC_DEBUG_MOB_ARMOR");
+        if (string.IsNullOrEmpty(setting) || setting == "0") return null;
+        var assetName = setting == "1" ? "iron" : setting;
+        var result = new Dictionary<NacreCraft.Game.World.Entity.EquipmentSlot, NacreCraft.Game.World.Items.ItemStack>();
+        foreach (var slot in new[]
+                 {
+                     NacreCraft.Game.World.Entity.EquipmentSlot.HEAD,
+                     NacreCraft.Game.World.Entity.EquipmentSlot.CHEST,
+                     NacreCraft.Game.World.Entity.EquipmentSlot.LEGS,
+                     NacreCraft.Game.World.Entity.EquipmentSlot.FEET
+                 })
+        {
+            var stack = new NacreCraft.Game.World.Items.ItemStack(
+                NacreCraft.Game.World.Items.Items.STONE.BuiltInRegistryHolder, 1,
+                NacreCraft.Game.World.Items.Component.DataComponentPatch.Empty);
+            var equippable = NacreCraft.Game.World.Items.Equipment.Equippable.CreateBuilder(slot)
+                .SetAsset(NacreCraft.Game.World.Items.Equipment.EquipmentAssets.CreateId(assetName))
+                .Build();
+            stack.Set(NacreCraft.Game.World.Items.DataComponents.EQUIPPABLE, equippable);
+            result[slot] = stack;
+        }
+        return result;
+    }
+
+    //IsBabyEntity reads the synced metadata baby flag for the zombie family
+    private static bool IsBabyEntity(ClientLevel.ClientEntity entity)
+    {
+        var path = entity.Type.Id.Path;
+        return path is "zombie" or "husk" or "drowned" or "zombie_villager" or "zombified_piglin"
+               && entity.Data.TryGetValue(0, out var value) && value is bool baby && baby;
     }
 
     //AddDebugEntity diagnostic: one dropped stone item in front of the camera, enabled with NC_DEBUG_ENTITIES=1
@@ -238,17 +473,22 @@ public sealed class LevelRenderer : IDisposable, IWorldRenderer
         //Entities and gizmos both use the RenderType batcher, whose transforms come from RenderSystem's projection and
         //dynamic uniform rings; one reset per frame is enough, so it happens before either batch runs
         var hasEntities = EntityDispatcher is { HasContent: true };
-        if (hasEntities || Gizmos is not null)
-        {
-            RenderSystem.SetProjectionMatrix(ViewProj);
+        var hasParticles = Particles is { HasContent: true };
+        if (hasEntities || hasParticles || Gizmos is not null)
             RenderSystem.ResetDynamicUniforms();
-        }
 
         //Entity rendering comes after terrain in the same world pass; depth test ensures correct occlusion
         if (hasEntities)
         {
             EntityDispatcher!.Draw(pass, bindGlobals);
             DrawCallCount += EntityDispatcher.LastDrawCallCount;
+        }
+
+        //Particles use the RenderType batcher after entities and before gizmos
+        if (hasParticles && _bufferPool.Device is { } particleDevice)
+        {
+            Particles!.Render(pass, _camera, particleDevice);
+            DrawCallCount += Particles.LastDrawCallCount;
         }
 
         //Gizmos use the RenderType batcher and draw last so they overlay world geometry
@@ -367,6 +607,7 @@ public sealed class LevelRenderer : IDisposable, IWorldRenderer
         EntityDispatcher = null;
         MovingBlocks?.Dispose();
         MovingBlocks = null;
+        Particles = null;
         _gizmoBuffers?.Dispose();
         _gizmoBuffers = null;
         Gizmos = null;

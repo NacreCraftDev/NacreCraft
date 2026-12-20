@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -30,6 +31,13 @@ public abstract class LavaFluid : FlowingFluid
     public override float ExplosionResistance => 100f;
 
     public override FogType GetFogType() => FogType.Lava;
+
+    //GetPickupSound lava pickup plays the lava bucket fill sound, maps to vanilla LavaFluid.getPickupSound
+    public override Optional<SoundEvent> GetPickupSound() => Optional<SoundEvent>.Of(SoundEvents.BucketFillLava);
+
+    //GetBucket lava source and flowing lava both map to the lava bucket, maps to vanilla LavaFluid.getBucket
+    public override Item? GetBucket()
+        => BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("lava_bucket"));
 
     public override bool IsRandomlyTicking => true;
 

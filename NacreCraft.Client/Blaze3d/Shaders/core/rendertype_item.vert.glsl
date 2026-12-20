@@ -28,5 +28,5 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
     fragColor = Color * ColorModulator;
     fragUv = (TextureMat * vec4(UV0, 0.0, 1.0)).xy;
-    fragLight = (vec2(UV2) + 0.5) / 16.0;
+    fragLight = (vec2(UV2) + 8.0) / 256.0;
 }

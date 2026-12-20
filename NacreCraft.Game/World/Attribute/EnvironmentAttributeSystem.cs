@@ -50,8 +50,22 @@ public sealed class EnvironmentAttributeSystem : EnvironmentAttributeReader
         //The dimension attribute layer is not registered: this port's DimensionType does not carry an attributes field yet
         AddBiomeLayers(builder, level);
         //Timeline layers are not registered for the same reason: DimensionType carries no timelines yet
+        //The villager activity tracks are sampled from the day time until the timeline data path is wired
+        builder.AddLayer(NacreCraft.Game.World.Entity.Npc.Villager.VillagerEnvironmentAttributes.VillagerActivity,
+            new VillagerActivityLayer(level, false));
+        builder.AddLayer(NacreCraft.Game.World.Entity.Npc.Villager.VillagerEnvironmentAttributes.BabyVillagerActivity,
+            new VillagerActivityLayer(level, true));
         if (level.CanHaveWeather())
             WeatherAttributes.AddBuiltinLayers(builder, WeatherAttributes.WeatherAccess.From(level));
+    }
+
+    //VillagerActivityLayer samples the villager_schedule keyframes from the level game time
+    private sealed class VillagerActivityLayer(ServerLevel level, bool baby)
+        : EnvironmentAttributeLayer.TimeBased<NacreCraft.Game.World.Entity.Ai.Activity>
+    {
+        public NacreCraft.Game.World.Entity.Ai.Activity ApplyTimeBased(
+            NacreCraft.Game.World.Entity.Ai.Activity value, int cacheTickId)
+            => NacreCraft.Game.World.Entity.Npc.Villager.VillagerSchedule.GetActivity(level.GameTime, baby);
     }
 
     //AddBiomeLayers registers one positional layer per attribute any biome provides

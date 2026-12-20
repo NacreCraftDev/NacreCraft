@@ -1,14 +1,41 @@
+using NacreCraft.Game.Util;
+using NacreCraft.Game.World.Level;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
+using NacreCraft.Storage;
+using NacreCraft.Util.Random;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//TintedParticleLeavesBlock block type, maps to vanilla net.minecraft.world.level.block.TintedParticleLeavesBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class TintedParticleLeavesBlock : BlockBehaviour
+//TintedParticleLeavesBlock, maps to vanilla net.minecraft.world.level.block.TintedParticleLeavesBlock
+//Leaves that drop a tinted-leaves particle colored by the biome foliage color
+public class TintedParticleLeavesBlock : LeavesBlock
 {
-    private readonly string _name;
+    public TintedParticleLeavesBlock(string name) : base(name, 0.01f)
+    {
+    }
 
-    public TintedParticleLeavesBlock(string name) => _name = name;
+    public TintedParticleLeavesBlock(string name, float leafParticleChance)
+        : base(name, leafParticleChance)
+    {
+    }
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    //SpawnFallingLeavesParticle spawns a tinted-leaves particle using the biome leaf tint color
+    //maps to vanilla spawnFallingLeavesParticle
+    protected override void SpawnFallingLeavesParticle(ServerLevel level, BlockPos pos, RandomSource random)
+    {
+        var particle = CreateTintedLeavesParticle(GetLeafTintColor(level, pos));
+        if (particle is not null) ParticleUtils.SpawnParticleBelow(level, pos, random, particle);
+    }
+
+    //GetLeafTintColor the leaf tint color at a position: the biome foliage color override when present, otherwise the
+    //foliage colormap sampled with the biome temperature and downfall; maps to vanilla Level.getClientLeafTintColor
+    protected virtual int GetLeafTintColor(ServerLevel level, BlockPos pos)
+    {
+        var biome = level.GetBiome(pos)?.Value;
+        if (biome is null) return FoliageColor.FoliageDefault;
+        if (biome.Effects.FoliageColor.IsPresent) return biome.Effects.FoliageColor.Get();
+        return FoliageColor.Get(biome.Climate.Temperature, biome.Climate.Downfall);
+    }
 }

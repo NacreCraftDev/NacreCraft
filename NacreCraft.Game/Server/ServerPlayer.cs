@@ -1,5 +1,8 @@
 using NacreCraft.Network.Protocol.Common;
+using NacreCraft.Game.Advancements;
+using NacreCraft.Game.Advancements.Triggers;
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.Stats;
 using NacreCraft.Network.Protocol.Login;
 using NacreCraft.Game.Util.Debug;
 using NacreCraft.Game.Server.Waypoints;
@@ -8,11 +11,13 @@ using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Food;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Trading;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Logging;
 using NacreCraft.Network;
 using NacreCraft.Network.Chat;
 using NacreCraft.Registry;
+using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Primitives;
 //Attribute-related types carry their own namespace; only the needed names are taken here
@@ -22,6 +27,8 @@ using AttributeDef = NacreCraft.Registry.EntityAttribute.Attribute;
 using EntityAttributes = NacreCraft.Registry.EntityAttribute.Attributes;
 //The effect class has the same name as the registry placeholder interface, so the effect implementation class gets a short alias
 using GameMobEffect = NacreCraft.Game.World.Effect.MobEffect;
+//The instance property Stats shadows the static Stats class inside this file, so constant lookups go through an alias
+using GameStats = NacreCraft.Game.Stats.Stats;
 
 namespace NacreCraft.Game.Server;
 
@@ -43,6 +50,9 @@ public sealed class ServerPlayer : Player
 
     public InteractionHand? UsingItemHand => _usingItemHand;
 
+    //IsBlocking whether the active use action holds a shield, maps to vanilla LivingEntity.isBlocking for players
+    public override bool IsBlocking() => IsUsingItem && GetUseItem().GetItem() is ShieldItem;
+
     public ItemStack GetUseItem()
         => _usingItemHand is { } hand ? GetItemInHand(hand) : ItemStack.Empty;
 
@@ -56,6 +66,7 @@ public sealed class ServerPlayer : Player
         _useItemRemainingTicks = stack.GetItem() is IItemBehaviour behaviour
             ? behaviour.GetUseDuration(stack, this)
             : 0;
+        if (!stack.IsEmpty()) CriteriaTriggers.UsingItem.Trigger(this, stack);
     }
 
     public void StopUsingItem()
@@ -154,6 +165,15 @@ public sealed class ServerPlayer : Player
 
     //RespawnPos personal respawn point, maps to the player respawn position set by the vanilla spawnpoint command; empty falls back to the world spawn
     public Vec3? RespawnPos { get; set; }
+
+    //RaidOmenPosition position where the player's raid omen starts a raid, maps to vanilla ServerPlayer.raidOmenPosition
+    public BlockPos? RaidOmenPosition { get; private set; }
+
+    public void SetRaidOmenPosition(BlockPos raidOmenPosition) => RaidOmenPosition = raidOmenPosition;
+
+    public BlockPos? GetRaidOmenPosition() => RaidOmenPosition;
+
+    public void ClearRaidOmenPosition() => RaidOmenPosition = null;
 
     //RespawnAngle personal respawn facing
     public float RespawnAngle { get; set; }
@@ -258,6 +278,23 @@ public sealed class ServerPlayer : Player
     //Inventory player inventory, created with the player object; menu slots ultimately land here
     public PlayerInventory Inventory { get; } = new();
 
+    //Advancements per-player advancement progress and trigger listeners, maps to vanilla ServerPlayer.advancements
+    public PlayerAdvancements Advancements { get; } = new();
+
+    //Stats per-player statistic counters, maps to vanilla ServerPlayer.stats
+    //PlayerList swaps in a file-backed counter when the player enters the world; detached instances keep the in-memory one
+    public ServerStatsCounter Stats { get; internal set; } = new();
+
+    //AwardStat increments a statistic, maps to vanilla Player.awardStat
+    public void AwardStat(Stat stat, int count = 1) => Stats.Increment(this, stat, count);
+
+    public void AwardStat<T>(NacreCraft.Game.Stats.StatType<T> type, T value, int count = 1) where T : notnull
+        => AwardStat(type.Get(value), count);
+
+    //TriggerInventoryChanged notifies the inventory_changed advancement trigger, with the inserted stack when known
+    public void TriggerInventoryChanged(ItemStack? changed = null)
+        => CriteriaTriggers.InventoryChanged.Trigger(this, changed);
+
     //OwnerList the owning player list; sounds broadcast to the whole server, injected by PlayerList.PlaceNewPlayer
     public PlayerList? OwnerList { get; set; }
 
@@ -281,17 +318,31 @@ public sealed class ServerPlayer : Player
     //AddItem core give entry, maps to vanilla Player.addItem
     //All paths handing items to the player converge here; returns whether at least one was placed
     //What cannot be placed stays in the passed stack; the caller decides whether to drop it or leave it in place
-    public bool AddItem(ItemStack stack) => Inventory.Add(stack);
+    public bool AddItem(ItemStack stack)
+    {
+        var before = stack.GetCount();
+        var added = Inventory.Add(stack);
+        if (!added) return false;
+        var inserted = before - stack.GetCount();
+        if (inserted > 0) TriggerInventoryChanged(stack.CopyWithCount(inserted));
+        return true;
+    }
 
     //GiveItem gives an item, dropping what cannot fit at the feet and playing the pickup sound when something was placed; returns the count actually placed
     //maps to the inventory.add plus player.drop combination in the vanilla give command; command giving and picking up share this path
     public int GiveItem(ItemStack stack)
     {
         var total = stack.GetCount();
+        var item = stack.GetItem();
         Inventory.Add(stack);
         var placed = total - stack.GetCount();
+        if (placed > 0)
+        {
+            AwardStat(GameStats.ItemPickedUp.Get(item), placed);
+            TriggerInventoryChanged(stack.CopyWithCount(placed));
+            PlayPickupSound();
+        }
         if (!stack.IsEmpty()) Drop(stack, randomly: false, thrownFromHand: false);
-        if (placed > 0) PlayPickupSound();
         ContainerMenu?.SendAllDataToRemote();
         return placed;
     }
@@ -333,6 +384,7 @@ public sealed class ServerPlayer : Player
         drop.SetPickUpDelay(DropPickupDelay);
         drop.Velocity = DropVelocity(randomly);
         level.AddEntity(drop);
+        if (thrownFromHand) AwardStat(GameStats.ItemDropped.Get(stack.GetItem()), stack.GetCount());
         return drop;
     }
 
@@ -408,7 +460,33 @@ public sealed class ServerPlayer : Player
         ContainerMenu = menu;
         if (menu.Kind is { } kind)
             Connection.Send(new ClientboundOpenScreenPacket(menu.ContainerId, kind, provider.DisplayName));
+        menu.Opened(this);
         menu.SendAllDataToRemote();
+    }
+
+    //SendMerchantOffers sends the merchant offer list and trade progress to the client
+    //Maps to vanilla ServerPlayer.sendMerchantOffers
+    public void SendMerchantOffers(int containerId, MerchantOffers offers, int level, int villagerXp,
+        bool showProgress, bool canRestock)
+    {
+        var data = new List<MerchantOfferData>(offers.Count);
+        foreach (var offer in offers)
+        {
+            ItemCostData ToCost(ItemCost cost)
+                => new(BuiltInRegistries.ITEM.GetIdOrThrow(cost.Item.Value), cost.Count, cost.Components);
+            data.Add(new MerchantOfferData(
+                ToCost(offer.BaseCostA),
+                offer.Result.Copy(),
+                offer.CostB.IsPresent ? ToCost(offer.CostB.Get()) : null,
+                offer.IsOutOfStock,
+                offer.Uses,
+                offer.MaxUses,
+                offer.Xp,
+                offer.SpecialPriceDiff,
+                offer.PriceMultiplier,
+                offer.Demand));
+        }
+        Connection.Send(new ClientboundMerchantOffersPacket(containerId, data, level, villagerXp, showProgress, canRestock));
     }
 
     //CloseContainer the server closes the container menu, telling the client first then switching back to the backpack
@@ -425,7 +503,8 @@ public sealed class ServerPlayer : Player
     public void DoCloseContainer()
     {
         if (BackpackMenu is null) return;
-        ContainerMenu?.Removed(this);
+        if (ContainerMenu is { } menu && !ReferenceEquals(menu, BackpackMenu))
+            menu.Removed(this);
         ContainerMenu = BackpackMenu;
         BackpackMenu.SendAllDataToRemote();
     }
@@ -551,7 +630,25 @@ public sealed class ServerPlayer : Player
             //Player metadata baseline, maps to vanilla Player's defineSynchedData
         SyncedData.Define(NacreCraft.Registry.Entity.SharedFlagsIndex, EntityDataSerializers.Byte, (byte)0);
         SyncedData.Define(NacreCraft.Registry.Entity.PoseIndex, EntityDataSerializers.Pose, PoseStanding);
+        //Every inventory mutation feeds the inventory_changed advancement trigger, including menu/crafting writes
+        Inventory.Changed += _ => TriggerInventoryChanged();
+        //The death event is the shared point where players and mobs converge; the player keeps its entity on death
+        Died += OnPlayerDied;
     }
+
+    //OnPlayerDied awards the death statistics and fires the entity_killed_player trigger
+    private void OnPlayerDied(NacreCraft.Registry.Entity entity)
+    {
+        if (!ReferenceEquals(entity, this)) return;
+        AwardStat(GameStats.Custom.Get(GameStats.Deaths));
+        if (LastHurtByMob is { } killer && killer.Type is { } killerType)
+            AwardStat(GameStats.EntityKilledBy.Get(killerType));
+        CriteriaTriggers.EntityKilledPlayer.Trigger(this, LastHurtByMob);
+    }
+
+    //OnInsideBlock feeds the enter_block trigger for every block the player occupies, maps to vanilla ServerPlayer.onInsideBlock
+    public override void OnInsideBlock(BlockState state)
+        => CriteriaTriggers.EnterBlock.Trigger(this, state);
 
         //Tick per-frame scheduling, maps to vanilla ServerPlayer.tick
         //On a chunk crossing it updates the chunk view, drives ChunkSender progressive sending, keeps the heartbeat and syncs the menu's dirty slots to the client
@@ -595,6 +692,9 @@ public sealed class ServerPlayer : Player
             //A player's position is reported by the client, so there is no move of ours to hang the inside-block check on
             //and it runs from the tick instead; now that a player is an entity, the block gets the real entity, not just a box
         Level?.CheckInsideBlocks(this);
+        //Tick and location triggers run from the player tick in vanilla; both are cheap no-ops when no listener is registered
+        CriteriaTriggers.Tick.Trigger(this);
+        CriteriaTriggers.Location.Trigger(this);
     }
 
     //TickPeacefulRegeneration refills health, saturation and hunger on peaceful, maps to ServerPlayer.tickRegeneration

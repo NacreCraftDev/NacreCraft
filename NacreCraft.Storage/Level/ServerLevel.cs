@@ -1,6 +1,7 @@
 using NacreCraft.Config;
 using NacreCraft.Logging;
 using NacreCraft.Primitives;
+using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage.Light;
@@ -15,7 +16,8 @@ namespace NacreCraft.Storage;
 //ServerLevel, server level abstract class, maps to vanilla net.minecraft.world.level.ServerLevel
 //Holds the dimension identifier and the level data access entry point; the block update chain also lives here as the single entry point for all world changes
 //Implements ILevelReader, exposing the set of reads the predicate layer needs to the Registry side
-public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityInsideHost
+public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityInsideHost,
+    NacreCraft.Registry.IEntityBlockEffectHost
 {
     //HorizontalLimit, the horizontal world bound, the vanilla ±30,000,000 block limit
     private const int HorizontalLimit = 30000000;
@@ -71,6 +73,14 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     //SendParticles overload with no spread, maps to vanilla sendParticles(particle, x, y, z, count, dx, dy, dz, speed)
     public void SendParticles(object particle, Vec3 pos, int count) => SendParticles(particle, pos, Vec3.Zero, 0.0f, count);
 
+    //EntityEventHook broadcasts an entity animation/sound event to clients, maps to vanilla ServerLevel.broadcastEntityEvent
+    //The server installs it because packet delivery needs the player list, which the level does not reference
+    public static Action<ServerLevel, NacreCraft.Registry.Entity, byte>? EntityEventHook { get; set; }
+
+    //BroadcastEntityEvent sends an entity event such as zombie cure start to tracking clients, maps to vanilla broadcastEntityEvent
+    public void BroadcastEntityEvent(NacreCraft.Registry.Entity entity, byte eventId)
+        => EntityEventHook?.Invoke(this, entity, eventId);
+
     //GameEventHook receives a dispatched game event; the game layer injects it because the dispatcher sits above storage
     public static Action<ServerLevel, NacreCraft.Registry.Entity?, NacreCraft.Registry.GameEvent, Vec3,
         NacreCraft.Registry.GameEvent.Context>? GameEventHook { get; set; }
@@ -88,6 +98,12 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     public void GameEvent(NacreCraft.Registry.Entity? source, NacreCraft.Registry.GameEvent gameEvent, BlockPos pos)
         => GameEvent(source, gameEvent, new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5));
 
+    //RespawnData the world respawn point used by natural spawn exclusion, maps to vanilla LevelData.RespawnData
+    public NacreCraft.Storage.RespawnData? WorldRespawnData { get; set; }
+
+    //GetAllEntities enumerates loaded entities for natural spawn bookkeeping, maps to vanilla getAllEntities
+    public virtual IEnumerable<NacreCraft.Registry.Entity> GetAllEntities() => Enumerable.Empty<NacreCraft.Registry.Entity>();
+
     //GetEntitiesOfClass entities in the area whose runtime type matches, maps to vanilla getEntitiesOfClass
     //The base level has no entity index, so a level without entity management answers empty; PersistentServerLevel overrides it
     public virtual IReadOnlyList<T> GetEntitiesOfClass<T>(AABB area, Predicate<T>? selector = null)
@@ -96,6 +112,18 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
 
     //GameTime, the total world game time
     public long GameTime { get; set; }
+
+    //EnvironmentAttributes environment attribute reader sampled by gameplay, maps to vanilla ServerLevel.environmentAttributes
+    public NacreCraft.Registry.Environment.EnvironmentAttributeReader EnvironmentAttributes { get; set; }
+        = NacreCraft.Registry.Environment.EnvironmentAttributeReader.Empty;
+
+    public virtual NacreCraft.Registry.Environment.EnvironmentAttributeReader GetEnvironmentAttributes() => EnvironmentAttributes;
+
+    //PoiManagerOrNull the point of interest store, null for levels that do not carry one
+    public virtual SimplePoiManager? PoiManagerOrNull => null;
+
+    //DifficultyName the world difficulty key, mirrors LevelData and is kept in sync by the server layer
+    public string DifficultyName { get; set; } = "normal";
 
     //WorldBorder, world border; the server assembles a save instance, and without it this is the default max-size border
     public WorldBorder WorldBorder { get; set; } = new();
@@ -252,7 +280,7 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     //Per-tick entity bounding box queries must go through it: when a position borders an unloaded chunk
     //plain GetBlockState would pull up a chunk with no ticket, which is reclaimed the same tick, so the chunk unloads and loads repeatedly
     //Every unload writes to disk and clears the chunk's block entities, so cross-tick intermediates like pistons lose their block entities
-    public BlockState? GetBlockStateIfLoaded(BlockPos pos)
+    public virtual BlockState? GetBlockStateIfLoaded(BlockPos pos)
     {
         var chunk = GetLoadedChunk(new ChunkPos(pos.X >> 4, pos.Z >> 4));
         return chunk?.GetSection(pos.Y >> 4)?.GetBlockState(pos.X & 15, pos.Y & 15, pos.Z & 15);
@@ -289,6 +317,11 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     public virtual Holder<Biome>? GetBiome(BlockPos pos)
         => GetLoadedChunk(new ChunkPos(pos.X >> 4, pos.Z >> 4))?
             .GetNoiseBiome(pos.X >> 2, pos.Y >> 2, pos.Z >> 2);
+
+    //GetHeight world surface or motion height of a column, falling back to MinBuildHeight when the chunk is not loaded
+    //Maps to vanilla LevelReader.getHeight(Heightmap.Types, x, z)
+    public virtual int GetHeight(NacreCraft.Registry.Heightmap.Types type, int x, int z)
+        => GetChunk(new ChunkPos(x >> 4, z >> 4))?.GetHeight(type, x, z) ?? MinBuildHeight;
 
     //UpdateLight, light recomputation after a block change; a no-op for levels without a light engine
     public virtual void UpdateLight(BlockPos pos) { }
@@ -627,6 +660,29 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
         return behaviour.IsSignalSource ? GetDirectSignal(pos, direction) : 0;
     }
 
+    //InvokeStepOn dispatches the standing block's stepOn at the entity's supporting cell, maps to vanilla Entity.applyEffectsFromBlocks
+    public void InvokeStepOn(NacreCraft.Registry.Entity entity)
+    {
+        if (!entity.OnGround) return;
+        var supportPos = entity.GetOnPos();
+        if (GetBlockState(supportPos) is { } state && state.Owner is IStepOnBehaviour behaviour)
+            behaviour.StepOn(this, supportPos, state, entity);
+    }
+
+    //InvokeFallOn dispatches the landing block's fallOn or settles ordinary damage, maps to vanilla Entity.checkFallDamage
+    public void InvokeFallOn(NacreCraft.Registry.Entity entity, double fallDistance)
+    {
+        var supportPos = entity.GetOnPos();
+        if (GetBlockState(supportPos) is { } state && state.Owner is IFallOnBehaviour behaviour)
+            behaviour.FallOn(this, state, supportPos, entity, fallDistance);
+        else
+            entity.CauseFallDamage(fallDistance, 1.0f);
+    }
+
+    //GetBlockBounceRestitution bounce restitution of the block at a position, maps to vanilla Block.getBounceRestitution
+    public float GetBlockBounceRestitution(BlockPos pos)
+        => GetBlockState(pos)?.Owner.BounceRestitution ?? 0f;
+
     //CheckInsideBlocks dispatches the entity-inside-block callback for the blocks this entity now covers, maps to vanilla Entity.checkInsideBlocks
     //Reached from the entity's own movement, so it runs once per move rather than once per level tick
     public void CheckInsideBlocks(NacreCraft.Registry.Entity entity)
@@ -651,8 +707,25 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
                 {
                     var pos = new BlockPos(x, y, z);
                     var state = GetBlockStateIfLoaded(pos);
-                    if (state?.Owner is IEntityInsideBehaviour behaviour)
+                    if (state is null) continue;
+                    var owner = state.Value.Owner;
+                    var inside = true;
+                    if (entity is not null && owner is IEntityInsideCollisionShapeProvider shapeProvider)
+                    {
+                        var insideShape = shapeProvider.GetEntityInsideCollisionShape(
+                            state.Value, this as BlockGetter, pos, entity);
+                        //An empty inside shape falls back to the full cell, matching the vanilla portal/web/powder-snow handling
+                        if (!insideShape.IsEmpty)
+                        {
+                            var shapeBox = insideShape.Move(pos.X, pos.Y, pos.Z).Bounds()
+                                .Inflate(1.0E-3, 1.0E-3, 1.0E-3);
+                            inside = shapeBox.Intersects(box);
+                        }
+                    }
+                    if (inside && owner is IEntityInsideBehaviour behaviour)
                         behaviour.OnEntityInside(this, pos, state.Value, entity);
+                    //The entity-level hook is what advancement triggers listen to; it runs once per occupied block like vanilla onInsideBlock
+                    if (inside) entity?.OnInsideBlock(state.Value);
                 }
     }
 

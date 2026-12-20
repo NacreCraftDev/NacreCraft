@@ -60,6 +60,33 @@ public class SimpleContainer : Container
 
     public bool CanPlaceItem(int slot, ItemStack stack) => true;
 
+    //CountItem counts every stack of the given item in the container, maps to vanilla countItem
+    public int CountItem(NacreCraft.Registry.Item item)
+    {
+        var count = 0;
+        foreach (var stack in _items)
+            if (!stack.IsEmpty() && ReferenceEquals(stack.GetItem(), item))
+                count += stack.GetCount();
+        return count;
+    }
+
+    //RemoveItemType removes up to count items of the given type, maps to vanilla removeItemType
+    public void RemoveItemType(NacreCraft.Registry.Item item, int count)
+    {
+        if (count <= 0) return;
+        for (var i = 0; i < _items.Length && count > 0; i++)
+        {
+            var stack = _items[i];
+            if (stack.IsEmpty() || !ReferenceEquals(stack.GetItem(), item)) continue;
+            var removed = Math.Min(count, stack.GetCount());
+            RemoveItem(i, removed);
+            count -= removed;
+        }
+    }
+
+    //AddItem inserts a stack into this container and returns the remainder, maps to vanilla addItem
+    public ItemStack AddItem(ItemStack stack) => ContainerHelper.AddItem(this, stack);
+
     public void SetChanged() => Changed?.Invoke(this);
 
     //Changed content change event, subscribed by the menu

@@ -52,7 +52,11 @@ public sealed class MappableRingBuffer : IDisposable
     public void Rotate()
     {
         _fences[_current]?.Dispose();
-        _fences[_current] = RenderSystem.GetDevice().CreateCommandEncoder().CreateFence();
+        //The fence is independent of the encoder; dispose the encoder so its command buffer is not leaked every frame
+        using (var encoder = RenderSystem.GetDevice().CreateCommandEncoder())
+        {
+            _fences[_current] = encoder.CreateFence();
+        }
         _current = (_current + 1) % BufferCount;
     }
 

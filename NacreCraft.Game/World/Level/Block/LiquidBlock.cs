@@ -1,3 +1,7 @@
+using NacreCraft.Codec;
+using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -10,7 +14,7 @@ namespace NacreCraft.Game.World.Level.Block;
 //LiquidBlock fluid block, maps to vanilla net.minecraft.world.level.block.LiquidBlock
 //The block state level 0-15 maps one-to-one with fluid states: 0 is source, 1-7 decrease stepwise, 8 is falling, 9-15 are never produced
 //Fluid tick scheduling enters here; placement and neighbor changes must schedule the tick, otherwise poured water will not move
-public abstract class LiquidBlock : BlockBehaviour
+public abstract class LiquidBlock : BlockBehaviour, BucketPickup
 {
     //LevelProperty block state fluid level 0-15, maps to vanilla LiquidBlock.LEVEL
     public static readonly IntegerProperty LevelProperty = new("level", 0, 15);
@@ -54,12 +58,18 @@ public abstract class LiquidBlock : BlockBehaviour
 
     //OnPlace schedules the fluid tick after placement, maps to vanilla onPlace
     public override void OnPlace(ServerLevel level, BlockPos pos, BlockState state, BlockState oldState, bool movedByPiston)
-        => ScheduleFluidTick(level, pos, state);
+    {
+        ScheduleFluidTick(level, pos, state);
+        TryScheduleBubbleColumn(level, pos, state);
+    }
 
     //NeighborChanged reschedules the fluid tick after a neighbor changes, maps to vanilla neighborChanged
     public override void NeighborChanged(ServerLevel level, BlockPos pos, BlockState state,
         NacreCraft.Registry.Block changedBlock, bool movedByPiston)
-        => ScheduleFluidTick(level, pos, state);
+    {
+        ScheduleFluidTick(level, pos, state);
+        TryScheduleBubbleColumn(level, pos, state);
+    }
 
     //UpdateShape reschedules the fluid tick when itself or a neighbor is a source, maps to vanilla updateShape
     //A cell next to a source must be watched every tick; missing a single schedule stops the flow
@@ -69,11 +79,48 @@ public abstract class LiquidBlock : BlockBehaviour
         var fluidState = GetFluidState(state);
         if (fluidState.IsSource || neighbourState.FluidState.IsSource)
             level.ScheduleTick(pos, fluidState.Type, _fluid.GetTickDelay(level));
+        if (directionToNeighbour == Direction.Down)
+            TryScheduleBubbleColumn(level, pos, state);
         return state;
     }
 
-    //Tick the block's own scheduled tick; vanilla maintains bubble columns here, bubble columns are not implemented, left empty
-    public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random) { }
+    //ShouldBubbleColumnOccupy whether this water source can become a bubble column when supported below
+    private static bool ShouldBubbleColumnOccupy(BlockState state)
+    {
+        var fluid = state.FluidState;
+        return fluid.IsWater && fluid.IsSource && fluid.IsFull;
+    }
+
+    //TryScheduleBubbleColumn schedules the bubble refresh tick when the block below enables a column, maps to vanilla tryScheduleBubbleBlockColumn
+    private void TryScheduleBubbleColumn(ServerLevel level, BlockPos pos, BlockState state)
+    {
+        if (!ShouldBubbleColumnOccupy(state)) return;
+        var belowState = level.GetBlockState(pos.Offset(Direction.Down));
+        if (belowState is { } below && BubbleColumnBlock.EnablesColumn(below))
+            level.ScheduleTick(pos, this, 20);
+    }
+
+    //Tick maintains the bubble column for a supported water source, maps to vanilla tick
+    public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+    {
+        if (!ShouldBubbleColumnOccupy(state)) return;
+        var belowState = level.GetBlockState(pos.Offset(Direction.Down)) ?? Blocks.AIR.DefaultBlockState;
+        BubbleColumnBlock.UpdateColumn(Blocks.GetBlock("bubble_column"), level, pos, belowState);
+    }
+
+    //PickupBlock a source fluid block gives its bucket and turns into air; flowing levels give nothing, maps to vanilla pickupBlock
+    public ItemStack PickupBlock(LivingEntity? user, ServerLevel level, BlockPos pos, BlockState state)
+    {
+        if (state.GetValue(LevelProperty) != 0) return ItemStack.Empty;
+        level.SetBlock(pos, Blocks.AIR.DefaultBlockState, 11);
+        var bucket = _fluid.GetBucket();
+        return bucket is null
+            ? ItemStack.Empty
+            : new ItemStack(bucket.BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
+    }
+
+    //GetPickupSound uses the fluid's own pickup sound, maps to vanilla getPickupSound
+    public Optional<SoundEvent> GetPickupSound() => _fluid.GetPickupSound();
 
     //ScheduleFluidTick schedules the fluid tick when it should spread, maps to the vanilla shouldSpreadLiquid check plus scheduleTick
     private void ScheduleFluidTick(ServerLevel level, BlockPos pos, BlockState state)

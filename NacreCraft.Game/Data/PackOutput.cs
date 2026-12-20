@@ -26,6 +26,13 @@ public sealed class PackOutput(string outputFolder)
 
     public PathProvider CreatePathProvider(Target target, string kind) => new(this, target, kind);
 
+    //Registry element and tag paths match vanilla data/<namespace>/<registry path>/...
+    public PathProvider CreateRegistryElementsPathProvider(Identifier registryId)
+        => CreatePathProvider(Target.DATA_PACK, registryId.Path);
+
+    public PathProvider CreateRegistryTagsPathProvider(Identifier registryId)
+        => CreatePathProvider(Target.DATA_PACK, "tags/" + registryId.Path);
+
     public sealed class PathProvider(PackOutput output, Target target, string kind)
     {
         private readonly string _root = output.GetOutputFolder(target);
@@ -39,6 +46,6 @@ public sealed class PackOutput(string outputFolder)
         public string Json<T>(ResourceKey<T> element) where T : class => Json(element.Identifier);
 
         private string Resolve(Identifier relative)
-            => Path.Combine(_root, relative.Path.Replace('/', Path.DirectorySeparatorChar));
+            => Path.Combine(_root, relative.Namespace, relative.Path.Replace('/', Path.DirectorySeparatorChar));
     }
 }

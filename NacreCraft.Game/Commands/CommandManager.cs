@@ -91,6 +91,7 @@ public sealed class CommandManager
         RegisterRide();
         RegisterSummon();
         RegisterTrigger();
+        RegisterTest();
         RegisterWardenSpawnTracker();
         RegisterSpawnArmorTrims();
         RegisterServerPack();
@@ -259,6 +260,13 @@ public sealed class CommandManager
     //RequirePlayer gets the player command source; this project has no console/command block source yet
     private static ServerCommandSource? RequirePlayer(CommandContext<CommandSourceStack> context)
         => context.GetSource() as ServerCommandSource;
+
+    //RegisterTest registers /test and ensures the GameTest framework registries are populated
+    private void RegisterTest()
+    {
+        NacreCraft.Game.GameTest.Framework.TestRegistries.Bootstrap();
+        NacreCraft.Game.GameTest.Framework.TestCommand.Register(_dispatcher);
+    }
 
     //RegisterGameMode registers /gamemode via the vanilla-named command class
     private void RegisterGameMode()

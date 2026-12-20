@@ -233,6 +233,8 @@ public static class ServerMain
         GameBootstrap.BootstrapAfterDataLoad();
         //9.1 Structure template manager injection, must come after the structure series is loaded, otherwise it cannot get the loaded jigsaw structure instances
         GameBootstrap.InjectStructureTemplates(resourceManager);
+        //GameTest registries must be populated before the built-in registries freeze
+        NacreCraft.Game.GameTest.Framework.TestRegistries.Bootstrap();
         BootstrapClass.BootStrap();
         BootMark("freeze");
 

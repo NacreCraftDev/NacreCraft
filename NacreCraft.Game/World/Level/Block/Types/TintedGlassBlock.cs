@@ -1,14 +1,16 @@
-using NacreCraft.Primitives;
+using NacreCraft.Registry.State;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//TintedGlassBlock block type, maps to vanilla net.minecraft.world.level.block.TintedGlassBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class TintedGlassBlock : BlockBehaviour
+//TintedGlassBlock tinted glass block, maps to vanilla net.minecraft.world.level.block.TintedGlassBlock
+//A transparent block that blocks all light, neither letting sky light through nor transmitting block light
+public class TintedGlassBlock : TransparentBlock
 {
-    private readonly string _name;
+    public TintedGlassBlock(string name) : base(name) { }
 
-    public TintedGlassBlock(string name) => _name = name;
+    //PropagatesSkylightDown tinted glass blocks sky light completely, maps to vanilla propagatesSkylightDown
+    public override bool PropagatesSkylightDown(BlockState state) => false;
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    //GetLightDampening tinted glass attenuates all light to zero, maps to vanilla getLightDampening
+    public override int GetLightDampening(BlockState state) => 15;
 }

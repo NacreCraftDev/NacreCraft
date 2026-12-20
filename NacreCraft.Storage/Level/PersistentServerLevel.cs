@@ -51,6 +51,8 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
     //PoiManager, point of interest lookup, maps to vanilla ServerLevel.getPoiManager
     public SimplePoiManager PoiManager => _poiManager;
 
+    public override SimplePoiManager? PoiManagerOrNull => _poiManager;
+
     //IsVillage whether the position belongs to a village, maps to vanilla ServerLevel.isVillage
     public bool IsVillage(BlockPos pos) => _poiManager.SectionsToVillage(pos) <= 1;
 
@@ -63,6 +65,8 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
 
     //Entities, a read-only view of the level's visible entities, for external diagnostics
     public IEnumerable<NacreCraft.Registry.Entity> Entities => _entityManager.Visible;
+
+    public override IEnumerable<NacreCraft.Registry.Entity> GetAllEntities() => _entityManager.Visible;
 
     //EntityLookup, the visible entity section index entry point so the business layer can take entities by AABB range
     public EntityLookup EntityLookup => _entityManager.VisibleLookup;
@@ -373,7 +377,9 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
     public override bool AddEntity(NacreCraft.Registry.Entity entity)
     {
         AttachEntity(entity);
-        return _entityManager.AddEntity(entity);
+        if (!_entityManager.AddEntity(entity)) return false;
+        entity.OnAddedToLevel(this);
+        return true;
     }
 
     //GetEntity looks up an entity by uuid, maps to vanilla Level.getEntity(uuid)

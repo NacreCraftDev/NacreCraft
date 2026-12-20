@@ -1,6 +1,7 @@
 using NacreCraft.Client.Color.Block;
 using NacreCraft.Client.Render.Model;
 using NacreCraft.Client.Render.Model.Sprite;
+using NacreCraft.Client.Render.World;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -44,6 +45,16 @@ public sealed class FluidStateModelSet
             [Fluids.Lava] = lava,
             [Fluids.FlowingLava] = lava
         };
+    }
+
+    //Create builds the live set plus a missing fallback from the shared material baker
+    public static FluidStateModelSet Create(MaterialBaker materials)
+    {
+        var models = Bake(materials);
+        var name = new FluidModelName();
+        var missing = materials.Get(new Material(Identifier.WithDefaultNamespace("missingno")), name);
+        var missingModel = new FluidModel(ChunkSectionLayer.Solid, missing, missing, null, null);
+        return new FluidStateModelSet(models, missingModel);
     }
 
     public FluidModel Get(FluidState state)

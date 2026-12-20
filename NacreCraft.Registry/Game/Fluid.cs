@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Registry.State;
 
 namespace NacreCraft.Registry;
@@ -62,4 +63,10 @@ public abstract class Fluid
 
     //GetFogType the fog rendered while inside this fluid, maps to vanilla getFogType
     public virtual FogType GetFogType() => FogType.Atmospheric;
+
+    //GetPickupSound the sound played when a bucket picks up this fluid, maps to vanilla getPickupSound
+    public virtual Optional<SoundEvent> GetPickupSound() => Optional<SoundEvent>.Empty();
+
+    //GetBucket the bucket item carrying this fluid, maps to vanilla getBucket
+    public virtual Item? GetBucket() => BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("air"));
 }

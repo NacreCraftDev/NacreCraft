@@ -106,8 +106,8 @@ public sealed class ClientPacketState
     public int DebugValues { get; set; }
     public object? GameTestHighlight { get; set; }
     public readonly List<ClientboundMapItemDataPacket> MapData = new();
-    public readonly List<SoundEventRecord> Sounds = new();
     public readonly List<ParticleEventRecord> Particles = new();
+    public readonly List<ExplosionEventRecord> Explosions = new();
     public WorldBorderState Border { get; } = new();
     public object? Tags { get; set; }
     public object? Recipes { get; set; }
@@ -158,7 +158,12 @@ public sealed class ClientPacketState
     public readonly record struct SoundEventRecord(SoundEvent Sound, SoundSource Source,
         double X, double Y, double Z, float Volume, float Pitch, long Seed, int EntityId);
 
-    //ParticleEventRecord one received particle burst, kept for the future particle subsystem
+    //ParticleEventRecord one received particle burst, consumed by the client particle engine
     public readonly record struct ParticleEventRecord(double X, double Y, double Z, float XDist, float YDist,
         float ZDist, float MaxSpeed, int Count, bool OverrideLimiter, bool AlwaysShow, object? Particle);
+
+    //ExplosionEventRecord one received explosion packet, consumed for explosion particles and client state
+    public readonly record struct ExplosionEventRecord(double X, double Y, double Z, float Radius, int BlockCount,
+        bool HasKnockback, double KnockbackX, double KnockbackY, double KnockbackZ, object? ExplosionParticle,
+        object? ExplosionSound, object? BlockParticles);
 }

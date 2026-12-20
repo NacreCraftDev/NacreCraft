@@ -77,6 +77,9 @@ public abstract class GuiControl : IDisposable, ILayoutElement
         set { _enabled = value; MarkDirty(); }
     }
 
+    //Refresh invalidates a cached render after a plain auto-property change, used by dynamic list icons
+    public void Refresh() => MarkDirty();
+
     //MarkDirty marks itself dirty and propagates up the parent chain, stopping at an already-dirty ancestor
     //A dirty ancestor means the whole tree will re-Render, so the subtree needs no further marking
     //GuiContainer override additionally propagates down to invalidate child caches
@@ -133,6 +136,10 @@ public abstract class GuiControl : IDisposable, ILayoutElement
     public event EventHandler<MouseEventArgs>? MouseUp;
     public event EventHandler<MouseEventArgs>? MouseClick;
     public event EventHandler<MouseEventArgs>? MouseMove;
+    //MouseWheel vertical wheel delta; scrollable containers override OnMouseWheel directly
+    public event EventHandler<int>? MouseWheel;
+    //Tooltip short help text shown after hovering for the window's tooltip delay
+    public string? Tooltip { get; set; }
     public event EventHandler<MouseEventArgs>? MouseEnter;
     public event EventHandler<MouseEventArgs>? MouseLeave;
     public event EventHandler<KeyEventArgs>? KeyDown;
@@ -170,6 +177,12 @@ public abstract class GuiControl : IDisposable, ILayoutElement
     protected internal virtual void OnMouseUp(MouseEventArgs e) => MouseUp?.Invoke(this, e);
     protected internal virtual void OnMouseClick(MouseEventArgs e) => MouseClick?.Invoke(this, e);
     protected internal virtual void OnMouseMove(MouseEventArgs e) => MouseMove?.Invoke(this, e);
+    protected internal virtual void OnMouseWheel(int delta)
+    {
+        MouseWheel?.Invoke(this, delta);
+        //Scroll events bubble so a list container can consume a wheel over any of its rows
+        Parent?.OnMouseWheel(delta);
+    }
     protected internal virtual void OnMouseEnter(MouseEventArgs e) => MouseEnter?.Invoke(this, e);
     protected internal virtual void OnMouseLeave(MouseEventArgs e) => MouseLeave?.Invoke(this, e);
     protected internal virtual void OnKeyDown(KeyEventArgs e) => KeyDown?.Invoke(this, e);

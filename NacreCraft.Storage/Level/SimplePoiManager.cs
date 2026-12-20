@@ -58,6 +58,39 @@ public sealed class SimplePoiManager : PoiManager
     public IReadOnlyList<PoiRecord> GetInChunk(ChunkPos pos)
         => GetSection(pos)?.GetAll().ToList() ?? (IReadOnlyList<PoiRecord>)Array.Empty<PoiRecord>();
 
+    //FindAll every POI matching the predicate within the radius, maps to the filtered scan of vanilla PoiManager
+    public IReadOnlyList<PoiRecord> FindAll(Predicate<PoiType> predicate, BlockPos center, int radius)
+    {
+        var results = new List<PoiRecord>();
+        var radiusSqr = (double)radius * radius;
+        var minChunkX = (center.X - radius) >> 4;
+        var maxChunkX = (center.X + radius) >> 4;
+        var minChunkZ = (center.Z - radius) >> 4;
+        var maxChunkZ = (center.Z + radius) >> 4;
+        for (var chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+        for (var chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+        {
+            var section = GetSection(new ChunkPos(chunkX, chunkZ));
+            if (section is null) continue;
+            foreach (var record in section.GetAll())
+            {
+                if (!predicate(record.Type)) continue;
+                var dx = record.Pos.X - center.X;
+                var dy = record.Pos.Y - center.Y;
+                var dz = record.Pos.Z - center.Z;
+                if (dx * dx + dy * dy + dz * dz > radiusSqr) continue;
+                results.Add(record);
+            }
+        }
+        return results;
+    }
+
+    //FindClosest the nearest matching POI within the radius, null when none exists
+    public PoiRecord? FindClosest(Predicate<PoiType> predicate, BlockPos center, int radius)
+        => FindAll(predicate, center, radius)
+            .OrderBy(record => record.Pos.AsVec3i().DistSqr(center.AsVec3i()))
+            .FirstOrDefault();
+
     //SectionsToVillage distance in sections to the nearest village, maps to vanilla PoiManager.sectionsToVillage
     //NC does not model village place types yet, so no position is ever part of a village
     public int SectionsToVillage(BlockPos pos) => int.MaxValue;

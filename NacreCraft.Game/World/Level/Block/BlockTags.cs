@@ -209,6 +209,27 @@ public static class BlockTags
     //GeodeInvalidBlocks blocks a geode must not carve into, maps to vanilla geode_invalid_blocks
     public static readonly TagKey<NacreCraft.Registry.Block> GeodeInvalidBlocks = Create("geode_invalid_blocks");
 
+    //EdibleForSheep blocks sheep eat, maps to vanilla edible_for_sheep
+    public static readonly TagKey<NacreCraft.Registry.Block> EdibleForSheep = Create("edible_for_sheep");
+
+    //BatsSpawnableOn blocks bats may hang from, maps to vanilla bats_spawnable_on
+    public static readonly TagKey<NacreCraft.Registry.Block> BatsSpawnableOn = Create("bats_spawnable_on");
+
+    //AnimalsSpawnableOn blocks animals may spawn on, maps to vanilla animals_spawnable_on
+    public static readonly TagKey<NacreCraft.Registry.Block> AnimalsSpawnableOn = Create("animals_spawnable_on");
+
+    //PreventMobSpawningInside blocks that block mob spawning inside them, maps to vanilla prevent_mob_spawning_inside
+    public static readonly TagKey<NacreCraft.Registry.Block> PreventMobSpawningInside = Create("prevent_mob_spawning_inside");
+
+    //Leaves all leaf blocks, maps to vanilla leaves
+    public static readonly TagKey<NacreCraft.Registry.Block> Leaves = Create("leaves");
+
+    //EndermanHoldable blocks endermen may pick up, maps to vanilla enderman_holdable
+    public static readonly TagKey<NacreCraft.Registry.Block> EndermanHoldable = Create("enderman_holdable");
+
+    //StriderWarmBlocks blocks that warm striders standing in or on them, maps to vanilla strider_warm_blocks
+    public static readonly TagKey<NacreCraft.Registry.Block> StriderWarmBlocks = Create("strider_warm_blocks");
+
     //Create builds the key from the vanilla block tag path
     private static TagKey<NacreCraft.Registry.Block> Create(string path)
         => TagKey<NacreCraft.Registry.Block>.Create(Registries.BLOCK,

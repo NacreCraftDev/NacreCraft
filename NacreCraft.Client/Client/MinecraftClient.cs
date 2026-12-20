@@ -10,10 +10,15 @@ using NacreCraft.Client.Language;
 using NacreCraft.Client.Telemetry;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Client.Render;
+using NacreCraft.Client.Render.Particle;
 using NacreCraft.Client.Render.Atlas;
 using NacreCraft.Client.Render.Entity;
 using NacreCraft.Client.Render.Model;
+using NacreCraft.Client.Render.Block;
 using NacreCraft.Client.Render.World;
+using NacreCraft.Client.Sounds;
+using NacreCraft.Client.Input;
+using NacreCraft.Client.Network.Protocol.Game;
 using NacreCraft.Client.Gui;
 using NacreCraft.Client.Gui.Screens;
 using NacreCraft.Game;
@@ -83,6 +88,26 @@ public sealed class MinecraftClient : IDisposable
     //_lastPlayerTickCount last world tick the local player physics ran on, so physics follows the 20 Hz world tick rather than the frame rate
     private long _lastPlayerTickCount;
     private readonly CancellationTokenSource _shutdownCts = new();
+    //_sounds sound registry and OpenAL playback; null when OpenAL is unavailable
+    private SoundManager? _sounds;
+    //_mouseCaptured mirror of the cursor mode the game asked the window for, updated on the tick thread
+    private bool _mouseCaptured;
+    //_windowFocused false while another application owns the keyboard; mouse look and held keys are released then
+    private bool _windowFocused = true;
+    //Look deltas accumulate on the render thread and are consumed by the tick thread, like vanilla MouseHandler
+    private readonly object _lookLock = new();
+    private float _pendingLookYaw;
+    private float _pendingLookPitch;
+    //Sound packets arrive on the network thread; the tick thread resolves entity positions and the render thread stops
+    private readonly ConcurrentQueue<ClientPacketState.SoundEventRecord> _pendingSoundPackets = new();
+    private readonly ConcurrentQueue<(NacreCraft.Registry.Identifier? Name, NacreCraft.Registry.SoundSource? Source)> _pendingSoundStops = new();
+    //Particle/explosion/entity-effect packets arrive on the network thread and are drained on the tick thread
+    private readonly ConcurrentQueue<ClientPacketState.ParticleEventRecord> _pendingParticles = new();
+    private readonly ConcurrentQueue<ClientPacketState.ExplosionEventRecord> _pendingExplosions = new();
+    private readonly ConcurrentQueue<(int EntityId, byte EventId)> _pendingEntityEffects = new();
+    private readonly ParticleEngine _particles = new();
+    //_input held-key state feeding LocalPlayer movement
+    private readonly InputState _input = new();
     //SleepBudgetMillis per-frame sleep budget; tests set 0 to speed up, production uses the 16ms default
     private int _sleepBudgetMillis = TargetFrameMillis;
     //GpuApp nullable; null runs Headless mode for server integration and GPU-less tests
@@ -120,6 +145,12 @@ public sealed class MinecraftClient : IDisposable
     //GameConfig client config, the options.txt load result
     public GameConfig Config { get; }
 
+    //Packs the resource pack repository, exposed to the resource-pack selection screen
+    public PackRepository? Packs => _packRepository;
+
+    //CurrentScreen the active screen, used by input state to pause movement under menus
+    public Screen? CurrentScreen => _screens?.Current;
+
     //Player local player entity, owns the client movement physics and the position packets; HUD and game logic read Health/Food/Pos etc.
     public LocalPlayer Player { get; }
 
@@ -148,6 +179,9 @@ public sealed class MinecraftClient : IDisposable
     //Level client world chunk data source, for diagnostics
     public ClientLevel Level => _level;
 
+    //Sounds client sound manager, null when audio initialization failed; exposed for screens and gameplay code
+    public SoundManager? Sounds => _sounds;
+
     //SetScreen switches screens, delegated to ScreenManager; null means close the current screen
     public void SetScreen(Screen? screen) => _screens?.SetScreen(screen);
 
@@ -160,6 +194,7 @@ public sealed class MinecraftClient : IDisposable
     public MinecraftClient(GameConfig config, VulkanGuiApp? gpuApp = null, Connection? connection = null, ReloadableServerResources? rsr = null, ResourceManager? resourceManager = null, ClientLanguage? language = null, PackRepository? packRepository = null)
     {
         Config = config;
+        KeyBindings.Load();
         _gpuApp = gpuApp;
         _connection = connection;
         //The local player binds itself to the client level through AttachEntity, which is what gives it collisions
@@ -179,12 +214,37 @@ public sealed class MinecraftClient : IDisposable
             gpuApp.SwapchainRecreated += () => _screens.Resized();
             //Raw key and mouse events must reach the screen manager; a missed subscription would prevent Esc/F3/number keys/Q and mouse clicks from reaching a Screen
             gpuApp.RawKeyDown += _screens.HandleRawKeyDown;
+            gpuApp.RawKeyDown += _input.KeyDown;
+            gpuApp.RawKeyUp += _input.KeyUp;
             gpuApp.RawMouseDown += _screens.HandleRawMouseDown;
             gpuApp.RawMouseUp += _screens.HandleRawMouseUp;
             gpuApp.RawMouseMove += _screens.HandleRawMouseMove;
+            //Mouse look deltas only arrive while the cursor is captured; focus loss releases the capture
+            gpuApp.RawMouseDelta += OnMouseDelta;
+            gpuApp.FocusChanged += OnWindowFocusChanged;
+        }
+        //Menu feedback and world sounds share one OpenAL device; a missing audio device must not stop the client
+        //NC_DISABLE_UI_SOUND isolates audio from GPU crashes during diagnostics
+        if (gpuApp is not null && Environment.GetEnvironmentVariable("NC_DISABLE_UI_SOUND") != "1")
+        {
+            try
+            {
+                _sounds = new SoundManager(_resourceManager);
+                GuiButton.ClickSound = _sounds.PlayUiClick;
+                GuiButton.HoverSound = _sounds.PlayUiHover;
+                ClientGamePacketListenerImpl.SoundReceived += OnSoundReceived;
+                ClientGamePacketListenerImpl.SoundStopped += OnSoundStopped;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"Sound initialization failed: {ex.Message}");
+            }
         }
         //The world render chain is built by the startup loading stage rather than a swapchain event, so the loading
         //overlay has real work to show; EnsureWorldRenderer stays idempotent for callers that run it more than once
+        ClientGamePacketListenerImpl.ParticleReceived += OnParticleReceived;
+        ClientGamePacketListenerImpl.ExplosionReceived += OnExplosionReceived;
+        ClientGamePacketListenerImpl.EntityEffectReceived += OnEntityEffectReceived;
         Current = this;
     }
 
@@ -222,11 +282,14 @@ public sealed class MinecraftClient : IDisposable
                 _gpuApp.SetLightmap(_lightTexture);
                 Log.Info($"Block texture atlas built sprite={sprites.Count}");
             }
+            NacreCraft.Client.Render.Entity.EquipmentAssets.Reload(_resourceManager);
             var loader = new BlockModelLoader(_resourceManager);
             var baker = new BlockModelBaker(atlas ?? PlaceholderAtlas);
             var mapper = new BlockStateModelMapper(_resourceManager, loader, baker);
             //Inject the light sampler; mesh vertex light attributes fetch chunk light from ClientLevel
-            var builder = new ChunkMeshBuilder(mapper, new ChunkLightSampler(_level));
+            var fluidRenderer = new FluidRenderer(FluidStateModelSet.Create(baker.Materials));
+            var fluidView = new ClientFluidBlockView(_level);
+            var builder = new ChunkMeshBuilder(mapper, new ChunkLightSampler(_level), fluidRenderer, fluidView);
             //The device constructor exposes GpuBufferPool.Device, which RenderRegion needs for its staging uploads
             var pool = new GpuBufferPool(_gpuApp.Device);
             //Keep mesh building well below the render thread's core budget; fourteen normal-priority workers
@@ -239,15 +302,16 @@ public sealed class MinecraftClient : IDisposable
             //The entity render dispatcher is created along with world rendering
             //Dropped items hold their own model mapper instance; the background mesh-building thread already uses that mapper's cache dictionary, and sharing it would cause concurrent reads/writes
             var entityDispatcher = new EntityRenderDispatcher(pool, _gpuApp.Device);
-            entityDispatcher.Register(EntityTypes.ITEM.Id.ToString(),
-                new ItemEntityRenderer(new BlockStateModelMapper(_resourceManager, loader, baker)));
+            EntityRenderers.RegisterBuiltin(entityDispatcher,
+                new BlockStateModelMapper(_resourceManager, loader, baker));
             if (Environment.GetEnvironmentVariable("NC_DEBUG_ENTITIES") == "1")
                 entityDispatcher.Register("nc:debug_quad", new NacreCraft.Client.Render.Entity.DebugQuadRenderer());
             _worldRenderer.EntityDispatcher = entityDispatcher;
             //The moving block pass holds its own model mapper and mesh builder; the background mesh-building thread already uses that mapper's cache dictionary
             _worldRenderer.MovingBlocks = new MovingBlockRenderer(_level,
                 new ChunkMeshBuilder(new BlockStateModelMapper(_resourceManager, loader, baker),
-                    new ChunkLightSampler(_level)), pool);
+                    new ChunkLightSampler(_level), fluidRenderer, fluidView), pool);
+            _worldRenderer.Particles = _particles;
             _gpuApp.SetLevelRenderer(_worldRenderer);
             Log.Info("World render pipeline created");
         }
@@ -311,6 +375,26 @@ public sealed class MinecraftClient : IDisposable
                 }
             },
             onFailed: reason => Log.Error($"Failed to connect to server {reason}"));
+    }
+
+    //SaveOptions writes the current GameConfig so options screens take effect on the next launch
+    public void SaveOptions() => Config.Save(AppPaths.OptionsPath);
+
+    //DisconnectToTitle closes the play connection and returns to the main menu
+    //The world renderer keeps its last chunks until the next connection replaces them, matching the current
+    //single-world client lifecycle; the connection and telemetry session are ended immediately
+    public void DisconnectToTitle()
+    {
+        if (_connection is { } connection)
+        {
+            connection.Disconnect("Disconnected");
+            _connection = null;
+        }
+        Player.Connection = null;
+        _sounds?.StopAll();
+        _worldTelemetry?.OnDisconnect();
+        _worldTelemetry = null;
+        SubmitGui(() => _screens?.SetScreen(new TitleScreen()));
     }
 
     //Running whether currently in the main loop
@@ -417,6 +501,8 @@ public sealed class MinecraftClient : IDisposable
     {
         //GUI textures and fonts come from packs too, so their caches go first
         _gpuApp?.ReloadResources();
+        //sounds.json is pack data as well; rebuilding the registry also drops decoded buffers from the old packs
+        _sounds?.Reload();
         _screens?.RebuildCurrent();
     }
 
@@ -457,7 +543,21 @@ public sealed class MinecraftClient : IDisposable
             Log.Info($"MinecraftClient window-driven mode started render distance {Config.RenderDistance} FOV {Config.Fov}");
             //The title screen goes up first and the loading overlay covers it, which is the order vanilla uses
             //The overlay then fades out onto an already built screen instead of revealing the empty background first
-            _screens?.SetScreen(new TitleScreen());
+            //NC_START_SCREEN is a development shortcut for opening one menu directly during UI work
+            Screen startScreen = Environment.GetEnvironmentVariable("NC_START_SCREEN") switch
+            {
+                "multiplayer" => new MultiplayerScreen(),
+                "options" => new OptionsScreen(),
+                "video" => new VideoSettingsScreen(),
+                "sound" => new SoundSettingsScreen(),
+                "controls" => new ControlsScreen(),
+                "keybindings" => new KeyBindingsScreen(),
+                "resourcepacks" => new ResourcePacksScreen(),
+                "language" => new LanguageScreen(),
+                "game" => new GameScreen(),
+                _ => new TitleScreen()
+            };
+            _screens?.SetScreen(startScreen);
             _screens?.SetOverlay(CreateStartupOverlay());
             _gpuApp.FrameTick += OnGameTick;
             _gpuApp.GuiTick += OnGuiTick;
@@ -501,6 +601,119 @@ public sealed class MinecraftClient : IDisposable
     //The GUI is not touched here, so the tick rate never gates how often the picture changes
     private void OnGameTick(double delta) => GameTick(delta);
 
+    //IsGameInputActive true while the game screen owns input with no overlay covering it
+    private bool IsGameInputActive => _screens is { Overlay: null } && _screens.Current is GameScreen;
+
+    //ApplyMouseCapture keeps the cursor mode in sync with the active screen and window focus
+    //Releasing also drops held keys, so returning from a menu does not resume stale movement
+    private void ApplyMouseCapture()
+    {
+        //Poll the real window focus instead of trusting only the focus callback; a background window must never hold the cursor
+        var focused = _gpuApp?.IsWindowFocused ?? _windowFocused;
+        _windowFocused = focused;
+        var capture = IsGameInputActive && focused;
+        if (capture == _mouseCaptured) return;
+        _mouseCaptured = capture;
+        if (!capture) _input.Clear();
+        _gpuApp?.SetMouseCaptured(capture);
+    }
+
+    //OnMouseDelta applies raw look movement to the local player, using the vanilla sensitivity curve
+    //NC's 0.1..2.0 slider maps 1.0 to vanilla's default 0.5; dx turns and dy pitches, with down meaning look down
+    private void OnMouseDelta(int dx, int dy)
+    {
+        if (!IsGameInputActive || Player is null) return;
+        var sensitivity = Math.Clamp(Config.MouseSensitivity * 0.5f, 0f, 1f);
+        var curve = sensitivity * 0.6f + 0.2f;
+        var scale = curve * curve * curve * 8f * 0.15f;
+        lock (_lookLock)
+        {
+            _pendingLookYaw += dx * scale;
+            //Screen-space Y grows downward and so does vanilla XRot, so a downward move increases pitch
+            _pendingLookPitch += dy * scale;
+        }
+    }
+
+    //ConsumePendingLook applies the accumulated mouse movement on the tick thread
+    private void ConsumePendingLook()
+    {
+        float yaw, pitch;
+        lock (_lookLock)
+        {
+            yaw = _pendingLookYaw;
+            pitch = _pendingLookPitch;
+            _pendingLookYaw = 0f;
+            _pendingLookPitch = 0f;
+        }
+        if (yaw != 0f || pitch != 0f) Player.AddRotation(yaw, pitch);
+    }
+
+    //OnWindowFocusChanged records focus; the next tick releases or reacquires the captured cursor
+    private void OnWindowFocusChanged(bool focused) => _windowFocused = focused;
+
+    //OnSoundReceived only queues the packet; the network thread must not touch the level or OpenAL
+    private void OnSoundReceived(NacreCraft.Client.Network.Protocol.Game.ClientPacketState.SoundEventRecord record)
+        => _pendingSoundPackets.Enqueue(record);
+
+    //OnSoundStopped queues a server stop command for the render thread
+    private void OnSoundStopped(NacreCraft.Registry.Identifier? name, NacreCraft.Registry.SoundSource? source)
+        => _pendingSoundStops.Enqueue((name, source));
+
+    //DrainSoundPackets resolves entity-bound sounds on the tick thread and hands playback to the sound manager
+    private void DrainSoundPackets()
+    {
+        while (_pendingSoundPackets.TryDequeue(out var record))
+        {
+            if (_sounds is null) continue;
+            var position = new NacreCraft.Primitives.Vec3(record.X, record.Y, record.Z);
+            if (record.EntityId != 0 && _level.TryGetEntity(record.EntityId, out var entity) && entity is not null)
+                position = entity.Pos;
+            _sounds.Play(record.Sound, record.Source, position, record.Volume, record.Pitch);
+        }
+    }
+
+    //OnParticleReceived/OnExplosionReceived/OnEntityEffectReceived only enqueue on the network thread
+    private void OnParticleReceived(ClientPacketState.ParticleEventRecord record) => _pendingParticles.Enqueue(record);
+    private void OnExplosionReceived(ClientPacketState.ExplosionEventRecord record) => _pendingExplosions.Enqueue(record);
+    private void OnEntityEffectReceived(int entityId, byte eventId) => _pendingEntityEffects.Enqueue((entityId, eventId));
+
+    //DrainParticlePackets feeds queued particle bursts, explosions and entity events into the particle engine
+    private void DrainParticlePackets(double delta)
+    {
+        while (_pendingParticles.TryDequeue(out var record))
+        {
+            if (record.Particle is not NacreCraft.Game.World.Particle.ParticleOptions options) continue;
+            _particles.Spawn(options, record.X, record.Y, record.Z, record.XDist, record.YDist, record.ZDist,
+                record.MaxSpeed, record.Count, record.OverrideLimiter);
+        }
+        while (_pendingExplosions.TryDequeue(out var explosion))
+        {
+            var particle = explosion.ExplosionParticle as NacreCraft.Game.World.Particle.ParticleOptions;
+            var blockParticles = explosion.BlockParticles
+                as IReadOnlyList<NacreCraft.Game.Network.Protocol.Game.ExplosionParticleInfo>;
+            _particles.SpawnExplosion(explosion.X, explosion.Y, explosion.Z, explosion.Radius, explosion.BlockCount,
+                particle, blockParticles);
+        }
+        while (_pendingEntityEffects.TryDequeue(out var effect))
+        {
+            if (!_level.TryGetEntity(effect.EntityId, out var entity) || entity is null) continue;
+            _particles.SpawnFromEvent(effect.EventId, entity.Pos.X, entity.Pos.Y + 1.0, entity.Pos.Z);
+        }
+    }
+
+    //UpdateSoundListener places the OpenAL listener at the player's eyes, oriented like the camera
+    private void UpdateSoundListener()
+    {
+        if (_sounds is null) return;
+        var eye = Player.GetEyePosition();
+        var forward = _camera.Forward;
+        var up = _camera.Up;
+        _sounds.SetListenerTransform(new ListenerTransform(
+            new NacreCraft.Primitives.Vec3(eye.X, eye.Y, eye.Z),
+            new NacreCraft.Primitives.Vec3(forward.X, forward.Y, forward.Z),
+            new NacreCraft.Primitives.Vec3(up.X, up.Y, up.Z)));
+    }
+
     //OnGuiTick runs on the Render thread: input, layout, widget animation and screen updates
     //Vanilla updates widgets inside renderWidget for the same reason, so hover and animation track the frame rate
     private void OnGuiTick(double delta) => GuiTick(delta);
@@ -511,14 +724,24 @@ public sealed class MinecraftClient : IDisposable
         using var trace = ClientTrace.BeginScope("tick", "game");
         //Queued work runs early in the tick, the same place vanilla Minecraft.runTick calls runAllTasks
         RunQueuedTasks();
+        //Screen switches land through the GUI queue, so the capture follows whatever screen is active now
+        ApplyMouseCapture();
         _connection?.Tick();
+        DrainSoundPackets();
+        DrainParticlePackets(delta);
+        _particles.Tick(delta);
         //The local world advances one frame after packet processing, converting this frame to a number of ticks by the server-sent tick rate
         //When the server is frozen it does not advance ticks, so entity animation stops
         _level.Tick(delta);
+        //Movement input is active only when playing; a menu or overlay freezes the held inputs
+        var inputActive = IsGameInputActive;
+        _input.ApplyTo(Player, inputActive);
         TickLocalPlayer();
+        ConsumePendingLook();
         //Sky brightness currently has no client time source, constant noon; it will be computed from time once time sync is added
         _lightTexture?.Update(1.0f);
         UpdateCamera();
+        UpdateSoundListener();
         UpdateRenderState();
         if (Environment.GetEnvironmentVariable("NC_DEBUG_GIZMOS") == "1")
             EmitDebugGizmos();
@@ -624,6 +847,9 @@ public sealed class MinecraftClient : IDisposable
         _screens?.ProcessLayoutIfDirty();
         _gpuApp?.Window.Update(delta);
         _screens?.Tick();
+        //Server stop commands are applied on the render thread, then queued playback and finished channels are serviced
+        while (_pendingSoundStops.TryDequeue(out var stop)) _sounds?.Stop(stop.Name, stop.Source);
+        _sounds?.Tick();
     }
 
     //UpdateCamera updates the camera from the local player position/orientation and the perspective from Config.Fov/RenderDistance
@@ -660,15 +886,32 @@ public sealed class MinecraftClient : IDisposable
         if (_gpuApp is not null && _screens is not null)
         {
             _gpuApp.RawKeyDown -= _screens.HandleRawKeyDown;
+            _gpuApp.RawKeyDown -= _input.KeyDown;
+            _gpuApp.RawKeyUp -= _input.KeyUp;
             _gpuApp.RawMouseDown -= _screens.HandleRawMouseDown;
             _gpuApp.RawMouseUp -= _screens.HandleRawMouseUp;
             _gpuApp.RawMouseMove -= _screens.HandleRawMouseMove;
+            _gpuApp.RawMouseDelta -= OnMouseDelta;
+            _gpuApp.FocusChanged -= OnWindowFocusChanged;
         }
             _worldTelemetry?.OnDisconnect();
             _worldTelemetry = null;
             _telemetryManager.Dispose();
+            if (_sounds is not null)
+            {
+                ClientGamePacketListenerImpl.SoundReceived -= OnSoundReceived;
+                ClientGamePacketListenerImpl.SoundStopped -= OnSoundStopped;
+                GuiButton.ClickSound = null;
+                GuiButton.HoverSound = null;
+                _sounds.Dispose();
+                _sounds = null;
+            }
             _shutdownCts.Dispose();
+            ClientGamePacketListenerImpl.ParticleReceived -= OnParticleReceived;
+            ClientGamePacketListenerImpl.ExplosionReceived -= OnExplosionReceived;
+            ClientGamePacketListenerImpl.EntityEffectReceived -= OnEntityEffectReceived;
             _worldRenderer?.Dispose();
+            _particles.Dispose();
         _worldDispatcher?.Dispose();
         _connection?.Dispose();
         _gpuApp?.Dispose();

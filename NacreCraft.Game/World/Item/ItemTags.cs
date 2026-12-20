@@ -29,6 +29,27 @@ public static class ItemTags
     //ChickenFood items a chicken follows and breeds with, maps to vanilla CHICKEN_FOOD
     public static readonly TagKey<Item> ChickenFood = Create("chicken_food");
 
+    //SheepFood items a sheep follows and breeds with, maps to vanilla SHEEP_FOOD
+    public static readonly TagKey<Item> SheepFood = Create("sheep_food");
+
     //Saddles items usable as a saddle, maps to vanilla SADDLES
     public static readonly TagKey<Item> Saddles = Create("saddles");
+
+    //StriderTemptItems items that tempt a strider, maps to vanilla STRIDER_TEMPT_ITEMS
+    public static readonly TagKey<Item> StriderTemptItems = Create("strider_tempt_items");
+
+    //StriderFood items a strider follows and breeds with, maps to vanilla STRIDER_FOOD
+    public static readonly TagKey<Item> StriderFood = Create("strider_food");
+
+    //LlamaFood items a llama/trader llama can eat and breed with, maps to vanilla LLAMA_FOOD
+    public static readonly TagKey<Item> LlamaFood = Create("llama_food");
+
+    //LlamaTemptItems items that tempt a llama, maps to vanilla LLAMA_TEMPT_ITEMS
+    public static readonly TagKey<Item> LlamaTemptItems = Create("llama_tempt_items");
+
+    //CauldronCanRemoveDye dyed items a water cauldron cleans, maps to vanilla CAULDRON_CAN_REMOVE_DYE
+    public static readonly TagKey<Item> CauldronCanRemoveDye = Create("cauldron_can_remove_dye");
+
+    //SulfurCubeSwallowable items a sulfur cube can swallow as its held block, maps to vanilla SULFUR_CUBE_SWALLOWABLE
+    public static readonly TagKey<Item> SulfurCubeSwallowable = Create("sulfur_cube_swallowable");
 }

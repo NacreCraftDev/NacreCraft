@@ -25,6 +25,9 @@ public abstract class AbstractBoat(EntityType<object> type, Func<Item> dropItem)
 
     protected override Item GetDropItem() => _dropItem();
 
+    //CanBeCollidedWith boats are always solid, maps to vanilla AbstractBoat.canBeCollidedWith
+    public override bool CanBeCollidedWith(NacreCraft.Registry.Entity? other) => true;
+
     public bool GetPaddleState(int side) => side == 0 ? _leftPaddle : _rightPaddle;
 
     public void SetPaddleState(bool left, bool right)

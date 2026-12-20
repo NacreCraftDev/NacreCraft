@@ -1,15 +1,19 @@
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Trading;
 
 namespace NacreCraft.Game.World.Inventory;
 
 //MerchantContainer payment and result slots of a merchant menu, maps to vanilla net.minecraft.world.inventory.MerchantContainer
 //Slot 0/1 take the payments, slot 2 holds the assembled offer
-//Trading is not ported: there is no Merchant type or offer table, so updateSellItem clears the result slot
 public sealed class MerchantContainer : Container
 {
+    private readonly Merchant? _merchant;
     private readonly ItemStack[] _items = { ItemStack.Empty, ItemStack.Empty, ItemStack.Empty };
+    private MerchantOffer? _activeOffer;
     private int _selectionHint;
     private int _futureXp;
+
+    public MerchantContainer(Merchant? merchant = null) => _merchant = merchant;
 
     public int Size => _items.Length;
 
@@ -49,8 +53,8 @@ public sealed class MerchantContainer : Container
 
     public bool CanPlaceItem(int slot, ItemStack stack) => true;
 
-    //ActiveOffer the offer currently shown, always null until trading is ported
-    public object? ActiveOffer { get; private set; }
+    //ActiveOffer the offer currently shown in the result slot
+    public MerchantOffer? ActiveOffer => _activeOffer;
 
     public int FutureXp => _futureXp;
 
@@ -63,9 +67,43 @@ public sealed class MerchantContainer : Container
     //UpdateSellItem rebuilds the result from the payment slots, maps to vanilla updateSellItem
     public void UpdateSellItem()
     {
-        ActiveOffer = null;
-        _futureXp = 0;
-        _items[2] = ItemStack.Empty;
+        _activeOffer = null;
+        var slot0 = _items[0];
+        var slot1 = _items[1];
+        var buyA = slot0.IsEmpty() ? slot1 : slot0;
+        var buyB = slot0.IsEmpty() ? ItemStack.Empty : slot1;
+        if (buyA.IsEmpty())
+        {
+            _items[2] = ItemStack.Empty;
+            _futureXp = 0;
+            return;
+        }
+
+        if (_merchant is not null)
+        {
+            var offers = _merchant.GetOffers();
+            if (!offers.IsEmpty)
+            {
+                var offer = offers.GetRecipeFor(buyA, buyB, _selectionHint);
+                if (offer is null || offer.IsOutOfStock)
+                {
+                    _activeOffer = offer;
+                    offer = offers.GetRecipeFor(buyB, buyA, _selectionHint);
+                }
+                if (offer is not null && !offer.IsOutOfStock)
+                {
+                    _activeOffer = offer;
+                    _items[2] = offer.Assemble();
+                    _futureXp = offer.Xp;
+                }
+                else
+                {
+                    _items[2] = ItemStack.Empty;
+                    _futureXp = 0;
+                }
+            }
+        }
+        _merchant?.NotifyTradeUpdated(_items[2]);
     }
 
     private static bool IsPaymentSlot(int slot) => slot is 0 or 1;

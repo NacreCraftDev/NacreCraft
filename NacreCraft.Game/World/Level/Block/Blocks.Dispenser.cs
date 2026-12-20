@@ -120,11 +120,15 @@ public static partial class Blocks
             blockEntity.SetItem(slot, behavior.Dispense(source, stack));
         }
 
-        //GetDispenseMethod looks up the dispense behavior by item, unregistered ones use the default throw, maps to vanilla getDispenseMethod
+        //GetDispenseMethod looks up the registered behavior, then the vanilla default rules (sulfur cube swallowing), unregistered ones use the default throw
+        //maps to vanilla getDispenseMethod / getDefaultDispenseMethod
         protected virtual DispenseItemBehavior GetDispenseMethod(ServerLevel level, ItemStack stack)
-            => !stack.IsEmpty() && Behaviors.TryGetValue(stack.GetItem(), out var behavior)
-                ? behavior
-                : DefaultBehavior;
+        {
+            if (!stack.IsEmpty() && Behaviors.TryGetValue(stack.GetItem(), out var behavior)) return behavior;
+            if (!stack.IsEmpty() && stack.Is(NacreCraft.Game.World.Items.ItemTags.SulfurCubeSwallowable))
+                return SulfurCubeBlockDispenseItemBehavior.INSTANCE;
+            return DefaultBehavior;
+        }
 
         //UseOn right click opens the nine-slot menu, maps to vanilla useWithoutItem
         public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)

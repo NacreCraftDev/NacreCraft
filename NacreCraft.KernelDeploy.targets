@@ -12,6 +12,9 @@
     <KernelKeepAssemblies Condition="'$(KernelKeepAssemblies)' == ''">NacreCraft;NacreCraft.ModLoader;NacreCraft.Boot;NacreCraft.Logging;NacreCraft.Hook</KernelKeepAssemblies>
     <KernelKeepAssemblies>$(KernelKeepAssemblies);$(AssemblyName)</KernelKeepAssemblies>
 
+    <!--A composite ReadyToRun publish places its image beside the entry assembly; the runtime looks for it there-->
+    <KernelKeepAssemblies Condition="'$(EnableModLoader)' != 'true'">$(KernelKeepAssemblies);$(AssemblyName).r2r</KernelKeepAssemblies>
+
     <ManagedDeployScript>$(MSBuildThisFileDirectory)NacreCraft.Deploy.Windows.ps1</ManagedDeployScript>
   </PropertyGroup>
 

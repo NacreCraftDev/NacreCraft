@@ -115,6 +115,8 @@ public static class GameBootstrap
             Mark("structure-pools");
             Items.Bootstrap();
             Mark("items");
+            VillagerBootstrap.RegisterAll();
+            Mark("villagers");
             //The dispense behavior table is registered per item instance, so it must come after items are filled
             NacreCraft.Game.World.Level.Block.Dispenser.DispenseBehaviors.Bootstrap();
             Mark("dispense");
@@ -125,13 +127,17 @@ public static class GameBootstrap
             Mark("particles");
             //Attribute types register in vanilla declaration order; environment attribute maps resolve modifiers through them
             NacreCraft.Game.World.Attribute.AttributeTypes.RegisterAll();
+            NacreCraft.Game.World.Entity.Npc.Villager.VillagerEnvironmentAttributes.RegisterAll();
             Mark("attribute-types");
             //Mob effects are registered in vanilla declaration order; commands and effect packets both encode by registry id
             NacreCraft.Game.World.Effect.MobEffects.Bootstrap();
             Mark("mob-effects");
             //Potions reference the effect table above, so they register right after it
             NacreCraft.Game.World.Effect.Potions.Bootstrap();
+            NacreCraft.Game.Data.Trading.Packs.VanillaTradeDataBootstrap.RegisterAll();
             Mark("potions");
+            NacreCraft.Game.Core.Cauldron.CauldronInteractions.Bootstrap();
+            Mark("cauldron-interactions");
             //Consume effect types are referenced by the consumable/item components, register them before items decode
             NacreCraft.Game.World.Items.ConsumeEffects.ConsumeEffectBootstrap.RegisterAll();
             Mark("consume-effects");
@@ -200,8 +206,30 @@ public static class GameBootstrap
             //Entity attributes are registered before entity types; entity construction builds its table from attributes, and this must also precede registry freeze
             NacreCraft.Registry.EntityAttribute.Attributes.Bootstrap();
             Mark("attributes");
+            NacreCraft.Game.World.Entity.SulfurCubeArchetypes.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.SulfurCubeArchetype>(
+                    BuiltInRegistries.SULFUR_CUBE_ARCHETYPE));
+            Mark("sulfur-cube-archetypes");
+            //Brain contracts register their built-in registry elements before the registries freeze:
+            //activities, memory modules and sensor types are addressed by registry id in brain dumps and future data loading
+            NacreCraft.Game.World.Entity.Ai.Activity.Bootstrap();
+            Mark("activities");
+            NacreCraft.Game.World.Entity.Ai.Memory.MemoryModuleType.Bootstrap();
+            Mark("memory-module-types");
+            NacreCraft.Game.World.Entity.Ai.Sensing.SensorType.Bootstrap();
+            Mark("sensor-types");
+            //Statistics and advancement triggers are registry elements read by the player and the data-driven advancement loader
+            NacreCraft.Game.Stats.Stats.Bootstrap();
+            Mark("stats");
+            NacreCraft.Game.Advancements.Triggers.CriteriaTriggers.Bootstrap();
+            Mark("criteria-triggers");
             EntityTypes.Bootstrap();
             Mark("entity-types");
+            NacreCraft.Game.World.Entity.Monster.Monster.BootstrapSpawnPlacements();
+            NacreCraft.Game.World.Entity.Animal.Animal.BootstrapSpawnPlacements();
+            NacreCraft.Game.World.Entity.Ambient.Bat.BootstrapSpawnPlacements();
+            NacreCraft.Game.World.Entity.Npc.WanderingTrader.WanderingTraderSpawner.BootstrapSpawnPlacements();
+            Mark("spawn-placements");
             //Entity sub-predicates are registered by name, for the entity predicate composite to dispatch by type name
             NacreCraft.Game.Advancements.Predicates.Entity.EntitySubPredicates.Bootstrap();
             Mark("entity-sub-predicates");

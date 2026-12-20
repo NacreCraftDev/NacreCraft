@@ -50,12 +50,17 @@ public abstract unsafe class VulkanAppBase : IDisposable
     //Keeping them apart means a window change only ever happens at the top of a frame, maps to vanilla Window
     private bool _fullscreen;
     private bool _actuallyFullscreen;
+    //IsFullscreen the window's actual fullscreen state, used by the video settings checkbox
+    public bool IsFullscreen => _actuallyFullscreen;
+
     //Windowed position and size, kept while fullscreen so leaving it restores where the window was
     private Vector2D<int> _windowedPosition;
     private Vector2D<int> _windowedSize;
 
     private readonly ShaderManager _shaderManager = new();
     private GpuSurface.PresentMode _presentMode;
+    //_fatalShutdown latched when a frame hit an unrecoverable Vulkan/device error; later frames return immediately
+    private bool _fatalShutdown;
 
     public int SurfaceWidth { get; }
     public int SurfaceHeight { get; }
@@ -297,6 +302,15 @@ public abstract unsafe class VulkanAppBase : IDisposable
 
     private void DrawFrame(double obj)
     {
+        //A failed device or frame must stop the loop instead of retrying and logging every frame
+        if (_fatalShutdown) return;
+        if (_vkDevice.HasFatalError)
+        {
+            AbortFrame(new VulkanFatalException("Device marked fatal before frame", Result.ErrorDeviceLost));
+            return;
+        }
+        try
+        {
         OnFrameBegin();
         //Debug timing: the frame rate is reported once a second, which is enough to tell a real drop from a one-off hitch
         if (Log.DebugEnabled)
@@ -345,8 +359,16 @@ public abstract unsafe class VulkanAppBase : IDisposable
         vkEncoder.BeginRecording();
         OnRecordCommandBuffer(_encoder, _sceneView);
         _surface.BlitFromTexture(_encoder, _sceneView);
-        vkEncoder.Submit();
-        _surface.Present();
+        try
+        {
+            vkEncoder.Submit();
+            _surface.Present();
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("ErrorDeviceLost", StringComparison.Ordinal))
+        {
+            AbortFrame(ex);
+            return;
+        }
 
         if (_vkSurface.IsSuboptimal || _framebufferResized)
         {
@@ -365,6 +387,38 @@ public abstract unsafe class VulkanAppBase : IDisposable
         {
             _window.Close();
         }
+        }
+        catch (VulkanFatalException ex)
+        {
+            AbortFrame(ex);
+        }
+        catch (OutOfMemoryException ex)
+        {
+            AbortFrame(ex);
+        }
+        catch (Exception ex)
+        {
+            //Any unexpected frame failure is fatal: retrying every frame leaks command buffers and fills the log
+            AbortFrame(ex);
+        }
+    }
+
+    //AbortFrame latches a fatal failure, releases the acquired swapchain image and closes the window so Cleanup runs
+    private void AbortFrame(Exception error)
+    {
+        if (_fatalShutdown) return;
+        _fatalShutdown = true;
+        _vkDevice.MarkFatal();
+        Log.Error($"Vulkan frame aborted, closing the client: {error}");
+        try
+        {
+            _surface?.Abandon();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"surface abandon during abort failed: {ex.Message}");
+        }
+        RequestClose();
     }
 
     private void Cleanup()
@@ -376,6 +430,8 @@ public abstract unsafe class VulkanAppBase : IDisposable
         _sceneView?.Dispose();
         _sceneColor?.Dispose();
         _encoder?.Dispose();
+        //A device-lost close may still hold an acquired image; discard it so the surface can be destroyed
+        _surface?.Abandon();
         _surface?.Dispose();
         _device?.Dispose();
         _backend?.Dispose();

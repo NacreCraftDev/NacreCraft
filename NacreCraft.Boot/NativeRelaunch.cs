@@ -104,9 +104,17 @@ public static class NativeRelaunch
         EnableVirtualTerminal();
 
         Log.Info("Restarting with the native layer so crash reports and runtime rewrites are available");
+
+        // The child owns the log file from here. Flush this line, then release the parent's file sink before creating
+        // the child; otherwise the parent holds the file open and the restarted process cannot archive or open it.
+        Log.Flush();
+        Log.EnableFileLogging(false);
+
         using var child = Process.Start(startInfo);
         if (child is null)
         {
+            // Reopen the parent's file sink when the restart did not happen; this process continues running.
+            Log.EnableFileLogging(true);
             Log.Warning("The restarted process did not start");
             return;
         }

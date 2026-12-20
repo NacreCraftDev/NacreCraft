@@ -1,4 +1,5 @@
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Primitives;
@@ -18,6 +19,18 @@ public abstract class AbstractCow : Animal
     {
     }
 
+    protected override void RegisterGoals()
+    {
+        GoalSelector.AddGoal(0, new FloatGoal(this));
+        GoalSelector.AddGoal(1, new PanicGoal(this, 2.0));
+        GoalSelector.AddGoal(2, new BreedGoal(this, 1.0));
+        GoalSelector.AddGoal(3, new TemptGoal(this, 1.25, stack => stack.Is(ItemTags.CowFood), false));
+        GoalSelector.AddGoal(4, new FollowParentGoal(this, 1.25));
+        GoalSelector.AddGoal(5, new WaterAvoidingRandomStrollGoal(this, 1.0));
+        GoalSelector.AddGoal(6, new LookAtPlayerGoal(this, typeof(Player), 6.0f));
+        GoalSelector.AddGoal(7, new RandomLookAroundGoal(this));
+    }
+
     public override bool IsFood(ItemStack stack) => stack.Is(ItemTags.CowFood);
 
     //GetSoundSet the sound set of this cow, maps to vanilla getSoundSet
@@ -26,13 +39,13 @@ public abstract class AbstractCow : Animal
             ?? BuiltInRegistries.COW_SOUND_VARIANT.GetAny()
             ?? throw new InvalidOperationException("Cow sound variant registry is empty")).Value;
 
-    public SoundEvent GetAmbientSound() => GetSoundSet().AmbientSound;
+    public override SoundEvent? GetAmbientSound() => GetSoundSet().AmbientSound;
 
-    public SoundEvent GetHurtSound() => GetSoundSet().HurtSound;
+    public override SoundEvent? GetHurtSound(NacreCraft.Game.World.Damage.DamageSource source) => GetSoundSet().HurtSound;
 
-    public SoundEvent GetDeathSound() => GetSoundSet().DeathSound;
+    public override SoundEvent? GetDeathSound() => GetSoundSet().DeathSound;
 
-    public SoundEvent GetStepSound() => GetSoundSet().StepSound;
+    public override SoundEvent? GetStepSound() => GetSoundSet().StepSound;
 
     public virtual float GetSoundVolume() => 0.4f;
 

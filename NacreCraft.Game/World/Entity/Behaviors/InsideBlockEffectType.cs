@@ -14,6 +14,10 @@ public enum InsideBlockEffectType
 //InsideBlockEffectTypeExtensions the effect bodies, maps to the vanilla enum's Consumer field
 public static class InsideBlockEffectTypeExtensions
 {
+    //Effect runs the enum's stored effect body, maps to vanilla InsideBlockEffectType.effect
+    public static void Effect(this InsideBlockEffectType type, NacreCraft.Registry.Entity entity)
+        => ApplyEffect(type, entity);
+
     public static void ApplyEffect(this InsideBlockEffectType type, NacreCraft.Registry.Entity entity)
     {
         switch (type)

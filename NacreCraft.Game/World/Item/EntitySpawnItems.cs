@@ -22,6 +22,8 @@ public abstract class EntitySpawnItemBase(string name, EntityType<object> entity
         if (level.GetBlockState(target) is { } state && !state.IsAir) return InteractionResult.Pass;
         if (entityType.Create(level) is not { } entity) return InteractionResult.Pass;
         entity.Pos = new Vec3(target.X + 0.5, target.Y, target.Z + 0.5);
+        if (entity is Mob mob)
+            mob.FinalizeSpawn(level, EntitySpawnReason.SPAWN_ITEM_USE, null);
         level.AddEntity(entity);
         if (player.GameMode != NacreCraft.Game.World.Level.GameType.Creative.Id) stack.Shrink(1);
         return InteractionResult.SuccessServer;

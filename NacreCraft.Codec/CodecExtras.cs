@@ -32,6 +32,11 @@ public static class CodecExtras
     //A missing field returns Empty and a parse error also returns Empty without reporting
     public static MapCodec<Optional<T>> LenientOptionalFieldOf<T>(this Codec<T> codec, string name)
         => new LenientOptionalFieldCodec<T>(name, codec);
+
+    //Mirrors vanilla lenientOptionalFieldOf(name, defaultValue)
+    //A missing or malformed field falls back to the default instead of failing the whole record
+    public static MapCodec<T> LenientOptionalFieldOf<T>(this Codec<T> codec, string name, T defaultValue)
+        => new LenientOptionalFieldWithDefaultCodec<T>(name, codec, defaultValue);
 }
 
 //MapResult codec, mirroring vanilla mapResult(orElsePartial)
@@ -84,6 +89,38 @@ internal sealed class LenientOptionalFieldCodec<T> : AbstractMapCodec<Optional<T
     {
         if (value.IsPresent)
             builder.Add(_name, _elementCodec.EncodeStart(ops, value.Get()).GetOrThrow());
+        return builder;
+    }
+}
+
+//Lenient optional field with a default, mirroring vanilla lenientOptionalFieldOf(name, defaultValue)
+internal sealed class LenientOptionalFieldWithDefaultCodec<T> : AbstractMapCodec<T>
+{
+    private readonly string _name;
+    private readonly Codec<T> _elementCodec;
+    private readonly T _defaultValue;
+
+    public LenientOptionalFieldWithDefaultCodec(string name, Codec<T> elementCodec, T defaultValue)
+    {
+        _name = name;
+        _elementCodec = elementCodec;
+        _defaultValue = defaultValue;
+    }
+
+    public override DataResult<T> Decode<U>(DynamicOps<U> ops, MapLike<U> input)
+    {
+        var value = input.Get(_name);
+        if (!value.IsPresent)
+            return DataResult<T>.Success(_defaultValue);
+        var parsed = _elementCodec.Parse(ops, value.Get());
+        return parsed.ResultOrPartial(_ => { }).IsPresent
+            ? parsed
+            : DataResult<T>.Success(_defaultValue);
+    }
+
+    public override RecordBuilder<U> EncodeTo<U>(DynamicOps<U> ops, T value, RecordBuilder<U> builder)
+    {
+        builder.Add(_name, _elementCodec.EncodeStart(ops, value).GetOrThrow());
         return builder;
     }
 }

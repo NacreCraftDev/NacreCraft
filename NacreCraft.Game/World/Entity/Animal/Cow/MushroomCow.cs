@@ -1,5 +1,6 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Loot;
 using NacreCraft.Nbt;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
@@ -59,6 +60,7 @@ public class MushroomCow : AbstractCow, Shearable
     public void Shear(ServerLevel level, SoundSource source, ItemStack tool)
     {
         if (!ReadyForShearing()) return;
+        PlaySound(SoundEvents.MooshroomShear, 1f, 1f);
         var cow = (Cow?)EntityTypes.COW.Create(level);
         if (cow is not null)
         {
@@ -66,9 +68,11 @@ public class MushroomCow : AbstractCow, Shearable
             level.AddEntity(cow);
             Discard();
         }
+        if (DropFromGiftLootTable(level, BuiltInLootTables.MooshroomShear,
+                stack => SpawnAtLocation(level, stack, 1.0f)))
+            return;
         var dropId = GetVariant() == Variant.Brown ? "brown_mushroom" : "red_mushroom";
-        for (var i = 0; i < 5; i++)
-            level.AddEntity(new ItemEntity(EntityTypes.ITEM, Pos.X, Pos.Y + 1.0, Pos.Z, StackOf(dropId)));
+        for (var i = 0; i < 5; i++) SpawnAtLocation(level, StackOf(dropId), 1.0f);
     }
 
     public override AgeableMob? GetBreedOffspring(ServerLevel level, AgeableMob partner)

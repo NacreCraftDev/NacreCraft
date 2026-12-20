@@ -6,6 +6,8 @@ using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Util;
 using NumberProvider = NacreCraft.Game.World.Loot.NumberProvider;
+using LootItemCondition = NacreCraft.Game.World.Loot.LootItemCondition;
+using LootItemFunction = NacreCraft.Game.World.Loot.LootItemFunction;
 
 namespace NacreCraft.Game.World.Items.Trading;
 
@@ -70,35 +72,81 @@ public static class TradeSets
 }
 
 //VillagerTrade a data-driven villager trade, maps to vanilla net.minecraft.world.item.trading.VillagerTrade
-//Merchant predicates and item modifiers are not represented; the wants/gives/counts are ported
+//Carries the merchant predicate, given item modifiers and double-price enchantment set used by 26.2 trades
 public sealed record VillagerTrade(
     TradeCost Wants,
     Optional<TradeCost> AdditionalWants,
     ItemStackTemplate Gives,
-    int MaxUses,
-    int Xp,
-    float ReputationDiscount) : NacreCraft.Registry.VillagerTrade
+    NumberProvider MaxUses,
+    NumberProvider ReputationDiscount,
+    NumberProvider Xp,
+    Optional<LootItemCondition> MerchantPredicate,
+    IReadOnlyList<LootItemFunction> GivenItemModifiers,
+    Optional<HolderSet<Enchantment>> DoubleTradePriceEnchantments) : NacreCraft.Registry.VillagerTrade
 {
-    public static readonly Codec<VillagerTrade> Codec = RecordCodecBuilder.Of6(
+    public static readonly Codec<VillagerTrade> Codec = RecordCodecBuilder.Of9<VillagerTrade,
+        TradeCost, Optional<TradeCost>, ItemStackTemplate, NumberProvider, NumberProvider, NumberProvider,
+        Optional<LootItemCondition>, IReadOnlyList<LootItemFunction>, Optional<HolderSet<Enchantment>>>(
         TradeCost.Codec.FieldOf("wants").ForGetter((VillagerTrade value) => value.Wants),
         TradeCost.Codec.OptionalFieldOf("additional_wants").ForGetter((VillagerTrade value) => value.AdditionalWants),
         ItemStackTemplate.PersistentCodec.FieldOf("gives").ForGetter((VillagerTrade value) => value.Gives),
-        Codecs.Int.OptionalFieldOf("max_uses", 4).ForGetter((VillagerTrade value) => value.MaxUses),
-        Codecs.Int.OptionalFieldOf("xp", 1).ForGetter((VillagerTrade value) => value.Xp),
-        Codecs.Float.OptionalFieldOf("reputation_discount", 0f)
+        NumberProviders.CODEC.LenientOptionalFieldOf("max_uses", ConstantValue.Exactly(4f))
+            .ForGetter((VillagerTrade value) => value.MaxUses),
+        NumberProviders.CODEC.LenientOptionalFieldOf("reputation_discount", ConstantValue.Exactly(0f))
             .ForGetter((VillagerTrade value) => value.ReputationDiscount),
-        (wants, additional, gives, maxUses, xp, discount)
-            => new VillagerTrade(wants, additional, gives, maxUses, xp, discount));
+        NumberProviders.CODEC.LenientOptionalFieldOf("xp", ConstantValue.Exactly(1f))
+            .ForGetter((VillagerTrade value) => value.Xp),
+        LootItemConditions.TYPED_CODEC.OptionalFieldOf("merchant_predicate")
+            .ForGetter((VillagerTrade value) => value.MerchantPredicate),
+        LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("given_item_modifiers", Array.Empty<LootItemFunction>())
+            .ForGetter((VillagerTrade value) => value.GivenItemModifiers),
+        HolderSetCodecs.EnchantmentSet.OptionalFieldOf("double_trade_price_enchantments")
+            .ForGetter((VillagerTrade value) => value.DoubleTradePriceEnchantments),
+        (wants, additional, gives, maxUses, discount, xp, predicate, modifiers, doubleEnchantments)
+            => new VillagerTrade(wants, additional, gives, maxUses, discount, xp, predicate, modifiers,
+                doubleEnchantments));
+
+    //Legacy convenience constructor matching the previous int/float surface
+    public VillagerTrade(TradeCost wants, Optional<TradeCost> additionalWants, ItemStackTemplate gives,
+        int maxUses, int xp, float reputationDiscount)
+        : this(wants, additionalWants, gives, ConstantValue.Exactly(maxUses), ConstantValue.Exactly(reputationDiscount),
+            ConstantValue.Exactly(xp), Optional<LootItemCondition>.Empty(), Array.Empty<LootItemFunction>(),
+            Optional<HolderSet<Enchantment>>.Empty())
+    {
+    }
 
     //GetOffer builds a concrete offer from loot context, maps to vanilla getOffer
     public MerchantOffer? GetOffer(LootContext context)
     {
-        var costA = Wants.ToItemCost(context, 0);
-        var costB = AdditionalWants.IsPresent
-            ? Optional<ItemCost>.Of(AdditionalWants.Get().ToItemCost(context, 0))
-            : Optional<ItemCost>.Empty();
+        if (MerchantPredicate.IsPresent && !MerchantPredicate.Get().Test(context)) return null;
         var result = Gives.Create();
-        return result.IsEmpty() ? null : new MerchantOffer(costA, costB, result, 0, MaxUses, true, 0, 0, ReputationDiscount, Xp);
+        var additionalCost = 0;
+        foreach (var modifier in GivenItemModifiers)
+        {
+            result = modifier.Apply(result, context);
+            if (result.IsEmpty()) return null;
+        }
+        if (result.Get<object>(NacreCraft.Game.World.Items.DataComponents.ADDITIONAL_TRADE_COST) is int extraCost)
+        {
+            additionalCost = extraCost;
+            result.Remove<object>(NacreCraft.Game.World.Items.DataComponents.ADDITIONAL_TRADE_COST);
+        }
+        if (DoubleTradePriceEnchantments.IsPresent
+            && result.Get<object>(NacreCraft.Game.World.Items.DataComponents.STORED_ENCHANTMENTS) is
+                ItemEnchantments stored
+            && stored.Levels.Keys.Any(enchantment => DoubleTradePriceEnchantments.Get().Contains(enchantment)))
+            additionalCost *= 2;
+        var costA = Wants.ToItemCost(context, additionalCost);
+        if (costA.Count < 1) return null;
+        var costB = Optional<ItemCost>.Empty();
+        if (AdditionalWants.IsPresent)
+        {
+            var resolved = AdditionalWants.Get().ToItemCost(context, 0);
+            if (resolved.Count < 1) return null;
+            costB = Optional<ItemCost>.Of(resolved);
+        }
+        return new MerchantOffer(costA, costB, result, 0, Math.Max(MaxUses.GetInt(context), 1),
+            true, 0, 0, Math.Max(ReputationDiscount.GetFloat(context), 0f), Math.Max(Xp.GetInt(context), 0));
     }
 }
 
@@ -125,4 +173,11 @@ public static class TradeRebalanceVillagerTrades
         {
             [1] = None, [2] = None, [3] = None, [4] = None, [5] = None,
         };
+
+    //Bootstrap registers the trade-rebalance overrides through the datapack bootstrap context, maps to vanilla TradeRebalanceVillagerTrades.bootstrap
+    //NC loads its 26.2 trade catalog from the embedded vanilla_trades bundle through VanillaTradeDataBootstrap; the separate rebalance experiments table
+    //is not embedded yet, so this entry point keeps the registry patch wiring and registers no extra overrides for now
+    public static void Bootstrap(BootstrapContext<NacreCraft.Registry.VillagerTrade> context)
+    {
+    }
 }

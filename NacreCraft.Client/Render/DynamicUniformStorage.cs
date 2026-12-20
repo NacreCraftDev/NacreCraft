@@ -130,7 +130,8 @@ public sealed class DynamicUniformStorage<T> : IDisposable where T : class, Dyna
         _nextBlock = 0;
         _lastUniform = null;
         _oldBuffers.Add(_ringBuffer);
-        _ringBuffer = new MappableRingBuffer($"{_label} x{_blockSize}", GpuBuffer.UsageMapWrite, _blockSize * _capacity);
+        _ringBuffer = new MappableRingBuffer($"{_label} x{_blockSize}",
+            GpuBuffer.UsageMapWrite | GpuBuffer.UsageUniform, _blockSize * _capacity);
     }
 
     public void Dispose()

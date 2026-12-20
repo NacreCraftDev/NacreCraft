@@ -31,7 +31,7 @@ public static class FluidRenderHelper
     public static bool ShouldRenderFace(FluidState fluidState, BlockState blockState, Direction direction, FluidState neighbor)
         => !IsNeighborSameFluid(fluidState, neighbor) && !IsFaceOccludedBySelf(blockState, direction);
 
-    public static bool ShouldRenderBackwardUpFace(FluidState fluidState, BlockAndTintGetter level, BlockPos pos)
+    public static bool ShouldRenderBackwardUpFace(FluidState fluidState, FluidBlockView level, BlockPos pos)
     {
         var above = level.GetBlockState(pos.X, pos.Y + 1, pos.Z).FluidState;
         return !IsNeighborSameFluid(fluidState, above);

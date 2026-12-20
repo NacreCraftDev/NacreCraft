@@ -51,9 +51,10 @@ public sealed class OptionsScreen : Screen
 
         //contents three setting buttons stacked vertically; content is horizontally centered in contentsFrame
         var content = LinearLayout.Vertical().Spacing(10);
-        content.AddChild(MakeNavButton(I18n.Get("options.video"), skin));
-        content.AddChild(MakeNavButton(I18n.Get("options.sounds"), skin));
-        content.AddChild(MakeNavButton(I18n.Get("options.controls"), skin));
+        content.AddChild(MakeNavButton(I18n.Get("options.video"), skin, () => Manager.PushScreen(new VideoSettingsScreen())));
+        content.AddChild(MakeNavButton(I18n.Get("options.sounds"), skin, () => Manager.PushScreen(new SoundSettingsScreen())));
+        content.AddChild(MakeNavButton(I18n.Get("options.controls"), skin, () => Manager.PushScreen(new ControlsScreen())));
+        content.AddChild(MakeNavButton(I18n.Get("options.resourcepacks"), skin, () => Manager.PushScreen(new ResourcePacksScreen())));
         content.AddChild(MakeNavButton(I18n.Get("options.language"), skin, () => Manager.PushScreen(new LanguageScreen())));
         _layout.AddToContents(content, LayoutSettings.Defaults().Align(0.5f, 0f));
 

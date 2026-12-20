@@ -67,6 +67,9 @@ public abstract class GuiContainer : GuiControl
         //Focus cannot outlive its widget, maps to vanilla Screen.removeWidget
         if (Window?.FocusedControl is { } focused && IsInSubtree(focused, child))
             Window.SetFocused(null);
+        //A removed subtree must not keep receiving an in-flight drag
+        if (Window?.CapturedControl is { } captured && IsInSubtree(captured, child))
+            Window.ClearMouseCapture();
         child.Parent = null;
         MarkDirty();
         return true;
@@ -75,6 +78,7 @@ public abstract class GuiContainer : GuiControl
     public void Clear()
     {
         Window?.SetFocused(null);
+        Window?.ClearMouseCapture();
         foreach (var child in _children) child.Parent = null;
         _children.Clear();
         MarkDirty();
@@ -140,7 +144,7 @@ public abstract class GuiContainer : GuiControl
     }
 
     //HitTest returns the topmost child containing the point, deepest level first
-    public GuiControl? HitTest(int x, int y)
+    public virtual GuiControl? HitTest(int x, int y)
     {
         for (int i = _children.Count - 1; i >= 0; i--)
         {

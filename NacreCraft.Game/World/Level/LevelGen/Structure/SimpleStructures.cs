@@ -1,11 +1,12 @@
 using NacreCraft.Codec;
+using NacreCraft.Primitives;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Level.LevelGen.Structure;
 
-//SimpleStructure data-driven structure whose generator has not landed yet
-//It parses the common settings so the registry element decodes and the structure set keeps its reference,
-//but FindGenerationPoint returns null, so the world currently generates nothing for it
+//SimpleStructure data-driven structure for structure types outside JigsawStructure
+//It parses the common settings; minecraft:fortress now builds a procedural nether fortress piece network,
+//while the remaining simple structure types stay empty until their own piece generators land
 public sealed class SimpleStructure : Structure
 {
     private readonly Identifier _id;
@@ -25,9 +26,15 @@ public sealed class SimpleStructure : Structure
     //TemplateManager injected by world assembly, ready for the generator once it is implemented
     public StructureTemplateManager? TemplateManager { get; set; }
 
-    //FindGenerationPoint returns null until this structure's generator is implemented
-    //Returning null is the valid "this chunk generates nothing" answer, so the structure registry stays loadable
-    public override GenerationStub? FindGenerationPoint(GenerationContext context) => null;
+    //FindGenerationPoint builds the procedural nether fortress layout for minecraft:fortress, maps to vanilla discover of generation point
+    //Other simple structure types keep returning null until their own piece generators land
+    public override GenerationStub? FindGenerationPoint(GenerationContext context)
+    {
+        if (!string.Equals(_id.Path, "fortress", StringComparison.Ordinal)) return null;
+        var startPos = new BlockPos(context.ChunkPos.MinBlockX + 8, 64, context.ChunkPos.MinBlockZ + 8);
+        return new GenerationStub(startPos,
+            new System.Action<StructurePiecesBuilder>(builder => NetherFortressGenerator.Generate(context, builder)));
+    }
 }
 
 //SimpleStructureCodec parses the common structure settings; type-specific fields are ignored until their generators land

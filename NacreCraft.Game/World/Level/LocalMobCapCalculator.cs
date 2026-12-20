@@ -10,12 +10,12 @@ namespace NacreCraft.Game.World.Level;
 //Without a provider no player is near any chunk and every local cap passes
 public sealed class LocalMobCapCalculator
 {
-    private readonly Dictionary<long, IReadOnlyList<ServerPlayer>> _playersNearChunk = new();
-    private readonly Dictionary<ServerPlayer, MobCounts> _playerMobCounts = new();
+    private readonly Dictionary<long, IReadOnlyList<NacreCraft.Game.World.Entity.Player>> _playersNearChunk = new();
+    private readonly Dictionary<NacreCraft.Game.World.Entity.Player, MobCounts> _playerMobCounts = new();
 
     public ChunkMap ChunkMap { get; }
 
-    public Func<ChunkPos, IReadOnlyList<ServerPlayer>>? PlayersNearChunkProvider { get; set; }
+    public Func<ChunkPos, IReadOnlyList<NacreCraft.Game.World.Entity.Player>>? PlayersNearChunkProvider { get; set; }
 
     public LocalMobCapCalculator(ChunkMap chunkMap) => ChunkMap = chunkMap;
 
@@ -35,16 +35,16 @@ public sealed class LocalMobCapCalculator
         return false;
     }
 
-    private IReadOnlyList<ServerPlayer> GetPlayersNear(ChunkPos pos)
+    private IReadOnlyList<NacreCraft.Game.World.Entity.Player> GetPlayersNear(ChunkPos pos)
     {
         var key = pos.Pack();
         if (_playersNearChunk.TryGetValue(key, out var cached)) return cached;
-        var players = PlayersNearChunkProvider?.Invoke(pos) ?? Array.Empty<ServerPlayer>();
+        var players = PlayersNearChunkProvider?.Invoke(pos) ?? Array.Empty<NacreCraft.Game.World.Entity.Player>();
         _playersNearChunk[key] = players;
         return players;
     }
 
-    private MobCounts GetOrCreateCounts(ServerPlayer player)
+    private MobCounts GetOrCreateCounts(NacreCraft.Game.World.Entity.Player player)
     {
         if (_playerMobCounts.TryGetValue(player, out var counts)) return counts;
         counts = new MobCounts();

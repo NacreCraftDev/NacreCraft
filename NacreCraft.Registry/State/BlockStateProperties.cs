@@ -180,6 +180,9 @@ public static class BlockStateProperties
     //level composter fill level 0-8, full at level eight, maps to vanilla COMPOSTER's LEVEL
     public static readonly IntegerProperty LevelComposter = new("level", 0, 8);
 
+    //level cauldron fill level 1-3, maps to vanilla LayeredCauldronBlock.LEVEL
+    public static readonly IntegerProperty LevelCauldron = new("level", 1, 3);
+
     //distance scaffolding distance to its support 0-7, smaller is more stable, maps to vanilla STABILITY_DISTANCE
     public static readonly IntegerProperty StabilityDistance = new("distance", 0, 7);
 
@@ -252,6 +255,12 @@ public static class BlockStateProperties
     public static readonly EnumProperty<ChestType> ChestTypeProperty = new("type", new[]
     {
         ChestType.single, ChestType.left, ChestType.right,
+    });
+
+    //mode test block mode start/log/fail/accept; value order follows blocks.txt, maps to vanilla TEST_BLOCK_MODE
+    public static readonly EnumProperty<TestBlockMode> TestBlockModeProperty = new("mode", new[]
+    {
+        TestBlockMode.start, TestBlockMode.log, TestBlockMode.fail, TestBlockMode.accept,
     });
 }
 

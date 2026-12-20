@@ -287,9 +287,6 @@ public sealed class EntityTracker
                 };
                 state.Observers[playerEntityId] = observer;
                 SeenOf(playerEntityId).Add(entityId);
-                if (snapshot.TraceTnt)
-                    Log.Info($"[tnt-track] add id={entityId} pos={Format(snapshot.Pos)} vel={Format(snapshot.Velocity)} "
-                             + $"onGround={snapshot.OnGround}");
                 packets.Add(BuildAddEntity(snapshot));
                 //When pairing, metadata is fully sent; players need a pose and drops need an item stack, so the client builds the right model
                 if (entity is SyncedDataHolder synced)
@@ -360,9 +357,6 @@ public sealed class EntityTracker
             //The observer-side model offset then stays equal to that displacement, i.e. it flies off on the next move after the teleport with a constant distance
             packets.Add(new ClientboundEntityPositionSyncPacket(entityId, pos, snapshot.Velocity,
                 snapshot.YRot, snapshot.XRot, snapshot.OnGround));
-            if (snapshot.TraceTnt)
-                Log.Info($"[tnt-track] teleport id={entityId} from={Format(state.LastPos)} to={Format(pos)} "
-                         + $"vel={Format(snapshot.Velocity)}");
         }
         else if (moved)
         {
@@ -393,9 +387,6 @@ public sealed class EntityTracker
         if (change <= MotionEpsilon) return;
         state.LastVelocity = snapshot.Velocity;
         packets.Add(new ClientboundSetEntityMotionPacket(snapshot.EntityId, snapshot.Velocity));
-        //Only a large velocity jump is traced; gravity nudges happen every tick and would flood the log
-        if (snapshot.TraceTnt && change > 0.1)
-            Log.Info($"[tnt-track] motion id={snapshot.EntityId} vel={Format(snapshot.Velocity)}");
     }
 
     private static string Format(Vec3 value)

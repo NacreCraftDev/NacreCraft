@@ -26,7 +26,11 @@ public abstract class AgeableMob : PathfinderMob
 
     public virtual bool CanBreed() => false;
 
-    public virtual bool IsBaby => GetAge() < 0;
+    public override bool IsBaby
+    {
+        get => GetAge() < 0;
+        set => SetAge(value ? BabyStartAge : 0);
+    }
 
     public int GetAge() => _age;
 
@@ -89,5 +93,18 @@ public abstract class AgeableMob : PathfinderMob
         if (!CanBeABaby()) return;
         SetAge(tag.GetIntValue("Age"));
         _forcedAge = tag.GetIntValue("ForcedAge");
+    }
+}
+
+//AgeableMobGroupData shared baby/child data for a spawn group, maps to vanilla net.minecraft.world.entity.AgeableMob.AgeableMobGroupData
+public sealed class AgeableMobGroupData : SpawnGroupData
+{
+    public bool ShouldSpawnBaby { get; }
+    public float ChildSpawnPercentage { get; }
+
+    public AgeableMobGroupData(bool shouldSpawnBaby = true, float childSpawnPercentage = 0.05f)
+    {
+        ShouldSpawnBaby = shouldSpawnBaby;
+        ChildSpawnPercentage = childSpawnPercentage;
     }
 }

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using NacreCraft;
+using NacreCraft.Codec;
 using NacreCraft.Commands;
 using NacreCraft.Game.Commands;
 using NacreCraft.Game.Server.Progress;
@@ -243,6 +244,29 @@ public abstract class MinecraftServer
     //MaxTickLength the longest a single tick may take before the watchdog treats the server as crashed, in milliseconds
     //Maps to vanilla getMaxTickLength; the dedicated server overrides it from max-tick-time
     public virtual long MaxTickLength => 60_000;
+
+    //ServerResourcePackInfo the server resource pack offered to clients, maps to vanilla MinecraftServer.ServerResourcePackInfo
+    public sealed record ServerResourcePackInfo(Guid Id, string Url, string Hash, bool IsRequired, string? Prompt);
+
+    private static readonly IReadOnlyDictionary<string, string> EmptyCodeOfConducts = new Dictionary<string, string>();
+
+    //GetCodeOfConducts returns the localized code-of-conduct texts, empty when the feature is disabled, maps to vanilla MinecraftServer.getCodeOfConducts
+    public virtual IReadOnlyDictionary<string, string> GetCodeOfConducts() => EmptyCodeOfConducts;
+
+    //GetServerResourcePack the resource pack offered to clients, empty when none is configured, maps to vanilla MinecraftServer.getServerResourcePack
+    public virtual Optional<ServerResourcePackInfo> GetServerResourcePack() => Optional<ServerResourcePackInfo>.Empty();
+
+    //IsResourcePackRequired whether the configured resource pack is mandatory, maps to vanilla MinecraftServer.isResourcePackRequired
+    public bool IsResourcePackRequired()
+    {
+        var pack = GetServerResourcePack();
+        return pack.IsPresent && pack.Get().IsRequired;
+    }
+
+    //GetLevelLoadListener the level loading progress listener used by the configuration spawn preparation
+    //Maps to vanilla MinecraftServer.getLevelLoadListener
+    public virtual NacreCraft.Game.Server.Progress.LevelLoadListener GetLevelLoadListener()
+        => NacreCraft.Game.Server.Progress.LoggingLevelLoadListener.ForDedicatedServer();
 
     //Notifications the notification bus, null until a subclass installs one
     //Maps to vanilla MinecraftServer.notificationManager, which only the dedicated server provides

@@ -73,6 +73,10 @@ public abstract class AbstractContainerMenu
     //Menus that derive a result from their inputs override it; the default ignores the notification
     public virtual void SlotsChanged(Container container) { }
 
+    //Opened the menu became active for the player, maps to the vanilla menu-open lifecycle
+    //Menus that track open containers or play open sounds override it
+    public virtual void Opened(ServerPlayer player) { }
+
     //Removed the menu is closing, maps to vanilla AbstractContainerMenu.removed
     //Menus that hold input containers override it to return their contents
     public virtual void Removed(ServerPlayer player) { }
@@ -206,7 +210,7 @@ public abstract class AbstractContainerMenu
         switch (input)
         {
             case ContainerInput.Pickup:
-                HandlePickup(slot, buttonNum);
+                HandlePickup(slot, buttonNum, player);
                 break;
             case ContainerInput.QuickMove:
                 if (slot is not null) QuickMoveStack(player, slot.Index);
@@ -231,7 +235,7 @@ public abstract class AbstractContainerMenu
     }
 
     //HandlePickup left click picks up/places, right click takes half/places one, clicking outside the menu throws
-    private void HandlePickup(Slot? slot, int buttonNum)
+    private void HandlePickup(Slot? slot, int buttonNum, ServerPlayer player)
     {
         if (buttonNum != 0 && buttonNum != 1) return;
         if (slot is null)
@@ -255,8 +259,10 @@ public abstract class AbstractContainerMenu
         {
             //Picking up with an empty hand, right click takes only half
             var takeCount = rightClick ? (slotStack.GetCount() + 1) / 2 : slotStack.GetCount();
-            SetCarried(slot.Remove(takeCount));
+            var taken = slot.Remove(takeCount);
+            SetCarried(taken);
             slot.SetChanged();
+            slot.OnTake(player, taken);
             return;
         }
         if (!slot.MayPlace(Carried)) return;
@@ -316,6 +322,7 @@ public abstract class AbstractContainerMenu
         var count = buttonNum == 0 ? 1 : slot.GetItem().GetCount();
         var dropped = slot.Remove(count);
         slot.SetChanged();
+        slot.OnTake(player, dropped);
         var entity = player.Drop(dropped, randomly: false, thrownFromHand: true);
         Log.Info($"[Container] Dropped slot={slot.Index} count={dropped.GetCount()} entity={(entity is null ? "not spawned" : entity.EntityId.ToString())}");
     }

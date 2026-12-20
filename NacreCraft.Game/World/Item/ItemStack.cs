@@ -177,6 +177,13 @@ public sealed class ItemStack : ItemInstance, DataComponentHolder
         return new ItemStack(_item!, count, _components.AsPatch());
     }
 
+    //TransmuteCopy copies the stack onto another item keeping the component patch, maps to vanilla transmuteCopy
+    public ItemStack TransmuteCopy(Item item, int count)
+    {
+        if (IsEmpty()) return Empty;
+        return new ItemStack(item.BuiltInRegistryHolder, count, _components.AsPatch());
+    }
+
     //WriteNbt writes the stack in the vanilla 1.20.5+ id + count + components shape, empty stacks write nothing
     public static void WriteNbt(CompoundTag parent, string key, ItemStack stack)
     {

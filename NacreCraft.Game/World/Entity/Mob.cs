@@ -1,11 +1,15 @@
+using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Entity.Ai.Navigation;
+using NacreCraft.Game.World.Entity.Ai.Sensing;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Pathfinder;
 using NacreCraft.Nbt;
 using NacreCraft.Registry;
 using NacreCraft.Registry.EntityAttribute;
+using AttributeOperation = NacreCraft.Registry.EntityAttribute.AttributeOperation;
+using AttributeModifier = NacreCraft.Registry.EntityAttribute.AttributeModifier;
 using NacreCraft.Storage;
 using NacreCraft.Util;
 using NacreCraft.Util.Random;
@@ -29,6 +33,9 @@ public class Mob : LivingEntity
     private readonly HashSet<EquipmentSlot> _guaranteedDrops = new();
     private RandomSource? _random;
 
+    //_sensing line-of-sight cache sampled by targeting conditions and cleaned every AI step
+    private readonly Sensing _sensing;
+
     //GoalSelector the mob's behavior goals, maps to vanilla goalSelector
     public GoalSelector GoalSelector { get; } = new();
 
@@ -50,6 +57,7 @@ public class Mob : LivingEntity
     public Mob(EntityType<object> type)
     {
         _type = type;
+        _sensing = new Sensing(this);
         SetAttributes(new AttributeMap(DefaultAttributes.GetSupplier(type) ?? AttributeSupplier.Empty));
         MoveControl = new MoveControl(this);
         LookControl = new LookControl(this);
@@ -88,6 +96,81 @@ public class Mob : LivingEntity
 
     public virtual int GetMaxHeadYRot() => 75;
 
+    //HasControllingPassenger whether a passenger currently steers this mob, maps to vanilla hasControllingPassenger
+    public virtual bool HasControllingPassenger() => false;
+
+    //NoActionTime ticks the mob spent without moving, maps to vanilla noActionTime
+    public int NoActionTime { get; private set; }
+
+    public int GetNoActionTime() => NoActionTime;
+
+    private int _ambientSoundTime = 80;
+
+    //GetAmbientSound the idle sound, maps to vanilla getAmbientSound
+    public virtual SoundEvent? GetAmbientSound() => null;
+
+    //Ate called when the mob finishes eating a block, maps to vanilla ate
+    public virtual void Ate()
+    {
+    }
+
+    //MobInteract handles a player interaction, maps to vanilla Mob.mobInteract
+    public virtual InteractionResult MobInteract(Player player, InteractionHand hand) => InteractionResult.Pass;
+
+    //--- target and melee attack, maps to vanilla Mob target/attack API ---
+
+    private LivingEntity? _target;
+    private bool _aggressive;
+    private int _lastHurtByMobTimestamp;
+
+    public virtual LivingEntity? GetTarget() => _target;
+
+    public LivingEntity? GetTargetUnchecked() => _target;
+
+    public virtual void SetTarget(LivingEntity? target)
+        => _target = target is not null && !target.IsRemoved ? target : null;
+
+    public int GetLastHurtByMobTimestamp() => _lastHurtByMobTimestamp;
+
+    public void SetLastHurtByMobTimestamp(int timestamp) => _lastHurtByMobTimestamp = timestamp;
+
+    //CanBeLeashed whether a leash may be attached, maps to vanilla Mob.canBeLeashed
+    public virtual bool CanBeLeashed() => this is Leashable leashable && leashable.CanBeLeashed();
+
+    //CanAttack whether this mob may attack the target, maps to vanilla canAttack
+    public override bool CanAttack(LivingEntity? target)
+        => target is not null && !ReferenceEquals(target, this) && !target.IsRemoved && !target.IsDeadOrDying;
+
+    //GetSensing the mob's per-tick line-of-sight cache, maps to vanilla getSensing
+    public Sensing GetSensing() => _sensing;
+
+    //WantsToPickUp whether the mob wants this item stack, maps to vanilla wantsToPickUp
+    public virtual bool WantsToPickUp(ServerLevel level, ItemStack stack) => false;
+
+    //IsWithinMeleeAttackRange whether the target is inside the melee reach, maps to vanilla isWithinMeleeAttackRange
+    public virtual bool IsWithinMeleeAttackRange(LivingEntity target)
+    {
+        var reach = Width + target.Width + 0.5;
+        return Pos.DistanceToSqr(target.Pos) <= reach * reach;
+    }
+
+    //DoHurtTarget applies the mob attack damage, maps to vanilla doHurtTarget
+    public virtual bool DoHurtTarget(ServerLevel level, LivingEntity target)
+    {
+        var source = DamageSources().MobAttack(this);
+        if (!target.HurtServer(level, source, (float)GetAttributeValue(EntityAttributes.AttackDamage))) return false;
+        if (target.IsDeadOrDying) KilledEntity(level, target, source);
+        return true;
+    }
+
+    //KilledEntity called after this mob's hit killed the target, maps to vanilla killedEntity
+    public virtual bool KilledEntity(ServerLevel level, LivingEntity entity, NacreCraft.Game.World.Damage.DamageSource source)
+        => true;
+
+    public bool IsAggressive() => _aggressive;
+
+    public void SetAggressive(bool aggressive) => _aggressive = aggressive;
+
     //Tick runs the level tick then the server AI step, maps to the vanilla split between Entity.tick and LivingEntity.aiStep
     public override void Tick()
     {
@@ -98,6 +181,12 @@ public class Mob : LivingEntity
     //ServerAiStep runs selectors every other tick and ticks all running goals, maps to vanilla serverAiStep
     protected virtual void ServerAiStep()
     {
+        if (GetSpeed() > 0f) NoActionTime = 0;
+        else NoActionTime++;
+        _sensing.Tick();
+        //Brain-driven mobs run their memory/sensor/behavior runtime before the goal selectors.
+        //The two systems are independent: a species opts into a brain by calling SetBrain, and either one may drive movement.
+        if (Level is ServerLevel brainLevel && HasBrain()) GetBrain().Tick(brainLevel, this);
         if ((TickCount + EntityId) % 2 == 0)
         {
             TargetSelector.Tick();
@@ -110,6 +199,11 @@ public class Mob : LivingEntity
         }
         GetNavigation().Tick();
         CustomServerAiStep();
+        if (--_ambientSoundTime <= 0 && GetAmbientSound() is { } ambientSound)
+        {
+            _ambientSoundTime = 100 + GetRandom().NextInt(100);
+            MakeSound(ambientSound, GetSoundVolume(), GetVoicePitch());
+        }
         MoveControl.Tick();
         LookControl.Tick();
         JumpControl.Tick();
@@ -173,14 +267,79 @@ public class Mob : LivingEntity
     //SetGuaranteedDrop marks one slot as a guaranteed drop, maps to vanilla setGuaranteedDrop
     public void SetGuaranteedDrop(EquipmentSlot slot) => _guaranteedDrops.Add(slot);
 
-    //SetPersistenceRequired forces this mob to stay when the chunk unloads, maps to vanilla setPersistenceRequired
+    //setPersistenceRequired forces this mob to stay when the chunk unloads, maps to vanilla setPersistenceRequired
     public void SetPersistenceRequired() => PersistenceRequired = true;
+
+    //RemoveWhenFarAway whether the mob may despawn at the given distance, maps to vanilla removeWhenFarAway
+    public virtual bool RemoveWhenFarAway(double distSqr) => true;
+
+    //RequiresCustomPersistence whether the mob has extra persistence conditions, maps to vanilla requiresCustomPersistence
+    public virtual bool RequiresCustomPersistence() => IsPassenger || GetLeashHolder() is not null;
+
+    //CheckSpawnRules extra spawn checks run after the type's placement rules, maps to vanilla checkSpawnRules
+    public virtual bool CheckSpawnRules(ServerLevel level, EntitySpawnReason spawnReason) => true;
+
+    //CheckSpawnObstruction checks liquid and block obstructions around the mob, maps to vanilla checkSpawnObstruction
+    public virtual bool CheckSpawnObstruction(ServerLevel level)
+    {
+        if (ContainsAnyLiquid(level, BoundingBox)) return false;
+        var collision = new NacreCraft.Game.World.Phys.Collision.LevelCollisionGetter(level,
+            level.MinBuildHeight >> 4, (level.MaxBuildHeight - level.MinBuildHeight) >> 4);
+        return collision.IsUnobstructed(this, NacreCraft.Primitives.Phys.Shapes.Create(BoundingBox));
+    }
+
+    //ContainsAnyLiquid whether any fluid occupies the box, maps to vanilla Level.containsAnyLiquid
+    protected static bool ContainsAnyLiquid(ServerLevel level, NacreCraft.Primitives.AABB box)
+    {
+        var minX = (int)Math.Floor(box.Min.X);
+        var minY = (int)Math.Floor(box.Min.Y);
+        var minZ = (int)Math.Floor(box.Min.Z);
+        var maxX = (int)Math.Floor(box.Max.X);
+        var maxY = (int)Math.Floor(box.Max.Y);
+        var maxZ = (int)Math.Floor(box.Max.Z);
+        for (var x = minX; x <= maxX; x++)
+        for (var y = minY; y <= maxY; y++)
+        for (var z = minZ; z <= maxZ; z++)
+            if (!level.GetFluidState(new NacreCraft.Primitives.BlockPos(x, y, z)).IsEmpty) return true;
+        return false;
+    }
+
+    //GetMaxSpawnClusterSize maximum mobs one natural spawn cluster may place, maps to vanilla getMaxSpawnClusterSize
+    public virtual int GetMaxSpawnClusterSize() => 4;
+
+    //IsMaxGroupSizeReached whether a group member should stop further same-type spawns, maps to vanilla isMaxGroupSizeReached
+    public virtual bool IsMaxGroupSizeReached(int groupSize) => false;
+
+    //LeftHanded whether the mob's main hand is left, maps to vanilla setLeftHanded/isLeftHanded
+    public bool LeftHanded { get; private set; }
+
+    public void SetLeftHanded(bool leftHanded) => LeftHanded = leftHanded;
+
+    //FinalizeSpawn applies the common spawn-time randomisation, maps to vanilla Mob.finalizeSpawn
+    //NC lacks DifficultyInstance and attribute permanent-modifier persistence, so the follow-range bonus is applied as a transient modifier and the difficulty argument is dropped
+    public virtual SpawnGroupData? FinalizeSpawn(ServerLevel level, EntitySpawnReason spawnReason, SpawnGroupData? groupData)
+    {
+        var random = level.Random;
+        var followRange = Attributes?.GetInstance(EntityAttributes.FollowRange);
+        if (followRange is not null)
+        {
+            var bonusId = Identifier.WithDefaultNamespace("random_spawn_bonus");
+            if (!followRange.HasModifier(bonusId))
+            {
+                var amount = (random.NextDouble() - random.NextDouble()) * 0.11485000000000001d;
+                followRange.AddTransientModifier(new AttributeModifier(bonusId, amount, AttributeOperation.AddMultipliedBase));
+            }
+        }
+        SetLeftHanded(random.NextFloat() < 0.05f);
+        return groupData;
+    }
 
     protected override void AddAdditionalSaveData(CompoundTag tag)
     {
         base.AddAdditionalSaveData(tag);
         tag.PutBoolean("NoAI", NoAi);
         tag.PutBoolean("PersistenceRequired", PersistenceRequired);
+        tag.PutBoolean("LeftHanded", LeftHanded);
     }
 
     protected override void ReadAdditionalSaveData(CompoundTag tag)
@@ -188,5 +347,6 @@ public class Mob : LivingEntity
         base.ReadAdditionalSaveData(tag);
         NoAi = tag.GetBooleanOr("NoAI", false);
         PersistenceRequired = tag.GetBooleanOr("PersistenceRequired", false);
+        LeftHanded = tag.GetBooleanOr("LeftHanded", false);
     }
 }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using NacreCraft.Client.Blaze3d.Systems;
 using NacreCraft.Client.Blaze3d.Vertex;
+using NacreCraft.Client.Level;
 using NacreCraft.Client.Render;
 using NacreCraft.Client.Render.Entity.State;
 using NacreCraft.Logging;
@@ -49,21 +50,25 @@ public sealed class EntityRenderDispatcher : IDisposable
     }
 
     //Prepare writes every visible entity into the render-type batch, world-space so the projection carries the camera
-    public void Prepare(Vector3 cameraPosition)
+    public void Prepare(Vector3 cameraPosition, ClientLevel? level = null)
     {
         _buffers ??= _device is { } device ? new MultiBufferSource.BufferSource(device) : null;
         if (_buffers is null) return;
 
         _buffers.Discard();
+        _builder.Bind(_buffers);
         _vertexCount = 0;
         foreach (var (state, renderer) in _visible)
         {
-            _builder.Begin(_buffers.GetBuffer(renderer.RenderType(state)));
+            _builder.BeginEntity();
+            _builder.UseRenderType(renderer.RenderType(state));
+            //The pose stack starts at the entity origin; each renderer applies its local model transforms first and
+            //adds the entity position after the whole part tree, because part rotations must not move the entity
             var poseStack = new PoseStack();
-            poseStack.Translate(state.Position.X, state.Position.Y, state.Position.Z);
-            if (state.YRot != 0f)
-                poseStack.Rotate(Quaternion.CreateFromAxisAngle(Vector3.UnitY, state.YRot));
             renderer.Render(poseStack, _builder, state);
+            if (level is not null && renderer.ShadowRadius > 0f)
+                EntityShadowRenderer.Render(_builder, state, renderer.ShadowRadius, renderer.ShadowStrength,
+                    cameraPosition, level);
             _vertexCount += _builder.VertexCount;
         }
 

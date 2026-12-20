@@ -1,5 +1,6 @@
 using NacreCraft.Codec;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Registry;
 using NacreCraft.Registry.Codec;
 
@@ -107,7 +108,31 @@ public sealed class AlternativesEntry : CompositeEntryBase
     private AlternativesEntry(IReadOnlyList<LootPoolEntryContainer> children, IReadOnlyList<LootItemCondition> conditions)
         : base(children, conditions) { }
 
+    public static Builder Create(params LootPoolEntryContainer[] children) => new(children);
+
     public override Identifier TypeId => Identifier.WithDefaultNamespace("alternatives");
+
+    public sealed class Builder
+    {
+        private readonly List<LootPoolEntryContainer> _children = new();
+        private readonly List<LootItemCondition> _conditions = new();
+
+        internal Builder(IEnumerable<LootPoolEntryContainer> children) => _children.AddRange(children);
+
+        public Builder Otherwise(LootPoolEntryContainer child)
+        {
+            _children.Add(child);
+            return this;
+        }
+
+        public Builder When(LootItemCondition condition)
+        {
+            _conditions.Add(condition);
+            return this;
+        }
+
+        public AlternativesEntry Build() => new(_children.ToArray(), _conditions.ToArray());
+    }
 
     protected override bool ExpandChildren(LootContext context, Action<LootPoolEntry> output)
     {
@@ -136,7 +161,43 @@ public sealed class EmptyEntry : LootPoolSingletonContainer
     {
     }
 
+    public static Builder Create() => new();
+
     public override Identifier TypeId => Identifier.WithDefaultNamespace("empty");
+
+    public sealed class Builder
+    {
+        private readonly List<LootItemCondition> _conditions = new();
+        private readonly List<LootItemFunction> _functions = new();
+        private int _weight = 1;
+        private int _quality;
+
+        public Builder SetWeight(int weight)
+        {
+            _weight = weight;
+            return this;
+        }
+
+        public Builder SetQuality(int quality)
+        {
+            _quality = quality;
+            return this;
+        }
+
+        public Builder When(LootItemCondition condition)
+        {
+            _conditions.Add(condition);
+            return this;
+        }
+
+        public Builder Apply(LootItemFunction function)
+        {
+            _functions.Add(function);
+            return this;
+        }
+
+        public EmptyEntry Build() => new(_weight, _quality, _conditions.ToArray(), _functions.ToArray());
+    }
 
     protected override void CreateItemStack(Action<ItemStack> output, LootContext context)
     {
@@ -164,10 +225,112 @@ public sealed class LootTableEntry : LootPoolSingletonContainer
     private LootTableEntry(Identifier value, int weight, int quality, IReadOnlyList<LootItemCondition> conditions,
         IReadOnlyList<LootItemFunction> functions) : base(weight, quality, conditions, functions) => Value = value;
 
+    public static Builder Create(Identifier value) => new(value);
+
     public Identifier Value { get; }
 
     public override Identifier TypeId => Identifier.WithDefaultNamespace("loot_table");
 
+    public sealed class Builder
+    {
+        private readonly Identifier _value;
+        private readonly List<LootItemCondition> _conditions = new();
+        private readonly List<LootItemFunction> _functions = new();
+        private int _weight = 1;
+        private int _quality;
+
+        internal Builder(Identifier value) => _value = value;
+
+        public Builder SetWeight(int weight)
+        {
+            _weight = weight;
+            return this;
+        }
+
+        public Builder SetQuality(int quality)
+        {
+            _quality = quality;
+            return this;
+        }
+
+        public Builder When(LootItemCondition condition)
+        {
+            _conditions.Add(condition);
+            return this;
+        }
+
+        public Builder Apply(LootItemFunction function)
+        {
+            _functions.Add(function);
+            return this;
+        }
+
+        public LootTableEntry Build() => new(_value, _weight, _quality, _conditions.ToArray(), _functions.ToArray());
+    }
+
     protected override void CreateItemStack(Action<ItemStack> output, LootContext context)
         => LootTables.Active.Get(Value)?.GetRandomItems(context, stack => output(stack));
+}
+
+//DynamicLoot lets the loot context supply drops under a named key, maps to vanilla DynamicLoot
+public sealed class DynamicLoot : LootPoolSingletonContainer
+{
+    public static readonly MapCodec<LootPoolEntryContainer> MAP_CODEC =
+        RecordCodecBuilder.Of5<LootPoolEntryContainer, Identifier, int, int, IReadOnlyList<LootItemCondition>, IReadOnlyList<LootItemFunction>>(
+            IdentifierCodec.Instance.FieldOf("name").ForGetter<LootPoolEntryContainer, Identifier>(e => ((DynamicLoot)e).Name),
+            Codecs.Int.OptionalFieldOf("weight", 1).ForGetter<LootPoolEntryContainer, int>(e => ((DynamicLoot)e).Weight),
+            Codecs.Int.OptionalFieldOf("quality", 0).ForGetter<LootPoolEntryContainer, int>(e => ((DynamicLoot)e).Quality),
+            LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
+                .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => e.Conditions),
+            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+                .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((DynamicLoot)e).Functions),
+            (name, weight, quality, conditions, functions) => new DynamicLoot(name, weight, quality, conditions, functions));
+
+    private DynamicLoot(Identifier name, int weight, int quality, IReadOnlyList<LootItemCondition> conditions,
+        IReadOnlyList<LootItemFunction> functions) : base(weight, quality, conditions, functions) => Name = name;
+
+    public Identifier Name { get; }
+
+    public override Identifier TypeId => Identifier.WithDefaultNamespace("dynamic");
+
+    protected override void CreateItemStack(Action<ItemStack> output, LootContext context)
+        => context.AddDynamicDrops(Name, output);
+}
+
+//LootTagEntry draws one item from an item tag, maps to vanilla TagEntry
+public sealed class LootTagEntry : LootPoolSingletonContainer
+{
+    public static readonly MapCodec<LootPoolEntryContainer> MAP_CODEC =
+        RecordCodecBuilder.Of6<LootPoolEntryContainer, TagKey<Item>, bool, int, int, IReadOnlyList<LootItemCondition>, IReadOnlyList<LootItemFunction>>(
+            TagKey<Item>.Codec(Registries.ITEM).FieldOf("name").ForGetter<LootPoolEntryContainer, TagKey<Item>>(e => ((LootTagEntry)e).Tag),
+            Codecs.Bool.FieldOf("expand").ForGetter<LootPoolEntryContainer, bool>(e => ((LootTagEntry)e).Expand),
+            Codecs.Int.OptionalFieldOf("weight", 1).ForGetter<LootPoolEntryContainer, int>(e => ((LootTagEntry)e).Weight),
+            Codecs.Int.OptionalFieldOf("quality", 0).ForGetter<LootPoolEntryContainer, int>(e => ((LootTagEntry)e).Quality),
+            LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
+                .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => e.Conditions),
+            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+                .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((LootTagEntry)e).Functions),
+            (tag, expand, weight, quality, conditions, functions) => new LootTagEntry(tag, expand, weight, quality, conditions, functions));
+
+    private LootTagEntry(TagKey<Item> tag, bool expand, int weight, int quality,
+        IReadOnlyList<LootItemCondition> conditions, IReadOnlyList<LootItemFunction> functions)
+        : base(weight, quality, conditions, functions)
+    {
+        Tag = tag;
+        Expand = expand;
+    }
+
+    public TagKey<Item> Tag { get; }
+
+    public bool Expand { get; }
+
+    public override Identifier TypeId => Identifier.WithDefaultNamespace("tag");
+
+    protected override void CreateItemStack(Action<ItemStack> output, LootContext context)
+    {
+        var items = BuiltInRegistries.ITEM.Get(Tag);
+        if (items is null) return;
+        foreach (var holder in items)
+            output(new ItemStack(holder, 1, DataComponentPatch.Empty));
+    }
 }

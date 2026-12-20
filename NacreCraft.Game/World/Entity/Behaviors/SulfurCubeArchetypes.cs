@@ -1,12 +1,13 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Data.WorldGen;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
+using EntityAttributeType = NacreCraft.Registry.EntityAttribute.Attribute;
 
 namespace NacreCraft.Game.World.Entity;
 
 //SulfurCubeArchetypes the built-in sulfur cube archetype presets, maps to vanilla net.minecraft.world.entity.SulfurCubeArchetypes
-//NC has no bounciness/friction/air-drag attributes or sulfur cube entity yet, so the presets carry the numeric movement values as
-//attribute-name entries and the sulfur-cube item tags; explosion/contact-damage/sound settings are not represented
+//Each preset carries its swallowable item tag, movement attribute modifiers, buoyancy and the default knockback/sound settings
 public static class SulfurCubeArchetypes
 {
     public static readonly ResourceKey<NacreCraft.Registry.SulfurCubeArchetype> Regular = CreateKey("regular");
@@ -50,16 +51,23 @@ public static class SulfurCubeArchetypes
         float friction, float drag, bool floats)
     {
         var tag = TagKey<Item>.Create(Registries.ITEM, Identifier.WithDefaultNamespace(tagName));
+        var items = BuiltInRegistries.ITEM.GetOrCreate(tag);
         var attributes = new List<SulfurCubeArchetype.AttributeEntry>
         {
-            new("minecraft:knockback_resistance", -speed, false),
-            new("minecraft:explosion_knockback_resistance", -speed, false),
-            new("minecraft:bounciness", bounce, false),
-            new("minecraft:friction_modifier", friction, true),
-            new("minecraft:air_drag_modifier", drag, true),
+            SulfurCubeArchetype.AttributeEntry.Add(Attribute("knockback_resistance"), -speed, key),
+            SulfurCubeArchetype.AttributeEntry.Add(Attribute("explosion_knockback_resistance"), -speed, key),
+            SulfurCubeArchetype.AttributeEntry.Add(Attribute("bounciness"), bounce, key),
+            SulfurCubeArchetype.AttributeEntry.Multiply(Attribute("friction_modifier"), friction, key),
+            SulfurCubeArchetype.AttributeEntry.Multiply(Attribute("air_drag_modifier"), drag, key),
         };
-        context.Register(key, new SulfurCubeArchetype(tag, attributes, floats));
+        context.Register(key, new SulfurCubeArchetype(items, attributes, floats,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            SulfurCubeArchetype.DefaultKnockbackModifiers, SulfurCubeArchetype.DefaultSoundSettings));
     }
+
+    private static Holder<EntityAttributeType> Attribute(string path)
+        => BuiltInRegistries.ATTRIBUTE.GetOrCreateHolder(Identifier.WithDefaultNamespace(path));
 
     private static ResourceKey<NacreCraft.Registry.SulfurCubeArchetype> CreateKey(string name)
         => ResourceKey<NacreCraft.Registry.SulfurCubeArchetype>.Create(Registries.SULFUR_CUBE_ARCHETYPE,

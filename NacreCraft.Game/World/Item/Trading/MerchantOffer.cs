@@ -61,14 +61,36 @@ public sealed class MerchantOffer
 
     public bool IsOutOfStock => Uses >= MaxUses;
 
+    public bool NeedsRestock => Uses > 0;
+
+    public void SetToOutOfStock() => Uses = MaxUses;
+
+    public bool ShouldRewardExp() => RewardExp;
+
     public ItemStack GetBaseCostA() => BaseCostA.ItemStack;
+
+    private int GetModifiedCostCount(ItemCost cost)
+        => Math.Clamp(cost.Count + Math.Max(0, (int)(cost.Count * Demand * PriceMultiplier)) + SpecialPriceDiff,
+            1, cost.ItemStack.GetMaxStackSize());
 
     //GetCostA applies demand and special price, maps to vanilla getCostA
     public ItemStack GetCostA()
+        => BaseCostA.ItemStack.CopyWithCount(GetModifiedCostCount(BaseCostA));
+
+    public bool SatisfiedBy(ItemStack buyA, ItemStack buyB)
     {
-        var count = Math.Clamp(BaseCostA.Count + Math.Max(0, (int)(BaseCostA.Count * Demand * PriceMultiplier))
-            + SpecialPriceDiff, 1, BaseCostA.ItemStack.GetMaxStackSize());
-        return BaseCostA.ItemStack.CopyWithCount(count);
+        if (!BaseCostA.Test(buyA) || buyA.GetCount() < GetModifiedCostCount(BaseCostA)) return false;
+        if (CostB.IsPresent)
+            return CostB.Get().Test(buyB) && buyB.GetCount() >= CostB.Get().Count;
+        return buyB.IsEmpty();
+    }
+
+    public bool Take(ItemStack buyA, ItemStack buyB)
+    {
+        if (!SatisfiedBy(buyA, buyB)) return false;
+        buyA.Shrink(GetCostA().GetCount());
+        if (!GetCostB().IsEmpty()) buyB.Shrink(GetCostB().GetCount());
+        return true;
     }
 
     public ItemStack GetCostB() => CostB.IsPresent ? CostB.Get().ItemStack : ItemStack.Empty;
@@ -122,7 +144,7 @@ public sealed class MerchantOffer
 }
 
 //MerchantOffers a merchant's offer list, maps to vanilla net.minecraft.world.item.trading.MerchantOffers
-public sealed class MerchantOffers
+public sealed class MerchantOffers : IEnumerable<MerchantOffer>
 {
     private readonly List<MerchantOffer> _offers;
 
@@ -143,4 +165,29 @@ public sealed class MerchantOffers
     public void Add(MerchantOffer offer) => _offers.Add(offer);
     public void Clear() => _offers.Clear();
     public IReadOnlyList<MerchantOffer> Offers => _offers;
+
+    //GetRecipeFor finds the first offer satisfied by the two payment stacks, honoring the selection hint
+    public MerchantOffer? GetRecipeFor(ItemStack buyA, ItemStack buyB, int selectionHint)
+    {
+        if (selectionHint > 0 && selectionHint < _offers.Count)
+        {
+            var hinted = _offers[selectionHint];
+            return hinted.SatisfiedBy(buyA, buyB) ? hinted : null;
+        }
+        foreach (var offer in _offers)
+            if (offer.SatisfiedBy(buyA, buyB))
+                return offer;
+        return null;
+    }
+
+    public MerchantOffers Copy()
+    {
+        var copy = new MerchantOffers(new List<MerchantOffer>(_offers.Count));
+        foreach (var offer in _offers) copy.Add(offer.Copy());
+        return copy;
+    }
+
+    public IEnumerator<MerchantOffer> GetEnumerator() => _offers.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }

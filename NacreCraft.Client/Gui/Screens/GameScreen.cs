@@ -2,6 +2,7 @@ using System.Diagnostics;
 using NacreCraft.Client.Level;
 using NacreCraft.Client.Gui;
 using NacreCraft.Client.Gui.Hud;
+using NacreCraft.Client.Input;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Client.Blaze3d.Systems;
@@ -38,6 +39,7 @@ using NacreCraft.Client.Gui.Font.Glyphs;
 using NacreCraft.Client.Model;
 using NacreCraft.Client.Model.Geom;
 using NacreCraft.Client.Resources.Metadata.Gui;
+using NacreCraft.Registry;
 
 namespace NacreCraft.Client.Gui.Screens;
 
@@ -57,6 +59,8 @@ public sealed class GameScreen : Screen
 
     private int _selectedSlot;
     private bool _showDebug;
+    //Health baseline for local hurt/death feedback; NaN means the first tick has not sampled it yet
+    private float _lastHealth = float.NaN;
     private long _lastFpsTimestamp = Stopwatch.GetTimestamp();
     private long _lastFpsFrame;
     private int _fps;
@@ -162,6 +166,7 @@ public sealed class GameScreen : Screen
         UpdateSelectorPosition();
         _heartRenderer.Tick(Minecraft.Player);
         UpdateFoods();
+        PlayHealthFeedback();
         //Debug text update and visibility toggle
         if (_showDebug)
         {
@@ -172,6 +177,22 @@ public sealed class GameScreen : Screen
         {
             foreach (var line in _debugLines) line.Visible = false;
         }
+    }
+
+    //PlayHealthFeedback plays the local hurt/death sound when health drops, using the packet-driven sound system
+    private void PlayHealthFeedback()
+    {
+        var player = Minecraft.Player;
+        var health = player.Health;
+        var previous = _lastHealth;
+        _lastHealth = health;
+        if (float.IsNaN(previous) || health >= previous) return;
+        var sounds = Minecraft.Sounds;
+        if (sounds is null) return;
+        if (health <= 0f && previous > 0f)
+            sounds.Play(SoundEvents.PlayerDeath, SoundSource.Players, player.Pos);
+        else if (health > 0f)
+            sounds.Play(SoundEvents.PlayerHurt, SoundSource.Players, player.Pos);
     }
 
     //UpdateSelectorPosition makes the selection box follow the current slot
@@ -289,15 +310,20 @@ public sealed class GameScreen : Screen
     //_actionSequence block action packet sequence number; the server acknowledges block changes by it; the client only guarantees it increments
     private int _actionSequence;
 
-    //OnKeyPressed HUD business keys: Q drops the held item, E opens the inventory screen
+    //OnKeyPressed HUD business keys, resolved through the rebindable key mapping table
     public override void OnKeyPressed(int key)
     {
-        if (key == GameKeys.E)
+        if (KeyBindings.Inventory.Matches(key))
         {
             Minecraft.SetScreen(new InventoryScreen());
             return;
         }
-        if (key != GameKeys.Q) return;
+        if (KeyBindings.Chat.Matches(key))
+        {
+            Minecraft.SetScreen(new ChatScreen());
+            return;
+        }
+        if (!KeyBindings.Drop.Matches(key)) return;
         var connection = Minecraft.Connection;
         if (connection is null) return;
         connection.Send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.ActionType.DropItem,

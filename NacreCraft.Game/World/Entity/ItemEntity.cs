@@ -1,5 +1,7 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
+using NacreCraft.Game.Stats;
+using GameStats = NacreCraft.Game.Stats.Stats;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
@@ -155,7 +157,9 @@ public sealed class ItemEntity : NacreCraft.Registry.Entity
         if (Owner is { } owner && owner != player.Profile.Id) return;
         var stack = Item;
         var orgCount = stack.GetCount();
+        var item = stack.GetItem();
         if (!player.AddItem(stack)) return;
+        player.AwardStat(GameStats.ItemPickedUp.Get(item), orgCount);
         player.Connection.Send(new ClientboundTakeItemEntityPacket(EntityId, player.EntityId, orgCount));
         player.PlayPickupSound();
         Discard();

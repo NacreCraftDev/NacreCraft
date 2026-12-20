@@ -1,14 +1,8 @@
-using NacreCraft.Primitives;
-
 namespace NacreCraft.Game.World.Level.Block;
 
-//PlayerWallHeadBlock block type, maps to vanilla net.minecraft.world.level.block.PlayerWallHeadBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class PlayerWallHeadBlock : BlockBehaviour
+//PlayerWallHeadBlock a player head mounted on a wall, maps to vanilla net.minecraft.world.level.block.PlayerWallHeadBlock
+//Same behavior as WallSkullBlock with the player skull type; the owner profile lives in the skull block entity
+public class PlayerWallHeadBlock : WallSkullBlock
 {
-    private readonly string _name;
-
-    public PlayerWallHeadBlock(string name) => _name = name;
-
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public PlayerWallHeadBlock(string name) : base(name, SkullBlock.Types.player) { }
 }

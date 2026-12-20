@@ -58,16 +58,16 @@ public static class SpawnPlacementTypes
             var below = blockPos.Offset(0, -1, 0);
             var belowState = level.GetBlockState(below);
             if (belowState is not { } floor || floor.IsAir) return false;
-            return IsEmptySpawnBlock(level, blockPos) && IsEmptySpawnBlock(level, above);
+            return IsEmptySpawnBlock(level, blockPos, type) && IsEmptySpawnBlock(level, above, type);
         }
 
-        //IsEmptySpawnBlock whether a cell is replaceable enough for a mob to stand in
-        //The vanilla helper also checks the fluid and collision shape; NC approximates with air and replaceable blocks
-        private static bool IsEmptySpawnBlock(ServerLevel level, BlockPos pos)
+        //IsEmptySpawnBlock whether a cell is clear enough for a mob, maps to vanilla ON_GROUND spawn block helper
+        private static bool IsEmptySpawnBlock(ServerLevel level, BlockPos pos, NacreCraft.Registry.EntityType<object> type)
         {
             var state = level.GetBlockState(pos);
-            return state is not { } blockState || blockState.IsAir
-                   || blockState.Owner is BlockBehaviour behaviour && behaviour.CanBeReplaced;
+            if (state is not { } blockState) return true;
+            var fluid = level.GetFluidState(pos);
+            return NaturalSpawner.IsValidEmptySpawnBlock(level, pos, blockState, fluid, type);
         }
 
         public BlockPos AdjustSpawnPosition(ServerLevel level, BlockPos candidate)

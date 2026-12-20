@@ -15,5 +15,8 @@ public interface GpuSurfaceBackend : IDisposable
 
     void Present();
 
+    //Abandon drops an acquired image without presenting it, used when a lost device is being torn down
+    void Abandon();
+
     IReadOnlyCollection<GpuSurface.PresentMode> SupportedPresentModes();
 }

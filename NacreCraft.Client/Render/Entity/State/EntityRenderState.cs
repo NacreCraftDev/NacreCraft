@@ -33,6 +33,9 @@ using NacreCraft.Client.Gui.Font.Glyphs;
 using NacreCraft.Client.Model;
 using NacreCraft.Client.Model.Geom;
 using NacreCraft.Client.Resources.Metadata.Gui;
+using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Items;
+using NacreCraft.Registry;
 
 namespace NacreCraft.Client.Render.Entity.State;
 
@@ -49,6 +52,22 @@ public sealed class EntityRenderState
     public float XRot { get; set; }
     //YBodyRot body heading in radians, separate from YRot so the head can turn independently of the body
     public float YBodyRot { get; set; }
+    //IsBaby renders the model at half scale when the entity is a child
+    public bool IsBaby { get; set; }
+    //IsSheared skips the sheep wool layer; synced from sheep metadata when available
+    public bool IsSheared { get; set; }
+    //Equipment equipped stacks keyed by slot; renderers draw armor layers and held items from it
+    public IReadOnlyDictionary<EquipmentSlot, ItemStack>? Equipment { get; set; }
+    //VariantModel data-driven animal model kind: normal, cold, warm
+    public string VariantModel { get; set; } = "normal";
+    //VariantTexture adult variant texture path from synced variant metadata
+    public Identifier? VariantTexture { get; set; }
+    //BabyVariantTexture baby variant texture path from synced variant metadata
+    public Identifier? BabyVariantTexture { get; set; }
+    //WoolColor ARGB tint of the sheep wool layer; default -1 is opaque white
+    public int WoolColor { get; set; } = -1;
+    //Source the client entity this state was extracted from; renderers read synced metadata through it
+    public object? Source { get; set; }
     //AgeInTicks entity's tick count driving idle animation, maps to vanilla ageInTicks
     public float AgeInTicks { get; set; }
     //BobOffset bobbing phase, maps to vanilla ItemEntity's bobOffs derived from the entity id for stability

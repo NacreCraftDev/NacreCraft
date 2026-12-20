@@ -45,6 +45,17 @@ public sealed class WrappedTerm<S, T> : Rule<S, T>
     }
 }
 
+public static class Rule
+{
+    //fromTerm builds a Rule using child as the sub-item and action as the success action, maps to vanilla Rule.fromTerm
+    public static Rule<S, T> FromTerm<S, T>(Term<S> child, RuleAction<S, T> action)
+        => new WrappedTerm<S, T>(action, child);
+
+    //fromTerm overload accepts a SimpleRuleAction, converting to RuleAction internally
+    public static Rule<S, T> FromTerm<S, T>(Term<S> child, SimpleRuleAction<S, T> action)
+        => new WrappedTerm<S, T>(state => action(state.Scope), child);
+}
+
 public static class Rules
 {
     //fromTerm builds a Rule using child as the sub-item and action as the success action

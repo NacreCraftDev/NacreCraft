@@ -16,6 +16,34 @@ public enum MobCategory
     Misc
 }
 
+//MobCategoryExtensions category metadata matching vanilla MobCategory fields
+public static class MobCategoryExtensions
+{
+    //MaxInstancesPerChunk per-chunk cap, -1 for Misc which never spawns naturally
+    public static int MaxInstancesPerChunk(this MobCategory category) => category switch
+    {
+        MobCategory.Monster => 70,
+        MobCategory.Creature => 10,
+        MobCategory.Ambient => 15,
+        MobCategory.Axolotls => 5,
+        MobCategory.UndergroundWaterCreature => 5,
+        MobCategory.WaterCreature => 5,
+        MobCategory.WaterAmbient => 20,
+        _ => -1,
+    };
+
+    //DespawnDistance distance beyond which mobs may despawn, maps to vanilla getDespawnDistance
+    public static int DespawnDistance(this MobCategory category)
+        => category == MobCategory.WaterAmbient ? 64 : 128;
+
+    //IsFriendly whether the category is not hostile, maps to vanilla isFriendly
+    public static bool IsFriendly(this MobCategory category) => category != MobCategory.Monster;
+
+    //IsPersistent whether the category survives rank-based world-wide culling, maps to vanilla isPersistent
+    public static bool IsPersistent(this MobCategory category)
+        => category is MobCategory.Creature or MobCategory.Misc;
+}
+
 //SpawnerData single spawn entry, maps to vanilla MobSpawnSettings.SpawnerData
 //In the real JSON, weight is flattened with type/minCount/maxCount and provided by the weighted list wrapper
 //The vanilla constructor replaces MISC-category entities with pig; EntityType here does not hold MobCategory and cannot decide, so the original id is preserved

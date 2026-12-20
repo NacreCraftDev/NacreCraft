@@ -10,6 +10,8 @@ using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Enchanting;
 using NacreCraft.Registry;
 using GameEnchantment = NacreCraft.Game.World.Items.Enchanting.Enchantment;
+//The entity package now also has EntitySelector; the command argument type with the same name stays the one used here
+using EntitySelector = NacreCraft.Game.Commands.Arguments.EntitySelector;
 
 namespace NacreCraft.Game.Commands;
 

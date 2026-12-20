@@ -42,7 +42,8 @@ public interface ConfiguredFeature { }
 //The real implementation is provided by the Game layer; the registry and biome generation settings sides depend only on this marker
 public interface ConfiguredWorldCarver { }
 public interface ConsumeEffectType<T1> { }
-public interface Consumer<T1> { }
+//GameTest function consumer delegate, maps to vanilla java.util.function.Consumer<GameTestHelper>
+public delegate void Consumer<T1>(T1 value);
 public interface CowSoundVariant { }
 public interface CowVariant { }
 public interface CreativeModeTab { }
@@ -129,9 +130,6 @@ public interface PlacedFeature { }
 //PlacementModifierType placement modifier type marker interface, maps to vanilla PlacementModifierType<P>
 //Vanilla is generic over the modifier type; de-genericized here, and the registry holds an "identifier + element codec" pair against it
 public interface PlacementModifierType { }
-//PoiType point of interest type interface, maps to vanilla net.minecraft.world.entity.ai.village.poi.PoiType
-//The stub is upgraded to an interface holding an Identifier so SimplePoiManager can index it
-public interface PoiType { Identifier Id { get; } }
 public interface PoolAliasBinding { }
 public interface PositionSourceType<T1> { }
 public interface PosRuleTestType<T1> { }

@@ -109,6 +109,10 @@ public static class DataComponents
         new ObjectCodec<ItemEnchantments>(ItemEnchantments.Codec),
         new ObjectStreamCodec<ItemEnchantments>(ItemEnchantments.StreamCodec));
 
+    //ADDITIONAL_TRADE_COST transient extra emerald cost applied by trade item modifiers, maps to vanilla additional_trade_cost
+    public static readonly DataComponentType<object> ADDITIONAL_TRADE_COST = Register(
+        "additional_trade_cost", null, new VarIntObjectCodec());
+
     //STORED_ENCHANTMENTS enchantment map stored in an enchanted book
     public static readonly DataComponentType<object> STORED_ENCHANTMENTS = Register(
         "stored_enchantments",
@@ -229,6 +233,12 @@ public static class DataComponents
         new ObjectCodec<Consumable>(Consumable.Codec),
         new ObjectStreamCodec<Consumable>(Consumable.StreamCodec));
 
+    //OMINOUS_BOTTLE_AMPLIFIER the bad omen amplifier granted by an ominous bottle, maps to vanilla ominous_bottle_amplifier
+    public static readonly DataComponentType<object> OMINOUS_BOTTLE_AMPLIFIER = Register(
+        "ominous_bottle_amplifier",
+        new ObjectCodec<OminousBottleAmplifier>(OminousBottleAmplifier.Codec),
+        new ObjectStreamCodec<OminousBottleAmplifier>(OminousBottleAmplifier.StreamCodec));
+
     //WEAPON the combat stats, maps to vanilla weapon
     public static readonly DataComponentType<object> WEAPON = Register(
         "weapon",
@@ -240,6 +250,12 @@ public static class DataComponents
         "death_protection",
         new ObjectCodec<DeathProtection>(DeathProtection.Codec),
         new ObjectStreamCodec<DeathProtection>(DeathProtection.StreamCodec));
+
+    //BLOCK_STATE block state properties carried by a block item, applied after placement, maps to vanilla block_state
+    public static readonly DataComponentType<object> BLOCK_STATE = Register(
+        "block_state",
+        new ObjectCodec<BlockItemStateProperties>(BlockItemStateProperties.Codec),
+        new ObjectStreamCodec<BlockItemStateProperties>(BlockItemStateProperties.StreamCodec));
 
     //Register registers a single component type into BuiltInRegistries.DATA_COMPONENT_TYPE
     private static DataComponentType<object> Register(
@@ -261,6 +277,7 @@ public static class DataComponents
         _ = FIREWORK_EXPLOSION;
         _ = FIREWORKS;
         _ = POTION_CONTENTS;
+        _ = OMINOUS_BOTTLE_AMPLIFIER;
         _ = CONTAINER;
         _ = ATTRIBUTE_MODIFIERS;
         _ = ENCHANTMENTS;
@@ -270,6 +287,7 @@ public static class DataComponents
         _ = WRITABLE_BOOK_CONTENT;
         _ = WRITTEN_BOOK_CONTENT;
         _ = VILLAGER_VARIANT;
+        _ = BLOCK_STATE;
         DataComponentPredicates.Bootstrap();
     }
 }

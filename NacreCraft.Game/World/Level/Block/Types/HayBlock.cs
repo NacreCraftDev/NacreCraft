@@ -1,14 +1,20 @@
 using NacreCraft.Primitives;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//HayBlock block type, maps to vanilla net.minecraft.world.level.block.HayBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class HayBlock : BlockBehaviour
+//HayBlock hay bale, maps to vanilla net.minecraft.world.level.block.HayBlock
+//A rotated pillar whose axis is chosen by the clicked face; falling onto it reduces fall damage
+public class HayBlock : RotatedPillarBlock
 {
-    private readonly string _name;
+    public HayBlock(string name) : base(name) { }
 
-    public HayBlock(string name) => _name = name;
+    //DestroySpeed hay bale hardness 0.5, maps to vanilla strength(0.5f)
+    public override float DestroySpeed => 0.5f;
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    //FallOn reduces fall damage by the vanilla 0.2 modifier, maps to vanilla fallOn
+    public override void FallOn(ServerLevel level, BlockState state, BlockPos pos, NacreCraft.Registry.Entity entity,
+        double fallDistance)
+        => entity.CauseFallDamage(fallDistance, 0.2f);
 }

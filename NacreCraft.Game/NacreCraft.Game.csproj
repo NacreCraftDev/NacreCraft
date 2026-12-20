@@ -10,6 +10,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="World\Level\Block\blocks.txt" />
+    <EmbeddedResource Include="Data\Loot\Packs\vanilla_loot_tables.json" />
+    <EmbeddedResource Include="Data\Recipes\Packs\vanilla_recipes.json" />
+    <EmbeddedResource Include="Data\Advancements\Packs\vanilla_advancements.json" />
+    <EmbeddedResource Include="Data\Trading\Packs\vanilla_trades.json" />
   </ItemGroup>
 
   <PropertyGroup>

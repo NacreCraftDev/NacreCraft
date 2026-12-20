@@ -1,14 +1,26 @@
-using NacreCraft.Primitives;
+using NacreCraft.Game.World.Items;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//StainedGlassPaneBlock block type, maps to vanilla net.minecraft.world.level.block.StainedGlassPaneBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class StainedGlassPaneBlock : BlockBehaviour
+//StainedGlassPaneBlock stained glass pane, maps to vanilla net.minecraft.world.level.block.StainedGlassPaneBlock
+//A colored pane sharing the bars connection and shape logic, carrying a dye color that tints beacon beams
+public class StainedGlassPaneBlock : IronBarsBlock, BeaconBeamBlock
 {
-    private readonly string _name;
+    private readonly DyeColor _color;
 
-    public StainedGlassPaneBlock(string name) => _name = name;
+    public StainedGlassPaneBlock(string name) : this(name, StainedGlassBlock.ColorFromName(name)) { }
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public StainedGlassPaneBlock(string name, DyeColor color) : base(name) => _color = color;
+
+    //DestroySpeed stained glass pane hardness 0.3, maps to vanilla strength(0.3f)
+    public override float DestroySpeed => 0.3f;
+
+    //CanOcclude stained glass panes do not occlude light, maps to vanilla noOcclusion
+    public override bool CanOcclude => false;
+
+    //GetColor dye color of this pane, maps to vanilla getColor
+    public DyeColor GetColor() => _color;
+
+    //Color color of this pane, convenience property mirroring the vanilla color field
+    public DyeColor Color => _color;
 }

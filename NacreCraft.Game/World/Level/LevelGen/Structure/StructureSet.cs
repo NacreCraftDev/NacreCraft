@@ -8,6 +8,18 @@ namespace NacreCraft.Game.World.Level.LevelGen.Structure;
 public sealed record StructureSet(StructurePlacement Placement, IReadOnlyList<StructureSelectionEntry> Structures)
     : NacreCraft.Registry.StructureSet
 {
+    //Single-entry constructor, weight 1, maps to vanilla StructureSet(Holder, StructurePlacement)
+    public StructureSet(Holder<NacreCraft.Registry.Structure> singleEntry, StructurePlacement placement)
+        : this(placement, new[] { Entry(singleEntry) }) { }
+
+    //Entry builds a weighted selection entry, maps to vanilla StructureSet.entry
+    public static StructureSelectionEntry Entry(Holder<NacreCraft.Registry.Structure> structure, int weight)
+        => new(structure, weight);
+
+    //Entry builds a weight-1 selection entry, maps to vanilla StructureSet.entry(Holder)
+    public static StructureSelectionEntry Entry(Holder<NacreCraft.Registry.Structure> structure)
+        => new(structure, 1);
+
     //WeightTotal total weight, used as the random bound for weighted selection
     public int WeightTotal
     {

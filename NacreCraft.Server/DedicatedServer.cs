@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
+using NacreCraft.Codec;
 using NacreCraft.DataFixer;
+using NacreCraft.Game.Server.Network.Config;
 using NacreCraft.Game.Commands;
 using NacreCraft.Game.DFU;
 using NacreCraft.Game.Network;
@@ -20,6 +24,9 @@ using NacreCraft.Network.Protocol.Login;
 using NacreCraft.Network.Protocol.Status;
 using NacreCraft.Game.World.Clock;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Entity.Monster.Zombie;
+using NacreCraft.Game.World.Entity.Npc.WanderingTrader;
+using NacreCraft.Game.World.Entity.Raid;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.LevelGen.Dimension;
@@ -78,6 +85,10 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     private readonly IpBanList _ipBanList;
     //_dataStorage the SavedData storage for the overworld data directory, holds dimension-level data such as world_clocks.dat
     private readonly SavedDataStorage _dataStorage;
+    //_wanderingTraderSpawner periodic wandering trader spawner, attached to the overworld and ticking during normal world time
+    private readonly WanderingTraderSpawner _wanderingTraderSpawner;
+    //_patrolSpawner periodic pillager patrol spawner, attached to the overworld and ticking during normal world time
+    private readonly PatrolSpawner _patrolSpawner = new();
     //_entityStorages separate entity persistence storage, one per dimension, attached under each dimension's entities directory
     private readonly Dictionary<ResourceKey<Level>, EntityStorage> _entityStorages = new();
     //_levelData the world metadata, holds level.dat for reading and writes it on autosave and Stop
@@ -146,6 +157,78 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     //LoadListener the level loading progress listener, read by the configuration phase spawn preload
     public LevelLoadListener LoadListener => _levelLoadListener;
 
+    //ServerConfigurationContext.Server the running server object handed to configuration tasks
+    public MinecraftServer Server => this;
+
+    private IReadOnlyDictionary<string, string>? _codeOfConducts;
+    private static readonly Regex ColorCodePattern = new("§.", RegexOptions.Compiled);
+
+    //GetLevelLoadListener returns the dedicated server's shared loading progress listener, maps to vanilla getLevelLoadListener
+    public override LevelLoadListener GetLevelLoadListener() => _levelLoadListener;
+
+    //GetCodeOfConducts loads codeofconduct/<language>.txt once when enable-code-of-conduct is set
+    //Maps to vanilla DedicatedServer.readCodeOfConducts; missing directory logs a warning and yields empty instead of throwing
+    public override IReadOnlyDictionary<string, string> GetCodeOfConducts()
+    {
+        if (_codeOfConducts is not null) return _codeOfConducts;
+        if (_settings is not DedicatedServerProperties { EnableCodeOfConduct: true })
+            return _codeOfConducts = new Dictionary<string, string>();
+        var directory = Path.Combine(Directory.GetCurrentDirectory(), "codeofconduct");
+        if (!Directory.Exists(directory))
+        {
+            Log.Warning($"Code of conduct folder does not exist: {directory}");
+            return _codeOfConducts = new Dictionary<string, string>();
+        }
+        var result = new Dictionary<string, string>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*.txt"))
+            {
+                var language = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+                result[language] = ColorCodePattern.Replace(File.ReadAllText(file, Encoding.UTF8), string.Empty);
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warning($"Failed to read code of conduct files: {e.Message}");
+        }
+        Log.Info($"Loaded {result.Count} code of conduct file(s)");
+        return _codeOfConducts = result;
+    }
+
+    //GetServerResourcePack builds the pack info from the dedicated properties, maps to vanilla DedicatedServer.getServerResourcePack
+    public override Optional<ServerResourcePackInfo> GetServerResourcePack()
+    {
+        if (_settings is not DedicatedServerProperties properties || string.IsNullOrEmpty(properties.ResourcePack))
+            return Optional<ServerResourcePackInfo>.Empty();
+        var url = properties.ResourcePack;
+        Guid id;
+        if (string.IsNullOrEmpty(properties.ResourcePackId))
+        {
+            id = NameUuidFromBytes(url);
+            Log.Warning($"resource-pack-id missing, using default {id}");
+        }
+        else if (!Guid.TryParse(properties.ResourcePackId, out id))
+        {
+            Log.Warning($"Failed to parse '{properties.ResourcePackId}' into UUID for resource-pack-id");
+            return Optional<ServerResourcePackInfo>.Empty();
+        }
+        var hash = properties.ResourcePackSha1;
+        if (string.IsNullOrEmpty(hash))
+            Log.Warning("resource-pack-sha1 is empty; the client only updates the pack when its id changes");
+        var prompt = string.IsNullOrEmpty(properties.ResourcePackPrompt) ? null : properties.ResourcePackPrompt;
+        return Optional<ServerResourcePackInfo>.Of(
+            new ServerResourcePackInfo(id, url, hash, properties.RequireResourcePack, prompt));
+    }
+
+    private static Guid NameUuidFromBytes(string name)
+    {
+        var hash = System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(name));
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x30);
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
+        return new Guid(hash, bigEndian: true);
+    }
+
     //Levels all dimension worlds for tick iteration and diagnostics
     public IEnumerable<PersistentServerLevel> Levels => _levels.Values;
 
@@ -209,12 +292,17 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
             generator,
             _settings.SimulationDistance,
             stagePipeline);
+        created.DifficultyName = _levelData.DifficultyName;
+        //The environment attribute system supplies weather, biome and villager schedule layers to gameplay
+        created.EnvironmentAttributes = NacreCraft.Game.World.Attribute.EnvironmentAttributeSystem.CreateBuilder()
+            .AddDefaultLayers(created).Build();
         //The structure bridge is attached after the level is built, chunk persistence packing and load restoration both go through it
         if (structures is not null)
         {
             created.StructureDataBridge = new ServerStructureDataBridge(structures,
                 NacreCraft.Game.World.Level.LevelGen.Structure.StructurePieceSerializationContext.FromManager(
                     Bootstrap.GameBootstrap.StructureTemplates));
+            NaturalSpawner.RegisterStructureManager(created, structures);
         }
         return created;
     }
@@ -387,7 +475,17 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         _levelData.SpawnX = (int)Math.Floor(pos.X);
         _levelData.SpawnY = (int)Math.Floor(pos.Y);
         _levelData.SpawnZ = (int)Math.Floor(pos.Z);
+        SyncWorldRespawnData();
         SaveLevelData();
+    }
+
+    //SyncWorldRespawnData mirrors the level.dat spawn point onto the overworld for natural spawn exclusion
+    private void SyncWorldRespawnData()
+    {
+        if (_overworld is null) return;
+        _overworld.WorldRespawnData = new NacreCraft.Storage.RespawnData(
+            NacreCraft.Storage.RespawnData.OverworldDimension,
+            _levelData.SpawnX, _levelData.SpawnY, _levelData.SpawnZ, _levelData.SpawnYaw, 0f);
     }
 
     public DedicatedServer(
@@ -464,11 +562,14 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         //An old save restores world game time and spawn, a new world keeps the defaults 0 and (0,64,0)
         _overworld.GameTime = _levelData.GameTime;
         _spawnPos = new Vec3(_levelData.SpawnX, _levelData.SpawnY, _levelData.SpawnZ);
+        SyncWorldRespawnData();
         //SavedDataStorage sits in the world's own data directory, not inside a dimension folder
         //Vanilla reaches it through LevelResource.DATA on the level directory, so it stays next to level.dat no matter how
         //the dimensions are laid out underneath
         _dataStorage = new SavedDataStorage(Path.Combine(levelAccess.WorldDir, "data"), _dataFixer);
         _dataStorage.SetRegistryAccess(RegistryAccessForConnection);
+        //Raids saved data lives at data/raids.dat and is attached to the overworld before entities load
+        Raids.Set(_overworld, _dataStorage.ComputeIfAbsent(Raids.Type));
         //Player data storage is attached to playerdata under the world root, maps to vanilla PlayerDataStorage
         _playerData = new PlayerDataStorage(levelAccess.WorldDir);
         //Separate entity persistence storage is created per dimension, maps to each vanilla ServerLevel's own entities directory
@@ -516,6 +617,29 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         }
         //The overworld default clock, maps to default_clock of the vanilla overworld dimension type
         _overworld.DefaultClock = WorldClocks.OverworldHolder;
+        //The overworld wandering trader spawner, uses the level random to pick a random online alive player, maps to ServerLevel.getRandomPlayer
+        _wanderingTraderSpawner = new WanderingTraderSpawner(_dataStorage, level =>
+        {
+            var alive = _playerList.Players.Where(player => player.IsAlive()).ToList();
+            return alive.Count == 0 ? null : alive[level.Random.NextInt(alive.Count)];
+        });
+        //ZombieVillager cure resolution and entity event delivery both need the online player list owned by the server
+        ZombieVillager.ConversionPlayerResolver = (level, uuid) =>
+            _playerList.Players.FirstOrDefault(player => player.Uuid == uuid && ReferenceEquals(player.Level, level));
+        Raids.PlayerProvider = level =>
+            _playerList.Players.Where(player => ReferenceEquals(player.Level, level));
+        NaturalSpawner.PlayerProvider = level =>
+            _playerList.Players.Where(player => ReferenceEquals(player.Level, level))
+                .Cast<NacreCraft.Game.World.Entity.Player>().ToList();
+        NacreCraft.Game.Server.ServerBossEvent.PlayerResolver = id =>
+            _playerList.Players.FirstOrDefault(player => player.Uuid == id);
+        ServerLevel.EntityEventHook = (level, entity, eventId) =>
+        {
+            var packet = new NacreCraft.Game.Network.Protocol.Game.ClientboundEntityEventPacket(entity.EntityId, eventId);
+            foreach (var player in _playerList.Players)
+                if (ReferenceEquals(player.Level, level))
+                    player.Connection.Send(packet);
+        };
         _serverStatus = BuildServerStatus();
         //The RCON command source and output buffer, maps to rconConsoleSource in the vanilla DedicatedServer constructor
         _rconConsoleSource = new RconConsoleSource(this);
@@ -682,6 +806,7 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
             _levelData.SpawnX = pos.X;
             _levelData.SpawnY = pos.Y;
             _levelData.SpawnZ = pos.Z;
+            SyncWorldRespawnData();
             Log.Info($"Spawn search finished ({pos.X},{pos.Y},{pos.Z}) in {watch.ElapsedMilliseconds}ms");
         }
         else Log.Warning("Spawn search found nothing, keeping the default spawn");
@@ -744,6 +869,51 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
             pos, engine,
             NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacketData.CreateFilter(count, skySections),
             NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacketData.CreateFilter(count, blockSections)));
+    }
+
+    //TickNaturalSpawning runs one natural spawning pass for the chunks within the spawn distance of online players
+    private static void TickNaturalSpawning(ServerLevel level)
+    {
+        if (level is not PersistentServerLevel persistent) return;
+        var players = NaturalSpawner.PlayerProvider?.Invoke(level);
+        if (players is null || players.Count == 0) return;
+        var rules = level.GameRules;
+        if (rules is not null && !rules.GetBool(NacreCraft.Game.World.Level.GameRules.SpawnMobs)) return;
+        var spawnEnemies = (rules?.GetBool(NacreCraft.Game.World.Level.GameRules.SpawnMonsters) ?? true)
+                           && !string.Equals(level.DifficultyName, "peaceful", StringComparison.OrdinalIgnoreCase);
+        var spawnRadiusSqr = (double)NaturalSpawner.SpawnDistanceBlock * NaturalSpawner.SpawnDistanceBlock;
+        var activePlayers = players.Where(player => !player.IsSpectator()).ToList();
+        if (activePlayers.Count == 0) return;
+        var chunks = new List<ChunkAccess>();
+        foreach (var chunk in persistent.ChunkSource.LoadedChunks)
+        {
+            if (chunk is not ProtoChunk proto || proto.ChunkStatus != ChunkStatus.FULL) continue;
+            var centerX = chunk.Pos.MinBlockX + 8.0;
+            var centerZ = chunk.Pos.MinBlockZ + 8.0;
+            var nearPlayer = activePlayers.Any(player =>
+            {
+                var dx = player.Pos.X - centerX;
+                var dz = player.Pos.Z - centerZ;
+                return dx * dx + dz * dz <= spawnRadiusSqr;
+            });
+            if (nearPlayer) chunks.Add(chunk);
+        }
+        if (chunks.Count == 0) return;
+        var localCaps = new LocalMobCapCalculator(persistent.ChunkSource.ChunkMap)
+        {
+            PlayersNearChunkProvider = pos =>
+            {
+                var cx = pos.MinBlockX + 8.0;
+                var cz = pos.MinBlockZ + 8.0;
+                return activePlayers.Where(player =>
+                {
+                    var dx = player.Pos.X - cx;
+                    var dz = player.Pos.Z - cz;
+                    return dx * dx + dz * dz <= spawnRadiusSqr;
+                }).ToList();
+            },
+        };
+        NaturalSpawner.TickLevel(level, spawnEnemies, chunks.Count, persistent.Entities, chunks, localCaps);
     }
 
     //CollectRandomTickChunks collects the chunks to random-tick in this dimension
@@ -850,19 +1020,18 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         Log.Debug($"TransitionToConfiguration profile={profile.Name}");
         //World data packet coding resolves against registries (ItemStack item ids and such), set up before entering this phase
         connection.RegistryAccess = RegistryAccessForConnection;
-        connection.SetListenerForServerboundConfiguration(
-            new ServerConfigurationPacketListenerImpl(connection, profile, this));
+        var listener = new ServerConfigurationPacketListenerImpl(connection, profile, this);
+        connection.SetListenerForServerboundConfiguration(listener);
         try
         {
             //version must exactly match the client's SharedConstants.getCurrentVersion().id(), otherwise the client does not select this pack
             //KnownPack.Vanilla uses NacreCraft's own version (26.2-nacrecraft) and cannot be used for negotiation
-            var core = new NacreCraft.Network.Protocol.Configuration.KnownPack("minecraft", "core", "26.2");
-            connection.Send(new ClientboundSelectKnownPacks(new List<NacreCraft.Network.Protocol.Configuration.KnownPack> { core }));
-            Log.Debug($"TransitionToConfiguration sent SelectKnownPacks(minecraft:core) profile={profile.Name}");
+            listener.StartConfiguration();
+            Log.Debug($"TransitionToConfiguration started configuration tasks profile={profile.Name}");
         }
         catch (Exception e)
         {
-            Log.Warning($"Configuration phase send failed {profile.Name} {e.Message}");
+            Log.Warning($"Configuration phase start failed {profile.Name} {e.Message}");
         }
     }
 
@@ -872,17 +1041,21 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     //Registries the client did not receive stay empty and the nonEmpty check disconnects (such as cat_variant)
     //biome carries server contents (controlling id order), the other 28 send only ids and omit contents, the client loads them from local vanilla resources
     public void SendSynchronizedRegistries(Connection connection)
+        => SendSynchronizedRegistries(packet => ConfigurationPacketSink.Send(connection, packet));
+
+    //Packet-sink overload shared by SynchronizeRegistriesTask and the connection-bound helper above
+    public void SendSynchronizedRegistries(Action<IPacket> send)
     {
         if (!BuiltInRegistries.BIOME.IsEmpty)
         {
             var registryId = BuiltInRegistries.BIOME.Key.Identifier;
             var entries = BiomeRegistrySynchronization.PackBiomes(BuiltInRegistries.BIOME.EntrySet);
-            connection.Send(new ClientboundRegistryDataPacket(registryId, entries));
+            send(new ClientboundRegistryDataPacket(registryId, entries));
             Log.Debug($"Sent biome registry_data id={registryId} entries={BuiltInRegistries.BIOME.Size}");
         }
         foreach (var (registry, ids) in SynchronizedRegistryData.All)
         {
-            connection.Send(new ClientboundRegistryDataPacket(
+            send(new ClientboundRegistryDataPacket(
                 Identifier.Parse(registry), BiomeRegistrySynchronization.PackEmptyEntries(ids)));
             Log.Debug($"Sent registry_data id={registry} entries={ids.Length} (empty)");
         }
@@ -895,7 +1068,7 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
                 tags[registryId] = perRegistry = new Dictionary<Identifier, int[]>();
             perRegistry[Identifier.Parse("minecraft:" + tag)] = ids;
         }
-        connection.Send(new ClientboundUpdateTagsPacket(tags));
+        send(new ClientboundUpdateTagsPacket(tags));
         Log.Debug($"Sent update_tags registries={tags.Count} tags={tags.Values.Sum(p => p.Count)}");
     }
 
@@ -935,7 +1108,7 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     }
 
     //TransitionToGame switches to the Play phase, attaches ServerGamePacketListenerImpl and triggers PlayerList.PlaceNewPlayer
-    public void TransitionToGame(Connection connection, GameProfile profile)
+    public void TransitionToGame(Connection connection, GameProfile profile, Vec3 spawnPosition, float yaw, float pitch)
     {
         Log.Debug($"TransitionToGame profile={profile.Name}");
         connection.RegistryAccess = RegistryAccessForConnection;
@@ -944,7 +1117,7 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         //The ban check happens before entering the world, a hit disconnects here without creating a ServerPlayer, maps to vanilla canPlayerLogin
         //It must come after SetListenerForServerboundGame, only then is the outbound protocol Play and the disconnect packet can be sent
         if (!_playerList.CanPlayerLogin(connection, profile)) return;
-        var player = _playerList.PlaceNewPlayer(connection, profile);
+        var player = _playerList.PlaceNewPlayer(connection, profile, spawnPosition, yaw, pitch);
         //Associates the player with the listener so client replies such as heartbeats fall back to player state
         if (player is not null)
         {
@@ -1056,7 +1229,21 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
             TickStageProfiler.Record(TickStage.FluidTicks, stageStart);
             //The level tick runs every frame, freezing is filtered per entity by the entity manager, chunk scheduling and entity management are unaffected by freezing
             stageStart = TickStageProfiler.Now();
+            if (runsNormally && level.GetEnvironmentAttributes() is
+                NacreCraft.Game.World.Attribute.EnvironmentAttributeSystem environmentAttributes)
+                environmentAttributes.InvalidateTickCache();
             level.Tick(runsNormally);
+            //Natural mob spawning runs during the chunk tick phase before custom spawners, maps to NaturalSpawner.spawnForChunk
+            if (runsNormally) TickNaturalSpawning(level);
+            //Custom spawners run during the chunk tick phase when the world advances, only the overworld has the wandering trader spawner
+            if (runsNormally && ReferenceEquals(level, _overworld))
+            {
+                _wanderingTraderSpawner.Tick(level, true);
+                _patrolSpawner.Tick(level, true);
+            }
+            if (runsNormally) Raids.TickLevel(level);
+            if (runsNormally && ReferenceEquals(level, _overworld))
+                NacreCraft.Game.GameTest.Framework.GameTestTicker.Singleton.Tick();
             TickStageProfiler.Record(TickStage.LevelTick, stageStart);
             //Block changes backlogged before this frame are dispatched here, maps to broadcastChangedChunks in vanilla chunkSource.tick
             //It must come before runBlockEvents, block updates caused by block events wait for the next frame to be sent to clients

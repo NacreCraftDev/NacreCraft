@@ -52,18 +52,16 @@ public readonly struct AABB
             && point.Y >= Min.Y && point.Y < Max.Y
             && point.Z >= Min.Z && point.Z < Max.Z;
 
-    //Intersects whether two boxes intersect
-    public bool Intersects(AABB other) =>
-        Min.X <= other.Max.X && Max.X >= other.Min.X &&
-        Min.Y <= other.Max.Y && Max.Y >= other.Min.Y &&
-        Min.Z <= other.Max.Z && Max.Z >= other.Min.Z;
+    //Intersects whether two boxes intersect, maps to vanilla intersects (strict on every axis so touching faces do not count)
+    public bool Intersects(AABB other)
+        => Intersects(other.Min.X, other.Min.Y, other.Min.Z, other.Max.X, other.Max.Y, other.Max.Z);
 
     //Intersects whether it intersects the given coordinate range, maps to the vanilla six-argument overload
-    //Block collision iteration treats cells as boxes, allocating an AABB each time is wasteful
+    //Vanilla uses strict comparisons; inclusive comparisons make a mob resting on a floor collide with the floor block
     public bool Intersects(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) =>
-        Min.X <= maxX && Max.X >= minX &&
-        Min.Y <= maxY && Max.Y >= minY &&
-        Min.Z <= maxZ && Max.Z >= minZ;
+        Min.X < maxX && Max.X > minX &&
+        Min.Y < maxY && Max.Y > minY &&
+        Min.Z < maxZ && Max.Z > minZ;
 
     //Corners returns the 8 corner points for the Frustum corner test or debug visualization
     public Vec3[] Corners() => new[]

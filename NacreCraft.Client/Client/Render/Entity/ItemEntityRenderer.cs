@@ -36,6 +36,7 @@ using NacreCraft.Client.Gui.Font.Glyphs;
 using NacreCraft.Client.Model;
 using NacreCraft.Client.Model.Geom;
 using NacreCraft.Client.Resources.Metadata.Gui;
+using NacreCraft.Registry;
 
 namespace NacreCraft.Client.Render.Entity;
 
@@ -62,6 +63,9 @@ public sealed class ItemEntityRenderer : EntityRenderer
     //Model dropped items write vertices directly from the block model without the ModelPart tree; an empty root node satisfies the base class contract
     public override EntityModel Model { get; } = PlaceholderModel.Instance;
 
+    //Texture the block atlas; dropped block items sample their baked model sprites from it
+    public override Identifier Texture => RenderTypes.BlockAtlasLocation;
+
     //Pipeline block textures have cutout pixels; use cutout to avoid black edges at transparent areas
     public override RenderPipeline Pipeline => EntityRenderPipelines.ENTITY_CUTOUT;
 
@@ -87,7 +91,7 @@ public sealed class ItemEntityRenderer : EntityRenderer
         var normalMatrix = poseStack.Normal();
         foreach (Direction direction in Enum.GetValues<Direction>())
         foreach (var quad in model.GetCullfaceQuads(direction))
-            builder.AddQuad(quad, pose, normalMatrix, -1, 0, state.LightCoords);
+            builder.AddQuad(quad, pose, normalMatrix, -1, 0, state.LightCoords, state.Position);
         poseStack.PopPose();
     }
 

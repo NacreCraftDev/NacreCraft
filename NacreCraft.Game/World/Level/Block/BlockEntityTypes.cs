@@ -170,6 +170,16 @@ public static class BlockEntityTypes
 
     public static readonly SculkShriekerType SCULK_SHRIEKER = new();
 
+    //TestBlockType test block entity type, index 45 in vanilla BlockEntityTypes declaration order
+    public sealed class TestBlockType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("test_block");
+        public override int RawId => 45;
+        public override BlockEntity Create(BlockPos pos) => new TestBlockEntity(pos, Blocks.TEST_BLOCK.DefaultBlockState);
+    }
+
+    public static readonly TestBlockType TEST_BLOCK = new();
+
     //ByRawId reverse map from network index, used by sync packet decoding and client dispatch
     private static readonly Dictionary<int, BlockEntityType> ByRawId = new();
 
@@ -195,6 +205,7 @@ public static class BlockEntityTypes
         Register(SCULK_SENSOR);
         Register(SCULK_CATALYST);
         Register(SCULK_SHRIEKER);
+        Register(TEST_BLOCK);
     }
 
     //ById returns a type by network index, null when unregistered

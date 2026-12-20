@@ -11,6 +11,8 @@ public sealed class ChestMenu : AbstractContainerMenu
 {
     private readonly Container _container;
     private readonly int _rows;
+    //_startedOpen whether Opened already notified the container, keeps the open count balanced if the menu lifecycle is repeated
+    private bool _startedOpen;
 
     private ChestMenu(int containerId, PlayerInventory inventory, Container container, int rows)
         : base(MenuTypeFor(rows), containerId)
@@ -54,6 +56,42 @@ public sealed class ChestMenu : AbstractContainerMenu
 
     //RowCount number of container rows
     public int RowCount => _rows;
+
+    //Opened starts open tracking on the backing container the first time the menu becomes active
+    public override void Opened(ServerPlayer player)
+    {
+        base.Opened(player);
+        if (_startedOpen) return;
+        _startedOpen = true;
+        switch (_container)
+        {
+            case ChestBlockEntity chest:
+                chest.StartOpen(player);
+                break;
+            case CompoundContainer compound:
+                compound.StartOpen(player);
+                break;
+        }
+    }
+
+    //Removed stops open tracking when the menu closes, maps to vanilla ChestMenu.removed
+    public override void Removed(ServerPlayer player)
+    {
+        if (_startedOpen)
+        {
+            _startedOpen = false;
+            switch (_container)
+            {
+                case ChestBlockEntity chest:
+                    chest.StopOpen(player);
+                    break;
+                case CompoundContainer compound:
+                    compound.StopOpen(player);
+                    break;
+            }
+        }
+        base.Removed(player);
+    }
 
     //StillValid valid while the container block remains and the player is close enough, maps to vanilla ChestMenu.stillValid
     public override bool StillValid(ServerPlayer player) => _container switch

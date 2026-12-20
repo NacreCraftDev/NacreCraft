@@ -1,4 +1,5 @@
 using NacreCraft.Game.World.Level.Block;
+using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Items;
@@ -54,11 +55,18 @@ public static class Items
     //OBSERVER observer item
     public static readonly Item OBSERVER = new BlockItem("observer", Blocks.OBSERVER);
 
-    //BUCKET empty bucket
-    public static readonly Item BUCKET = new BasicItem("bucket");
+    //BUCKET empty bucket, picks up a fluid from a BucketPickup block
+    public static readonly Item BUCKET = new BucketItem("bucket", Fluids.Empty);
 
-    //LAVA_BUCKET lava bucket, leaves an empty bucket when burned as fuel
-    public static readonly Item LAVA_BUCKET = new RemainderItem("lava_bucket", () => BUCKET);
+    //WATER_BUCKET water bucket, places water or fills from waterlogged blocks and water sources
+    public static readonly Item WATER_BUCKET = new BucketItem("water_bucket", Fluids.Water);
+
+    //LAVA_BUCKET lava bucket, leaves an empty bucket when burned as fuel or emptied
+    public static readonly Item LAVA_BUCKET = new BucketItem("lava_bucket", Fluids.Lava);
+
+    //POWDER_SNOW_BUCKET powder snow bucket, places powder snow or fills from a powder snow cauldron and powder snow blocks
+    public static readonly Item POWDER_SNOW_BUCKET =
+        new SolidBucketItem("powder_snow_bucket", Blocks.GetBlock("powder_snow"));
 
     //Projectile items: the dispenser spawns and shoots them via ProjectileItem, player throwing will use the same path
     public static readonly Item ARROW = new ArrowItem("arrow");
@@ -74,6 +82,12 @@ public static class Items
     //FLINT_AND_STEEL flint and steel, using it on a block lights a fire outside the clicked face, behavior lives in IUseOnBlockItem
     public static readonly Item FLINT_AND_STEEL = new FlintAndSteelItem("flint_and_steel");
 
+    //OMINOUS_BOTTLE ominous bottle, drinking it grants bad omen
+    public static readonly Item OMINOUS_BOTTLE = new OminousBottleItem("ominous_bottle");
+
+    //SHIELD shield, right click holds the blocking use action
+    public static readonly Item SHIELD = new ShieldItem("shield");
+
     //Implemented items with actual behavior wired up, everything not listed becomes a placeholder from the vanilla registry name
     //Must be declared after the concrete item fields, static fields initialize in textual order
     private static readonly Dictionary<string, Item> Implemented = new(StringComparer.Ordinal)
@@ -88,13 +102,17 @@ public static class Items
         ["redstone"] = REDSTONE,
         ["observer"] = OBSERVER,
         ["bucket"] = BUCKET,
+        ["water_bucket"] = WATER_BUCKET,
         ["lava_bucket"] = LAVA_BUCKET,
+        ["powder_snow_bucket"] = POWDER_SNOW_BUCKET,
         ["arrow"] = ARROW,
         ["snowball"] = SNOWBALL,
         ["egg"] = EGG,
         ["ender_pearl"] = ENDER_PEARL,
         ["fire_charge"] = FIRE_CHARGE,
         ["flint_and_steel"] = FLINT_AND_STEEL,
+        ["ominous_bottle"] = OMINOUS_BOTTLE,
+        ["shield"] = SHIELD,
     };
 
     //ByBlock reverse lookup from block to item, maps to vanilla Item.BY_BLOCK

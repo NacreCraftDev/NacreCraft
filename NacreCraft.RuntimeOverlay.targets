@@ -24,7 +24,7 @@
   -->
   <PropertyGroup>
     <NcRuntimeOverlay Condition="'$(NcRuntimeOverlay)' == ''">true</NcRuntimeOverlay>
-    <NcRuntimeReleaseTag Condition="'$(NcRuntimeReleaseTag)' == ''">v10.0.13-nc.2</NcRuntimeReleaseTag>
+    <NcRuntimeReleaseTag Condition="'$(NcRuntimeReleaseTag)' == ''">v10.0.13-nc.3</NcRuntimeReleaseTag>
     <NcRuntimeBaseUrl Condition="'$(NcRuntimeBaseUrl)' == ''">https://github.com/NacreCraftDev/NacreCraft.Runtime/releases/download</NcRuntimeBaseUrl>
     <NcRuntimeAssetName Condition="'$(NcRuntimeAssetName)' == ''">NacreCraft.Runtime-$(NcRuntimeReleaseTag)-win-x64.zip</NcRuntimeAssetName>
     <NcRuntimeZipUrl Condition="'$(NcRuntimeZipUrl)' == ''">$(NcRuntimeBaseUrl)/$(NcRuntimeReleaseTag)/$(NcRuntimeAssetName)</NcRuntimeZipUrl>

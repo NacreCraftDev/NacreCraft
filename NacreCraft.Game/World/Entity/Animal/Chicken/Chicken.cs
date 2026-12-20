@@ -1,5 +1,7 @@
+using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Game.World.Loot;
 using NacreCraft.Game.World.Pathfinder;
 using NacreCraft.Nbt;
 using NacreCraft.Registry;
@@ -40,6 +42,18 @@ public class Chicken : Animal
         SetPathfindingMalus(PathType.WATER, 0f);
     }
 
+    protected override void RegisterGoals()
+    {
+        GoalSelector.AddGoal(0, new FloatGoal(this));
+        GoalSelector.AddGoal(1, new PanicGoal(this, 1.4));
+        GoalSelector.AddGoal(2, new BreedGoal(this, 1.0));
+        GoalSelector.AddGoal(3, new TemptGoal(this, 1.0, stack => stack.Is(ItemTags.ChickenFood), false));
+        GoalSelector.AddGoal(4, new FollowParentGoal(this, 1.1));
+        GoalSelector.AddGoal(5, new WaterAvoidingRandomStrollGoal(this, 1.0));
+        GoalSelector.AddGoal(6, new LookAtPlayerGoal(this, typeof(Player), 6.0f));
+        GoalSelector.AddGoal(7, new RandomLookAroundGoal(this));
+    }
+
     private static Holder<RegistryChickenVariant> DefaultVariant()
     {
         var registry = BuiltInRegistries.CHICKEN_VARIANT;
@@ -72,6 +86,14 @@ public class Chicken : Animal
         return IsBaby ? sounds.BabySounds : sounds.AdultSounds;
     }
 
+    public override SoundEvent? GetAmbientSound() => GetSoundSet().AmbientSound;
+
+    public override SoundEvent? GetHurtSound(NacreCraft.Game.World.Damage.DamageSource source) => GetSoundSet().HurtSound;
+
+    public override SoundEvent? GetDeathSound() => GetSoundSet().DeathSound;
+
+    public override SoundEvent? GetStepSound() => GetSoundSet().StepSound;
+
     public override bool IsFood(ItemStack stack) => stack.Is(ItemTags.ChickenFood);
 
     public override AgeableMob? GetBreedOffspring(ServerLevel level, AgeableMob partner)
@@ -98,7 +120,10 @@ public class Chicken : Animal
 
         if (Level is not ServerLevel serverLevel || IsDeadOrDying || IsBaby || IsChickenJockey) return;
         if (--EggTime > 0) return;
-        serverLevel.AddEntity(new ItemEntity(EntityTypes.ITEM, Pos.X, Pos.Y, Pos.Z, StackOf("egg")));
+        if (!DropFromGiftLootTable(serverLevel, BuiltInLootTables.ChickenLay,
+                stack => SpawnAtLocation(serverLevel, stack, 0f)))
+            SpawnAtLocation(serverLevel, StackOf("egg"), 0f);
+        PlaySound(SoundEvents.ChickenEgg, 1f, (GetRandom().NextFloat() - GetRandom().NextFloat()) * 0.2f + 1f);
         EggTime = GetRandom().NextInt(6000) + 6000;
     }
 

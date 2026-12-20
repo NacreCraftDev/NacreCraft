@@ -9,8 +9,8 @@ public static class SharedConstants
     public const int ProtocolVersion = 776;
     //Hard lower bound of the protocol version, anything below is no longer supported
     public const int ProtocolVersionLowerBound = 754;
-    //World data version, drives the DFU migration path
-    public const int WorldDataVersion = 4189;
+    //World data version, drives the DFU migration path; 26.2 uses 4903
+    public const int WorldDataVersion = 4903;
     //Target ticks per second
     public const int TicksPerSecond = 20;
     //Milliseconds per tick, 1000ms divided by 20tps

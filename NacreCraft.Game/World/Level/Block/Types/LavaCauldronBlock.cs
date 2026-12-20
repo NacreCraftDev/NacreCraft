@@ -1,14 +1,17 @@
-using NacreCraft.Primitives;
+using NacreCraft.Game.Core.Cauldron;
+using NacreCraft.Registry.State;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//LavaCauldronBlock block type, maps to vanilla net.minecraft.world.level.block.LavaCauldronBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class LavaCauldronBlock : BlockBehaviour
+//LavaCauldronBlock lava-filled cauldron, maps to vanilla net.minecraft.world.level.block.LavaCauldronBlock
+public class LavaCauldronBlock : AbstractCauldronBlock
 {
-    private readonly string _name;
+    public LavaCauldronBlock(string name) : base(name)
+    {
+    }
 
-    public LavaCauldronBlock(string name) => _name = name;
+    //IsFull the lava cauldron is always full and never receives a stalactite drip, maps to vanilla isFull
+    public override bool IsFull(BlockState state) => true;
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public override CauldronInteraction.Dispatcher InteractionMap() => CauldronInteractions.LAVA;
 }

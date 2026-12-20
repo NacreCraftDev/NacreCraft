@@ -9,30 +9,38 @@ namespace NacreCraft.Registry;
 //   #id optional tag    !#id required tag    !id required element    id optional element
 public sealed record TagEntry(Identifier EntryId, bool Required, bool IsTag)
 {
-    //FromString parses a string into a TagEntry by its prefix
+    //FromString parses a string into a TagEntry by its prefix, maps to vanilla TagEntry string form
+    //Plain ids and #tag are required; optional entries are represented by the JSON object form, while this parser also
+    //accepts the legacy NC !prefix and a trailing ? for older data files
     public static TagEntry FromString(string s)
     {
+        var required = true;
         if (s.StartsWith("!#"))
         {
             return new TagEntry(Identifier.Parse(s[2..]), true, true);
         }
         if (s.StartsWith("#"))
         {
-            return new TagEntry(Identifier.Parse(s[1..]), false, true);
+            var isOptional = s.EndsWith("?");
+            return new TagEntry(Identifier.Parse(isOptional ? s[1..^1] : s[1..]), !isOptional, true);
         }
         if (s.StartsWith("!"))
         {
             return new TagEntry(Identifier.Parse(s[1..]), true, false);
         }
-        return new TagEntry(Identifier.Parse(s), false, false);
+        if (s.EndsWith("?"))
+        {
+            required = false;
+            s = s[..^1];
+        }
+        return new TagEntry(Identifier.Parse(s), required, false);
     }
 
-    //AsString serializes to the prefixed string form
+    //AsString serializes to vanilla's plain required string form; optional entries use the object form in TagFile.ToJson
     public string AsString()
     {
         var tagPrefix = IsTag ? "#" : "";
-        var requiredPrefix = Required ? "!" : "";
-        return requiredPrefix + tagPrefix + EntryId;
+        return tagPrefix + EntryId;
     }
 
     //Element factory that builds an element reference

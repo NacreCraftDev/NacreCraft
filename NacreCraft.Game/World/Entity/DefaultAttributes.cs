@@ -24,6 +24,8 @@ public static class DefaultAttributes
     {
         if (_bootstrapped) return;
         _bootstrapped = true;
+        Suppliers[EntityTypes.BAT] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 6.0).Build();
         Suppliers[EntityTypes.PIG] = CreateAnimalAttributes()
             .Add(EntityAttributes.MaxHealth, 10.0)
             .Add(EntityAttributes.MovementSpeed, 0.25).Build();
@@ -33,12 +35,176 @@ public static class DefaultAttributes
         Suppliers[EntityTypes.CHICKEN] = CreateAnimalAttributes()
             .Add(EntityAttributes.MaxHealth, 4.0)
             .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.MOOSHROOM] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 10.0)
+            .Add(EntityAttributes.MovementSpeed, 0.2).Build();
+        Suppliers[EntityTypes.SHEEP] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 8.0)
+            .Add(EntityAttributes.MovementSpeed, 0.23).Build();
+        Suppliers[EntityTypes.POLAR_BEAR] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 30.0)
+            .Add(EntityAttributes.FollowRange, 20.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25)
+            .Add(EntityAttributes.AttackDamage, 6.0).Build();
+        Suppliers[EntityTypes.SQUID] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 10.0).Build();
+        Suppliers[EntityTypes.GLOW_SQUID] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 10.0).Build();
+        Suppliers[EntityTypes.SPIDER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 16.0)
+            .Add(EntityAttributes.MovementSpeed, 0.3)
+            .Add(EntityAttributes.AttackDamage, 2.0).Build();
+        Suppliers[EntityTypes.CAVE_SPIDER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 12.0)
+            .Add(EntityAttributes.MovementSpeed, 0.3)
+            .Add(EntityAttributes.AttackDamage, 2.0).Build();
+        Suppliers[EntityTypes.ENDERMITE] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 8.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25)
+            .Add(EntityAttributes.AttackDamage, 2.0).Build();
+        Suppliers[EntityTypes.SILVERFISH] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 8.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25)
+            .Add(EntityAttributes.AttackDamage, 1.0).Build();
+        Suppliers[EntityTypes.CREEPER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.SKELETON] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.STRAY] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.BOGGED] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 16.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.PARCHED] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 16.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.WITHER_SKELETON] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25)
+            .Add(EntityAttributes.AttackDamage, 4.0).Build();
+        Suppliers[EntityTypes.HUSK] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.FollowRange, 35.0)
+            .Add(EntityAttributes.MovementSpeed, 0.23)
+            .Add(EntityAttributes.AttackDamage, 3.0)
+            .Add(EntityAttributes.Armor, 2.0).Build();
+        Suppliers[EntityTypes.DROWNED] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.FollowRange, 35.0)
+            .Add(EntityAttributes.MovementSpeed, 0.23)
+            .Add(EntityAttributes.AttackDamage, 3.0)
+            .Add(EntityAttributes.Armor, 2.0).Build();
+        Suppliers[EntityTypes.ZOMBIE_VILLAGER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.FollowRange, 35.0)
+            .Add(EntityAttributes.MovementSpeed, 0.23)
+            .Add(EntityAttributes.AttackDamage, 3.0)
+            .Add(EntityAttributes.Armor, 2.0).Build();
+        Suppliers[EntityTypes.ZOMBIFIED_PIGLIN] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.FollowRange, 35.0)
+            .Add(EntityAttributes.MovementSpeed, 0.23)
+            .Add(EntityAttributes.AttackDamage, 5.0)
+            .Add(EntityAttributes.Armor, 2.0).Build();
         Suppliers[EntityTypes.ZOMBIE] = CreateMonsterAttributes()
             .Add(EntityAttributes.FollowRange, 35.0)
             .Add(EntityAttributes.MovementSpeed, 0.23)
             .Add(EntityAttributes.AttackDamage, 3.0)
             .Add(EntityAttributes.Armor, 2.0)
             .Add(EntityAttributes.SpawnReinforcements).Build();
+        Suppliers[EntityTypes.VILLAGER] = CreateMobAttributes()
+            .Add(EntityAttributes.MovementSpeed, 0.5)
+            .Build();
+        Suppliers[EntityTypes.WANDERING_TRADER] = CreateMobAttributes()
+            .Add(EntityAttributes.MovementSpeed, 0.5)
+            .Build();
+        Suppliers[EntityTypes.TRADER_LLAMA] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 53.0)
+            .Add(EntityAttributes.MovementSpeed, 0.175)
+            .Add(EntityAttributes.JumpStrength, 0.5)
+            .Add(EntityAttributes.StepHeight, 1.0)
+            .Add(EntityAttributes.SafeFallDistance, 6.0)
+            .Add(EntityAttributes.FallDamageMultiplier, 0.5)
+            .Build();
+        Suppliers[EntityTypes.BLAZE] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.AttackDamage, 6.0)
+            .Add(EntityAttributes.MovementSpeed, 0.23)
+            .Add(EntityAttributes.FollowRange, 48.0).Build();
+        Suppliers[EntityTypes.GUARDIAN] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 30.0)
+            .Add(EntityAttributes.AttackDamage, 6.0)
+            .Add(EntityAttributes.MovementSpeed, 0.5).Build();
+        Suppliers[EntityTypes.ELDER_GUARDIAN] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 80.0)
+            .Add(EntityAttributes.AttackDamage, 8.0)
+            .Add(EntityAttributes.MovementSpeed, 0.3).Build();
+        Suppliers[EntityTypes.ENDERMAN] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 40.0)
+            .Add(EntityAttributes.MovementSpeed, 0.3)
+            .Add(EntityAttributes.AttackDamage, 7.0)
+            .Add(EntityAttributes.FollowRange, 64.0)
+            .Add(EntityAttributes.StepHeight, 1.0).Build();
+        Suppliers[EntityTypes.GHAST] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 10.0)
+            .Add(EntityAttributes.FollowRange, 100.0)
+            .Add(EntityAttributes.CameraDistance, 8.0)
+            .Add(EntityAttributes.FlyingSpeed, 0.06).Build();
+        Suppliers[EntityTypes.GIANT] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 100.0)
+            .Add(EntityAttributes.MovementSpeed, 0.5)
+            .Add(EntityAttributes.AttackDamage, 50.0)
+            .Add(EntityAttributes.CameraDistance, 16.0).Build();
+        Suppliers[EntityTypes.PHANTOM] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.AttackDamage, 6.0)
+            .Add(EntityAttributes.FollowRange, 64.0).Build();
+        Suppliers[EntityTypes.RAVAGER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 100.0)
+            .Add(EntityAttributes.MovementSpeed, 0.3)
+            .Add(EntityAttributes.KnockbackResistance, 0.75)
+            .Add(EntityAttributes.AttackDamage, 12.0)
+            .Add(EntityAttributes.AttackKnockback, 1.5)
+            .Add(EntityAttributes.FollowRange, 32.0)
+            .Add(EntityAttributes.StepHeight, 1.0).Build();
+        Suppliers[EntityTypes.SHULKER] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 30.0).Build();
+        Suppliers[EntityTypes.STRIDER] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 20.0)
+            .Add(EntityAttributes.MovementSpeed, 0.175).Build();
+        Suppliers[EntityTypes.VEX] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 14.0)
+            .Add(EntityAttributes.AttackDamage, 4.0).Build();
+        Suppliers[EntityTypes.EVOKER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 24.0)
+            .Add(EntityAttributes.MovementSpeed, 0.5)
+            .Add(EntityAttributes.FollowRange, 12.0).Build();
+        Suppliers[EntityTypes.ILLUSIONER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 32.0)
+            .Add(EntityAttributes.MovementSpeed, 0.5)
+            .Add(EntityAttributes.FollowRange, 18.0).Build();
+        Suppliers[EntityTypes.PILLAGER] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 24.0)
+            .Add(EntityAttributes.MovementSpeed, 0.35)
+            .Add(EntityAttributes.FollowRange, 32.0)
+            .Add(EntityAttributes.AttackDamage, 5.0).Build();
+        Suppliers[EntityTypes.VINDICATOR] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 24.0)
+            .Add(EntityAttributes.MovementSpeed, 0.35)
+            .Add(EntityAttributes.FollowRange, 12.0)
+            .Add(EntityAttributes.AttackDamage, 5.0).Build();
+        Suppliers[EntityTypes.WITCH] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 26.0)
+            .Add(EntityAttributes.MovementSpeed, 0.25).Build();
+        Suppliers[EntityTypes.ZOGLIN] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 40.0)
+            .Add(EntityAttributes.MovementSpeed, 0.3)
+            .Add(EntityAttributes.KnockbackResistance, 0.6)
+            .Add(EntityAttributes.AttackKnockback, 1.0)
+            .Add(EntityAttributes.AttackDamage, 6.0).Build();
         Suppliers[EntityTypes.PLAYER] = CreatePlayerAttributes().Build();
     }
 

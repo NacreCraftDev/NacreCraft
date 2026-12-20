@@ -1,14 +1,23 @@
+using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
+using NacreCraft.Primitives.Phys;
+using NacreCraft.Registry;
+using NacreCraft.Registry.State;
+using NacreCraft.Storage;
+using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
-//PiglinWallSkullBlock block type, maps to vanilla net.minecraft.world.level.block.PiglinWallSkullBlock
-//Properties and states still come from the embedded block table; this class only gives the block its vanilla type
-public class PiglinWallSkullBlock : BlockBehaviour
+//PiglinWallSkullBlock a piglin wall head with a wider outline than the other wall skulls, maps to vanilla net.minecraft.world.level.block.PiglinWallSkullBlock
+public class PiglinWallSkullBlock : WallSkullBlock
 {
-    private readonly string _name;
+    //PiglinWallShapes wider piglin outline for each horizontal facing, maps to vanilla SHAPES
+    private static readonly Dictionary<Direction, VoxelShape> PiglinWallShapes =
+        Shapes.RotateHorizontal(RegBlock.BoxZ(10.0, 8.0, 8.0, 16.0));
 
-    public PiglinWallSkullBlock(string name) => _name = name;
+    public PiglinWallSkullBlock(string name) : base(name, SkullBlock.Types.piglin) { }
 
-    public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
+        => PiglinWallShapes[state.GetValue(FacingProperty).ToPrimitive()];
 }

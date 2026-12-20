@@ -296,5 +296,5 @@ public static class SpreadPlayersCommand
     private static bool IsLiquid(BlockState state) => !state.FluidState.IsEmpty;
 
     //IsFire fire test; vanilla goes through the BlockTags.FIRE tag; NC's fire category only has fire and soul fire
-    private static bool IsFire(BlockState state) => state.Owner is Blocks.BaseFireBlock;
+    private static bool IsFire(BlockState state) => state.Owner is FireBlock or SoulFireBlock;
 }

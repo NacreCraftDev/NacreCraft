@@ -78,5 +78,6 @@ public static class StructurePieceBootstrap
     {
         _ = JigsawPieceType.Instance;
         _ = PillarPieceType.Instance;
+        _ = FortressPieceType.Instance;
     }
 }
