@@ -1,12 +1,14 @@
 using NacreCraft.Game.World.Crafting;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Inventory;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Inventory;
 
 //AbstractCraftingMenu base class for menus with a crafting grid, maps to vanilla net.minecraft.world.inventory.AbstractCraftingMenu
 //The inventory 2x2 and the crafting table 3x3 share the result recompute and ingredient consumption logic, only the grid size and slot coordinates differ
-public abstract class AbstractCraftingMenu : AbstractContainerMenu
+//Implements RecipeBookMenu so the recipe book can query and place recipes into the grid
+public abstract class AbstractCraftingMenu : RecipeBookMenu
 {
     protected AbstractCraftingMenu(MenuType? kind, int containerId, int width, int height)
         : base(kind, containerId)
@@ -58,5 +60,28 @@ public abstract class AbstractCraftingMenu : AbstractContainerMenu
             CraftSlots.RemoveItem(i, 1);
         }
         UpdateCraftingResult();
+    }
+
+    //RecipeBookType both inventory crafting and the crafting table use the crafting recipe book, maps to vanilla getRecipeBookType
+    public override RecipeBookType RecipeBookType => NacreCraft.Game.World.Inventory.RecipeBookType.Crafting;
+
+    //FillCraftSlotsStackedContents accounts the current grid contents, maps to vanilla fillCraftSlotsStackedContents
+    public override void FillCraftSlotsStackedContents(StackedItemContents contents)
+    {
+        for (var i = 0; i < CraftSlots.Size; i++)
+            contents.AccountSimpleStack(CraftSlots.GetItem(i));
+    }
+
+    //HandlePlacement places a recipe into the crafting grid, maps to vanilla handlePlacement
+    public override RecipeBookMenu.PostPlaceAction HandlePlacement(bool useMaxItems, bool allowDroppingItemsToClear,
+        RecipeHolder recipe, ServerLevel level, PlayerInventory inventory)
+    {
+        var inputSlots = new List<Slot>(CraftSlotCount);
+        foreach (var slot in Slots)
+            if (ReferenceEquals(slot.Container, CraftSlots)) inputSlots.Add(slot);
+        var action = ServerPlaceRecipe.PlaceRecipe(this, CraftWidth, CraftHeight, inputSlots, inputSlots,
+            inventory, recipe, useMaxItems, allowDroppingItemsToClear);
+        UpdateCraftingResult();
+        return action;
     }
 }

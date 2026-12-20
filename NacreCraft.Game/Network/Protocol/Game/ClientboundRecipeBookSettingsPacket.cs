@@ -1,14 +1,36 @@
+using NacreCraft.Game.World.Crafting;
+using NacreCraft.Network;
+
 namespace NacreCraft.Game.Network.Protocol.Game;
 
 //ClientboundRecipeBookSettingsPacket recipe book settings packet, maps to vanilla ClientboundRecipeBookSettingsPacket
-//Field: BookSettings(RecipeBookSettingsData)
+//BookSettings accepts RecipeBookSettingsData or the live RecipeBookSettings state object
 public sealed record ClientboundRecipeBookSettingsPacket(object BookSettings) : Packet<ClientGamePacketListener>
 {
-    public static StreamCodec<FriendlyByteBuf, ClientboundRecipeBookSettingsPacket> StreamCodec { get; } = new RecipeBookSettingsCodec();
+    public static StreamCodec<FriendlyByteBuf, ClientboundRecipeBookSettingsPacket> StreamCodec { get; } =
+        new RecipeBookSettingsCodec();
 
     public PacketType<ClientGamePacketListener> Type => GamePacketTypes.ClientboundRecipeBookSettings;
 
     public void Handle(ClientGamePacketListener handler) => handler.HandleRecipeBookSettings(this);
+
+    //Typed data constructor
+    public ClientboundRecipeBookSettingsPacket(RecipeBookSettingsData settings) : this((object)settings)
+    {
+    }
+
+    //Live settings object constructor
+    public ClientboundRecipeBookSettingsPacket(RecipeBookSettings settings) : this((object)settings)
+    {
+    }
+
+    //SettingsData typed view of BookSettings
+    public RecipeBookSettingsData SettingsData => BookSettings switch
+    {
+        RecipeBookSettingsData data => data,
+        RecipeBookSettings settings => settings.ToData(),
+        _ => throw new InvalidOperationException($"Unsupported recipe book settings payload {BookSettings?.GetType()}"),
+    };
 
     private sealed class RecipeBookSettingsCodec : StreamCodec<FriendlyByteBuf, ClientboundRecipeBookSettingsPacket>
     {
@@ -26,7 +48,7 @@ public sealed record ClientboundRecipeBookSettingsPacket(object BookSettings) : 
 
         public void Encode(FriendlyByteBuf buf, ClientboundRecipeBookSettingsPacket value)
         {
-            var settings = value.BookSettings as RecipeBookSettingsData ?? RecipeBookSettingsData.Default;
+            var settings = value.SettingsData;
             buf.WriteBoolean(settings.CraftingOpen);
             buf.WriteBoolean(settings.CraftingFiltering);
             buf.WriteBoolean(settings.FurnaceOpen);

@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="NacreCraft.Server.Gui.ServerWindow"
-        Title="Minecraft server"
+        Title="NacreCraft server"
         Width="854" Height="480"
         MinWidth="680" MinHeight="420"
         Background="{DynamicResource WindowBackground}">

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -11,6 +12,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //A small replaceable plant that survives on its support block tag and has no extra growth behavior
 public class NetherRootsBlock : Blocks.VegetationBlock
 {
+    //CODEC nether roots codec carrying the support tag, maps to vanilla NetherRootsBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<NetherRootsBlock, TagKey<NacreCraft.Registry.Block>, BlockPropertiesUnit>(
+            BlockCodecs.BlockTagCodec.FieldOf("support_blocks")
+                .ForGetter((NetherRootsBlock block) => block.SupportBlocks),
+            BlockCodecs.PropertiesField<NetherRootsBlock>(),
+            (supportBlocks, _) => new NetherRootsBlock("nether_roots", supportBlocks)));
+
     //Shape twelve pixel column thirteen pixels high, maps to vanilla SHAPE
     private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(12.0, 0.0, 13.0);
 
@@ -30,6 +39,9 @@ public class NetherRootsBlock : Blocks.VegetationBlock
     }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //SupportBlocks support block tag, maps to vanilla supportBlocks field
+    public TagKey<NacreCraft.Registry.Block> SupportBlocks => _supportTag;
 
     //SupportTag maps to the support block tag passed at registration
     protected override TagKey<NacreCraft.Registry.Block> SupportTag => _supportTag;

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity;
@@ -40,8 +41,8 @@ public static partial class Blocks
     public static readonly HeavyCoreBlock HEAVY_CORE = new("heavy_core");
     public static readonly HoneyBlock HONEY_BLOCK = new("honey_block");
     public static readonly FrogspawnBlock FROGSPAWN = new("frogspawn");
-    public static readonly BaseTorchBlock TORCH = new("torch");
-    public static readonly BaseTorchBlock SOUL_TORCH = new("soul_torch");
+    public static readonly TorchBlock TORCH = new("torch");
+    public static readonly TorchBlock SOUL_TORCH = new("soul_torch");
     public static readonly LanternBlock LANTERN = new("lantern");
     public static readonly LanternBlock SOUL_LANTERN = new("soul_lantern");
     public static readonly CampfireBlock CAMPFIRE = new("campfire");
@@ -574,34 +575,24 @@ public static partial class Blocks
             => Shape;
     }
 
-    //BannerBlock banner
-    public sealed class BannerBlock : NamedBlock
+    //BannerBlock banner, maps to vanilla net.minecraft.world.level.block.BannerBlock
+    //Extends AbstractBannerBlock for the banner block entity, item cloning and base color; only the standing shape is added here
+    public sealed class BannerBlock : AbstractBannerBlock
     {
+        //CODEC block definition codec, maps to vanilla BannerBlock.CODEC
+        //Fields follow vanilla order: color then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<BannerBlock, DyeColor, BlockPropertiesUnit>(
+                BlockCodecs.DyeColorCodec.FieldOf("color")
+                    .ForGetter<BannerBlock, DyeColor>(block => block.GetColor()),
+                BlockCodecs.PropertiesField<BannerBlock>(),
+                (color, _) => new BannerBlock(color.Name + "_banner", color)));
+
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(8.0, 0.0, 16.0);
 
         public BannerBlock(string name) : base(name) { }
 
-        public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
-            => Shape;
-    }
-
-    //BaseCoralPlantBlock dead coral
-    public sealed class BaseCoralPlantBlock : NamedBlock
-    {
-        private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(12.0, 0.0, 15.0);
-
-        public BaseCoralPlantBlock(string name) : base(name) { }
-
-        public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
-            => Shape;
-    }
-
-    //BaseCoralFanBlock dead coral fan
-    public sealed class BaseCoralFanBlock : NamedBlock
-    {
-        private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(12.0, 0.0, 4.0);
-
-        public BaseCoralFanBlock(string name) : base(name) { }
+        public BannerBlock(string name, DyeColor color) : base(name, color) { }
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
@@ -652,22 +643,119 @@ public static partial class Blocks
     //CandleCakeBlock cake with candles, a thin candle plus a slightly lower cake body
     public sealed class CandleCakeBlock : NamedBlock
     {
+        //CODEC block definition codec, maps to vanilla CandleCakeBlock.CODEC
+        //Fields follow vanilla order: candle then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<CandleCakeBlock, NacreCraft.Registry.Block, BlockPropertiesUnit>(
+                CandleBlockCodec.Instance.FieldOf("candle")
+                    .ForGetter<CandleCakeBlock, NacreCraft.Registry.Block>(block => block.GetCandleBlock()),
+                BlockCodecs.PropertiesField<CandleCakeBlock>(),
+                (candle, _) => new CandleCakeBlock(candle.Id.Path + "_cake", candle)));
+
         private static readonly VoxelShape Shape = Shapes.Or(
             NacreCraft.Registry.Block.Column(2.0, 8.0, 14.0),
             NacreCraft.Registry.Block.Column(14.0, 0.0, 8.0));
 
-        public CandleCakeBlock(string name) : base(name) { }
+        private NacreCraft.Registry.Block? _candleBlock;
+        private readonly string? _candlePath;
+
+        public CandleCakeBlock(string name) : base(name) => _candlePath = CandlePathForName(name);
+
+        public CandleCakeBlock(string name, NacreCraft.Registry.Block candleBlock) : base(name)
+        {
+            _candleBlock = candleBlock;
+            _candlePath = candleBlock.Id.Path;
+        }
+
+        //GetCandleBlock the candle block represented by this cake, maps to vanilla CandleCakeBlock.candleBlock
+        public NacreCraft.Registry.Block GetCandleBlock()
+        {
+            if (_candleBlock is not null) return _candleBlock;
+            var path = _candlePath ?? CandlePathForName(Id.Path);
+            var registered = BuiltInRegistries.BLOCK.GetValue(Identifier.WithDefaultNamespace(path));
+            return _candleBlock = registered is CandleBlock ? registered : new CandleBlock(path);
+        }
+
+        //CandlePathForName strips the _cake suffix from the registry path to find the candle block name
+        private static string CandlePathForName(string name)
+            => name.EndsWith("_cake", StringComparison.Ordinal) ? name[..^5] : name;
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
+
+        //CandleBlockCodec block reference codec by registry name, maps to vanilla BuiltInRegistries.BLOCK.byNameCodec
+        private sealed class CandleBlockCodec : ScalarCodec<NacreCraft.Registry.Block>
+        {
+            public static readonly CandleBlockCodec Instance = new();
+
+            public override DataResult<NacreCraft.Registry.Block> Parse<U>(DynamicOps<U> ops, U input)
+            {
+                var text = ops.GetStringValue(input);
+                if (!text.Result().IsPresent)
+                    return DataResult<NacreCraft.Registry.Block>.Error(() => "candle must be a block identifier");
+                var id = Identifier.TryParse(text.GetOrThrow());
+                if (id is null)
+                    return DataResult<NacreCraft.Registry.Block>.Error(
+                        () => $"Invalid block identifier: {text.GetOrThrow()}");
+                if (!BuiltInRegistries.BLOCK.ContainsKey(id.Value))
+                    return DataResult<NacreCraft.Registry.Block>.Error(() => $"Unknown block: {id}");
+                var block = BuiltInRegistries.BLOCK.GetValue(id.Value);
+                return block is null
+                    ? DataResult<NacreCraft.Registry.Block>.Error(() => $"Unknown block: {id}")
+                    : DataResult<NacreCraft.Registry.Block>.Success(block);
+            }
+
+            public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, NacreCraft.Registry.Block value)
+                => DataResult<U>.Success(ops.CreateString(value.Id.ToString()));
+        }
     }
 
     //CampfireBlock campfire and soul campfire, a seven-pixel-high pile of wood
     public sealed class CampfireBlock : NamedBlock
     {
+        //CODEC block definition codec, maps to vanilla CampfireBlock.CODEC
+        //Fields follow vanilla order: spawn_particles, fire_damage then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of3<CampfireBlock, bool, int, BlockPropertiesUnit>(
+                Codecs.Bool.FieldOf("spawn_particles")
+                    .ForGetter<CampfireBlock, bool>(block => block.SpawnParticles),
+                BlockCodecs.IntRange(0, 1000).FieldOf("fire_damage")
+                    .ForGetter<CampfireBlock, int>(block => block.FireDamage),
+                BlockCodecs.PropertiesField<CampfireBlock>(),
+                (spawnParticles, fireDamage, _) =>
+                    new CampfireBlock(CanonicalName(spawnParticles), spawnParticles, fireDamage)));
+
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(16.0, 0.0, 7.0);
 
-        public CampfireBlock(string name) : base(name) { }
+        private readonly bool _spawnParticles;
+        private readonly int _fireDamage;
+
+        public CampfireBlock(string name)
+            : this(name, DefaultSpawnParticles(name), DefaultFireDamage(name)) { }
+
+        public CampfireBlock(string name, bool spawnParticles, int fireDamage) : base(name)
+        {
+            _spawnParticles = spawnParticles;
+            _fireDamage = fireDamage;
+        }
+
+        //SpawnParticles whether the campfire emits smoke particles, maps to vanilla spawnParticles
+        public bool SpawnParticles => _spawnParticles;
+
+        //FireDamage damage dealt to entities standing on the campfire, maps to vanilla fireDamage
+        public int FireDamage => _fireDamage;
+
+        //DefaultSpawnParticles campfire emits particles while soul campfire does not
+        private static bool DefaultSpawnParticles(string name)
+            => !name.Contains("soul", StringComparison.Ordinal);
+
+        //DefaultFireDamage campfire deals 1 damage and soul campfire deals 2
+        private static int DefaultFireDamage(string name)
+            => name.Contains("soul", StringComparison.Ordinal) ? 2 : 1;
+
+        //CanonicalName recovers the vanilla registry path implied by spawn_particles for decode
+        private static string CanonicalName(bool spawnParticles)
+            => spawnParticles ? "campfire" : "soul_campfire";
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;

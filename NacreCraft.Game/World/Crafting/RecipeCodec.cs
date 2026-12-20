@@ -127,12 +127,30 @@ internal sealed class RecipeCodec : ScalarCodec<Recipe<CraftingInput>>
         return value.Result().IsPresent ? (int)value.GetOrThrow() : fallback;
     }
 
-    private static bool ReadBool<U>(DynamicOps<U> ops, MapLike<U> map, string name, bool fallback)
+    internal static bool ReadBool<U>(DynamicOps<U> ops, MapLike<U> map, string name, bool fallback)
     {
         var field = map.Get(name);
         if (!field.IsPresent) return fallback;
         var value = ops.GetBooleanValue(field.Get());
         return value.Result().IsPresent ? value.GetOrThrow() : fallback;
+    }
+
+    //ReadOptionalIngredient reads an optional ingredient field, absent means Optional.Empty
+    internal static DataResult<Optional<Ingredient>> ReadOptionalIngredient<U>(DynamicOps<U> ops, MapLike<U> map,
+        string name)
+    {
+        var field = map.Get(name);
+        if (!field.IsPresent) return DataResult<Optional<Ingredient>>.Success(Optional<Ingredient>.Empty());
+        return Ingredient.Codec.Parse(ops, field.Get()).Map(Optional<Ingredient>.Of);
+    }
+
+    //ReadRequiredIngredient reads a required ingredient field
+    internal static DataResult<Ingredient> ReadRequiredIngredient<U>(DynamicOps<U> ops, MapLike<U> map, string name)
+    {
+        var field = map.Get(name);
+        if (!field.IsPresent)
+            return DataResult<Ingredient>.Error(() => $"recipe is missing the {name} field");
+        return Ingredient.Codec.Parse(ops, field.Get());
     }
 }
 

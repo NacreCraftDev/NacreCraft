@@ -1,7 +1,11 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
+using NacreCraft.Registry.Environment;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -13,6 +17,14 @@ public class ColoredFallingBlock : FallingBlock
     private const int SandDustColor = 14406560;
     private const int RedSandDustColor = 11098145;
     private const int GravelDustColor = -8356741;
+
+    //CODEC block type codec carrying the dust color, maps to vanilla ColoredFallingBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<ColoredFallingBlock, int, BlockPropertiesUnit>(
+            BlockCodecs.ColorRgbaCodec.FieldOf("falling_dust_color")
+                .ForGetter<ColoredFallingBlock, int>(b => b._dustColor),
+            BlockCodecs.PropertiesField<ColoredFallingBlock>(),
+            (dustColor, _) => new ColoredFallingBlock("colored_falling", dustColor)));
 
     private readonly int _dustColor;
 

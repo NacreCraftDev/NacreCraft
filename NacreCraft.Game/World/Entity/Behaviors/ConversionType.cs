@@ -36,7 +36,7 @@ public static class ConversionTypes
         else
         {
             from.GetFirstPassenger()?.StopRiding();
-            from.DropLeash();
+            ((Leashable)from).DropLeash();
         }
 
         if (parameters.KeepEquipment)

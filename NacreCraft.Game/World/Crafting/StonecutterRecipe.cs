@@ -22,7 +22,15 @@ public abstract class SingleItemRecipe : Recipe<SingleRecipeInput>
     //Group recipe group, maps to the group of vanilla CommonInfo
     public string Group { get; }
 
+    //ShowNotification single item recipes always show a toast on first craft
+    public bool ShowNotification => true;
+
+    //Placement a single ingredient occupies one slot
+    public PlacementInfo Placement => PlacementInfo.Create(Ingredient);
+
     public abstract string Type { get; }
+
+    public abstract RecipeBookCategory RecipeBookCategory { get; }
 
     public bool Matches(SingleRecipeInput input) => Ingredient.Matches(input.GetItem(0));
 
@@ -40,4 +48,6 @@ public sealed class StonecutterRecipe : SingleItemRecipe
         : base(ingredient, result, group) { }
 
     public override string Type => SerializerId;
+
+    public override RecipeBookCategory RecipeBookCategory => RecipeBookCategories.Stonecutter;
 }

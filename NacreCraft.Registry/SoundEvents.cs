@@ -282,6 +282,13 @@ public static class SoundEvents
     public static readonly SoundEvent BucketFill = Create("item.bucket.fill");
     public static readonly SoundEvent BucketFillLava = Create("item.bucket.fill_lava");
     public static readonly SoundEvent BucketFillPowderSnow = Create("item.bucket.fill_powder_snow");
+    public static readonly SoundEvent ItemFrameAddItem = Create("entity.item_frame.add_item");
+    public static readonly SoundEvent ItemFrameRemoveItem = Create("entity.item_frame.remove_item");
+    public static readonly SoundEvent ItemFrameRotateItem = Create("entity.item_frame.rotate_item");
+    public static readonly SoundEvent LeadTied = Create("item.lead.tied");
+    public static readonly SoundEvent LeadUntied = Create("item.lead.untied");
+    public static readonly SoundEvent LeashKnotPlace = Create("entity.leash_knot.place");
+    public static readonly SoundEvent LeashKnotBreak = Create("entity.leash_knot.break");
 
     //Farm animal and water creature sounds, maps to the vanilla entity.* constants
     public static readonly SoundEvent PigAmbient = Create("entity.pig.ambient");

@@ -36,8 +36,8 @@ public class BeaconBlock : BaseEntityBlock, BeaconBeamBlock
     //GetColor beacon beam color is white, maps to vanilla getColor
     public DyeColor GetColor() => DyeColor.White;
 
-    //NewBlockEntity NC has no BeaconBlockEntity yet; the beacon beam and menu provider are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the beacon block entity carrying levels/effects/menu data, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new BeaconBlockEntity(pos);
 
     //UseOn right-click opens the beacon screen when its block entity is a menu provider, maps to vanilla useWithoutItem
     //Vanilla always returns SUCCESS; the menu open and stat only happen for a real beacon block entity

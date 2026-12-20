@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -7,6 +8,7 @@ using NacreCraft.Storage;
 using NacreCraft.Storage.Updates;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -15,6 +17,25 @@ namespace NacreCraft.Game.World.Level.Block;
 //next to the stem and turn the stem into the attached stem facing the fruit
 public class StemBlock : Blocks.VegetationBlock, BonemealableBlock
 {
+    //CODEC stem codec carrying fruit, attached stem, seed and support tags, maps to vanilla StemBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of6<StemBlock,
+            ResourceKey<RegBlock>, ResourceKey<RegBlock>, ResourceKey<NacreCraft.Registry.Item>,
+            TagKey<RegBlock>, TagKey<RegBlock>, BlockPropertiesUnit>(
+            BlockCodecs.BlockKeyCodec.FieldOf("fruit")
+                .ForGetter((StemBlock block) => block.Fruit),
+            BlockCodecs.BlockKeyCodec.FieldOf("attached_stem")
+                .ForGetter((StemBlock block) => block.AttachedStem),
+            BlockCodecs.ItemKeyCodec.FieldOf("seed")
+                .ForGetter((StemBlock block) => block.Seed),
+            BlockCodecs.BlockTagCodec.FieldOf("stem_support_blocks")
+                .ForGetter((StemBlock block) => block.StemSupportBlocks),
+            BlockCodecs.BlockTagCodec.FieldOf("fruit_support_blocks")
+                .ForGetter((StemBlock block) => block.FruitSupportBlocks),
+            BlockCodecs.PropertiesField<StemBlock>(),
+            (fruit, attachedStem, seed, stemSupportBlocks, fruitSupportBlocks, _) =>
+                new StemBlock("stem", fruit, attachedStem, seed, stemSupportBlocks, fruitSupportBlocks)));
+
     //MaxAge full maturity age, maps to vanilla MAX_AGE
     public const int MaxAge = 7;
 
@@ -35,6 +56,9 @@ public class StemBlock : Blocks.VegetationBlock, BonemealableBlock
     private readonly string _seedPath;
     private readonly TagKey<NacreCraft.Registry.Block> _stemSupportTag;
     private readonly TagKey<NacreCraft.Registry.Block> _fruitSupportTag;
+    private readonly ResourceKey<RegBlock> _fruitKey;
+    private readonly ResourceKey<RegBlock> _attachedStemKey;
+    private readonly ResourceKey<NacreCraft.Registry.Item> _seedKey;
 
     public StemBlock(string name)
         : this(name, IsMelon(name) ? "melon" : "pumpkin", IsMelon(name) ? "attached_melon_stem" : "attached_pumpkin_stem",
@@ -52,9 +76,46 @@ public class StemBlock : Blocks.VegetationBlock, BonemealableBlock
         _seedPath = seedPath;
         _stemSupportTag = stemSupportBlocks;
         _fruitSupportTag = fruitSupportBlocks;
+        _fruitKey = ResourceKey<RegBlock>.Create(Registries.BLOCK, Identifier.WithDefaultNamespace(fruitPath));
+        _attachedStemKey = ResourceKey<RegBlock>.Create(Registries.BLOCK,
+            Identifier.WithDefaultNamespace(attachedStemPath));
+        _seedKey = ResourceKey<NacreCraft.Registry.Item>.Create(Registries.ITEM,
+            Identifier.WithDefaultNamespace(seedPath));
+    }
+
+    //StemBlock key-based constructor used by codec decoding, preserving custom namespaces and exact field values
+    public StemBlock(string name, ResourceKey<RegBlock> fruit, ResourceKey<RegBlock> attachedStem,
+        ResourceKey<NacreCraft.Registry.Item> seed, TagKey<NacreCraft.Registry.Block> stemSupportBlocks,
+        TagKey<NacreCraft.Registry.Block> fruitSupportBlocks)
+        : base(name)
+    {
+        _name = name;
+        _fruitPath = fruit.Identifier.Path;
+        _attachedStemPath = attachedStem.Identifier.Path;
+        _seedPath = seed.Identifier.Path;
+        _stemSupportTag = stemSupportBlocks;
+        _fruitSupportTag = fruitSupportBlocks;
+        _fruitKey = fruit;
+        _attachedStemKey = attachedStem;
+        _seedKey = seed;
     }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //Fruit fruit block key, maps to vanilla fruit field
+    public ResourceKey<RegBlock> Fruit => _fruitKey;
+
+    //AttachedStem attached stem block key, maps to vanilla attachedStem field
+    public ResourceKey<RegBlock> AttachedStem => _attachedStemKey;
+
+    //Seed seed item key, maps to vanilla seed field
+    public ResourceKey<NacreCraft.Registry.Item> Seed => _seedKey;
+
+    //StemSupportBlocks tag blocks the stem can be placed on, maps to vanilla stemSupportBlocks field
+    public TagKey<RegBlock> StemSupportBlocks => _stemSupportTag;
+
+    //FruitSupportBlocks tag blocks the fruit can grow on, maps to vanilla fruitSupportBlocks field
+    public TagKey<RegBlock> FruitSupportBlocks => _fruitSupportTag;
 
     //Properties states follow age in blocks.txt
     public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>

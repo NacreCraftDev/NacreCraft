@@ -11,6 +11,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Inherits the lit/powered redstone behavior and per-stage light emission from CopperBulbBlock
 public class WeatheringCopperBulbBlock : CopperBulbBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperBulbBlock.CODEC
+    //Fields follow vanilla order: weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WeatheringCopperBulbBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperBulbBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringCopperBulbBlock>(),
+            (weatherState, _) => new WeatheringCopperBulbBlock(CanonicalName(weatherState), weatherState)));
+
     private readonly WeatherState _weatherState;
 
     public WeatheringCopperBulbBlock(string name) : base(name)
@@ -34,6 +43,15 @@ public class WeatheringCopperBulbBlock : CopperBulbBlock, WeatheringCopper
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_copper_bulb",
+        WeatherState.Weathered => "weathered_copper_bulb",
+        WeatherState.Oxidized => "oxidized_copper_bulb",
+        _ => "copper_bulb",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

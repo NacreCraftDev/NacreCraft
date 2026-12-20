@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Block.Piston;
@@ -34,6 +35,15 @@ public static partial class Blocks
     //Extends when powered and retracts when unpowered over two ticks; once extended only the base remains here and the arm is carried by piston_head
     public sealed class PistonBaseBlock : NamedBlock
     {
+        //CODEC block definition codec, maps to vanilla PistonBaseBlock.CODEC
+        //Fields follow vanilla order: sticky then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<PistonBaseBlock, bool, BlockPropertiesUnit>(
+                Codecs.Bool.FieldOf("sticky")
+                    .ForGetter<PistonBaseBlock, bool>(block => block.IsSticky),
+                BlockCodecs.PropertiesField<PistonBaseBlock>(),
+                (sticky, _) => new PistonBaseBlock(sticky ? "sticky_piston" : "piston", sticky)));
+
         //TriggerExtend extend event, maps to vanilla TRIGGER_EXTEND
         public const int TriggerExtend = 0;
 

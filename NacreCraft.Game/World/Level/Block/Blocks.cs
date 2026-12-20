@@ -16,7 +16,13 @@ public static partial class Blocks
     //AirBlock air block, invisible, non-colliding and does not attenuate light
     public sealed class AirBlock : BlockBehaviour
     {
-        public override Identifier Id => Identifier.WithDefaultNamespace("air");
+        private readonly string _name;
+
+        public AirBlock() : this("air") { }
+
+        public AirBlock(string name) => _name = name;
+
+        public override Identifier Id => Identifier.WithDefaultNamespace(_name);
         //Air does not occlude light, the occlusion shape is treated as empty
         public override bool CanOcclude => false;
         //Air has no shape, sky light passes straight through with 0 attenuation
@@ -104,7 +110,18 @@ public static partial class Blocks
         NetherWood,
     }
 
-    //PlaceholderBlock placeholder block only used to fill registry slots and align vanilla block ids and state counts
+    //GenericBlock ordinary full cube block with no special behavior, maps to vanilla net.minecraft.world.level.block.Block
+    //Carries only a registry name; properties, hardness hooks and instrument come from the embedded block table like every other block
+    public sealed class GenericBlock : BlockBehaviour
+    {
+        private readonly string _name;
+
+        public GenericBlock(string name) => _name = name;
+
+        public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+    }
+
+    //PlaceholderBlock generic full block definition kept for codec decoding and diagnostic fallbacks; registry slots use real classes or GenericBlock
     //Carries dummy properties to expand the same number of states as vanilla; until the real block is implemented it does not take part in world generation
     public sealed class PlaceholderBlock : BlockBehaviour
     {
@@ -250,6 +267,8 @@ public static partial class Blocks
         RegisterTypesWave1(real);
         //Priority 2 falling/landing, lightning, cauldron drip and copper families, see Blocks.Priority2.cs
         RegisterTypesPriority2(real);
+        //Remaining real Types block classes and generic cubes, see Blocks.TypesWave2.cs
+        RegisterTypesWave2(real);
         //EndGatewayBlock, see Blocks.EndGateway.cs
         RegisterEndGateway(real);
         //The extension sections of the table carry the default state overrides from vanilla registerDefaultState, the placement facing category and light occlusion
@@ -266,7 +285,7 @@ public static partial class Blocks
             var applyStart = Stopwatch.GetTimestamp();
             var block = real.TryGetValue(id.Path, out var implemented)
                 ? implemented
-                : new PlaceholderBlock(id.Path, properties);
+                : new GenericBlock(id.Path);
             block.ApplyTableProperties(properties);
             block.ApplyTableDefaults(defaults);
             block.ApplyTablePlacement(PlacementKindExtensions.ParsePlacementKind(placement));

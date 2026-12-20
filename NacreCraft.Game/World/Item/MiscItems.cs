@@ -2,9 +2,11 @@ using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Network.Chat;
 using NacreCraft.Network.Protocol.Login;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
+using ChatComponent = NacreCraft.Network.Chat.Component;
 
 namespace NacreCraft.Game.World.Items;
 
@@ -25,13 +27,21 @@ public sealed class ShieldItem(string name) : Item, IItemBehaviour
 }
 
 //NameTagItem a name tag, maps to vanilla net.minecraft.world.item.NameTagItem
-//Applying a custom name needs the CUSTOM_NAME component and entity name persistence, neither of which is ported yet
+//Reads the CUSTOM_NAME component and stores it on the target entity
 public sealed class NameTagItem(string name) : Item
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
     public InteractionResult InteractLivingEntity(ItemStack stack, Player player, LivingEntity target)
-        => InteractionResult.Pass;
+    {
+        if (stack.Get<object>(DataComponents.CUSTOM_NAME) is not ChatComponent nameComponent)
+            return InteractionResult.Pass;
+        if (!target.IsAlive()) return InteractionResult.Pass;
+        target.SetCustomName(nameComponent.GetString());
+        target.CustomNameVisible = true;
+        if (!player.HasInfiniteMaterials()) stack.Shrink(1);
+        return InteractionResult.SuccessServer;
+    }
 }
 
 //SpyglassItem a spyglass, maps to vanilla net.minecraft.world.item.SpyglassItem

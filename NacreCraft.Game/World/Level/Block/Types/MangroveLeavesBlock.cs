@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -13,6 +14,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //the cell underneath is air
 public class MangroveLeavesBlock : TintedParticleLeavesBlock, BonemealableBlock
 {
+    //CODEC mangrove leaves codec carrying the leaf particle chance, maps to vanilla MangroveLeavesBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<MangroveLeavesBlock, float, BlockPropertiesUnit>(
+            BlockCodecs.FloatRange(0f, 1f).FieldOf("leaf_particle_chance")
+                .ForGetter((MangroveLeavesBlock block) => block.LeafParticleChance),
+            BlockCodecs.PropertiesField<MangroveLeavesBlock>(),
+            (leafParticleChance, _) => new MangroveLeavesBlock("mangrove_leaves", leafParticleChance)));
+
     //PropaguleAge propagule age 0-4, maps to vanilla MangrovePropaguleBlock.AGE
     private static readonly IntegerProperty PropaguleAge = new("age", 0, 4);
 

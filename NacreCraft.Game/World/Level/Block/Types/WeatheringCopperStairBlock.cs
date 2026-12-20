@@ -11,20 +11,50 @@ namespace NacreCraft.Game.World.Level.Block;
 //Shares all stair shape/placement/waterlogging behavior with StairBlock and adds the age-driven random tick weathering
 public class WeatheringCopperStairBlock : StairBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperStairBlock.CODEC
+    //Fields follow vanilla order: weathering_state, base_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of3<WeatheringCopperStairBlock, WeatherState, BlockState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperStairBlock, WeatherState>(block => block.GetAge()),
+            BlockStateCodec.Instance.FieldOf("base_state")
+                .ForGetter<WeatheringCopperStairBlock, BlockState>(block => block.GetBaseState()),
+            BlockCodecs.PropertiesField<WeatheringCopperStairBlock>(),
+            (weatherState, baseState, _) =>
+                new WeatheringCopperStairBlock(CanonicalName(weatherState), weatherState, baseState)));
+
+    private readonly string _name;
     private readonly WeatherState _weatherState;
+    private readonly BlockState? _codecBaseState;
 
     public WeatheringCopperStairBlock(string name) : base(name)
-        => _weatherState = WeatheringCopper.StateFromName(name);
+    {
+        _name = name;
+        _weatherState = WeatheringCopper.StateFromName(name);
+        _codecBaseState = null;
+    }
 
     public WeatheringCopperStairBlock(string name, WeatherState weatherState) : base(name)
-        => _weatherState = weatherState;
+    {
+        _name = name;
+        _weatherState = weatherState;
+        _codecBaseState = null;
+    }
 
     public WeatheringCopperStairBlock(string name, BlockState baseState) : base(name, baseState)
-        => _weatherState = WeatheringCopper.StateFromName(name);
+    {
+        _name = name;
+        _weatherState = WeatheringCopper.StateFromName(name);
+        _codecBaseState = baseState;
+    }
 
     public WeatheringCopperStairBlock(string name, WeatherState weatherState, BlockState baseState)
         : base(name, baseState)
-        => _weatherState = weatherState;
+    {
+        _name = name;
+        _weatherState = weatherState;
+        _codecBaseState = baseState;
+    }
 
     //Vanilla cut copper stairs have hardness 3 and need the correct tool
     public override float DestroySpeed => 3.0f;
@@ -45,6 +75,25 @@ public class WeatheringCopperStairBlock : StairBlock, WeatheringCopper
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //GetBaseState the base state carried by the codec, deriving the matching cut copper block when none was supplied
+    public BlockState GetBaseState() => _codecBaseState ?? DeriveBaseState();
+
+    private BlockState DeriveBaseState()
+    {
+        const string suffix = "_stairs";
+        var baseName = _name.EndsWith(suffix, StringComparison.Ordinal) ? _name[..^suffix.Length] : _name;
+        return Blocks.TryGetBlock(baseName, out var baseBlock) ? baseBlock.DefaultBlockState : DefaultBlockState;
+    }
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_cut_copper_stairs",
+        WeatherState.Weathered => "weathered_cut_copper_stairs",
+        WeatherState.Oxidized => "oxidized_cut_copper_stairs",
+        _ => "cut_copper_stairs",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

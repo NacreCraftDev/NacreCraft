@@ -1,5 +1,6 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Items;
 using NacreCraft.Logging;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -115,6 +116,9 @@ public sealed class EntityTracker
 
         //LastVelocity velocity at the last motion packet, used to detect the change vanilla syncs through ClientboundSetEntityMotionPacket
         public required Vec3 LastVelocity { get; set; }
+
+        //LastEquipment per-observer last sent equipment snapshot, so equipment changes reach each viewer once
+        public Dictionary<EquipmentSlot, ItemStack> LastEquipment { get; } = new();
     }
 
     //EntitySnapshot the entity fields one Sync round needs, captured once per pair
@@ -165,6 +169,8 @@ public sealed class EntityTracker
         foreach (var player in players)
         {
             if (!player.Connection.IsConnected) continue;
+            //Players only track entities in their own dimension; the caller may pass the whole player list
+            if (!ReferenceEquals(player.Level, level)) continue;
             nearby.Clear();
             var syncStart = TickStageProfiler.Now();
             CollectNearby(player, buckets, nearby);
@@ -297,6 +303,9 @@ public sealed class EntityTracker
                 //When pairing, all syncable attributes are sent, maps to the attribute branch of vanilla ServerEntity.sendPairingData
                 if (entity.Attributes is { } attributes && attributes.SyncableAttributes.Count > 0)
                     packets.Add(BuildAttributes(entity.EntityId, attributes.SyncableAttributes));
+                SnapshotEquipment(observer.LastEquipment, entity);
+                var pairingEquipment = BuildEquipmentPacket(entity, observer.LastEquipment, null);
+                if (pairingEquipment is not null) packets.Add(pairingEquipment);
                 continue;
             }
             //seen guarantees observed was found; the compiler cannot see the link through TryGetValue's out parameter
@@ -306,6 +315,7 @@ public sealed class EntityTracker
             AddHeadRotationPacket(observerState, snapshot, packets);
             AddSyncedDataPacket(observerState, entity, packets);
             AddAttributesPacket(entity, packets);
+            AddEquipmentUpdate(entity, observerState, packets);
         }
         TickStageProfiler.Record(TickStage.TrackLoop, loopStart);
         DiagnosticPacketTotal += packets.Count;
@@ -520,14 +530,99 @@ public sealed class EntityTracker
     //After the player leaves nobody advances its PruneStale; without active cleanup it would stay in the table
     public void ForgetPlayer(ServerPlayer player)
     {
-        _seenByPlayer.Remove(player.EntityId);
-        if (!_tracked.TryGetValue(player.EntityId, out var self)) return;
+        var playerId = player.EntityId;
+        _seenByPlayer.Remove(playerId);
+        //Drop this player from every entity's observer set so returning later starts a fresh pairing
+        List<int>? emptied = null;
+        foreach (var (entityId, tracked) in _tracked)
+        {
+            if (!tracked.Observers.Remove(playerId)) continue;
+            if (tracked.Observers.Count == 0) (emptied ??= new List<int>()).Add(entityId);
+        }
+        if (emptied is not null)
+            foreach (var entityId in emptied) _tracked.Remove(entityId);
+        if (!_tracked.TryGetValue(playerId, out var self)) return;
         foreach (var watcherId in self.Observers.Keys)
         {
             if (!_seenByPlayer.TryGetValue(watcherId, out var seen)) continue;
-            seen.Remove(player.EntityId);
+            seen.Remove(playerId);
         }
         self.Observers.Clear();
+        _tracked.Remove(playerId);
+    }
+
+    //SnapshotEquipment copies the entity's current non-empty equipment into an observer snapshot
+    private static void SnapshotEquipment(Dictionary<EquipmentSlot, ItemStack> snapshot,
+        ITrackedEntity entity)
+    {
+        snapshot.Clear();
+        if (entity is not NacreCraft.Registry.Entity registryEntity)
+        {
+            return;
+        }
+        var slots = Enum.GetValues<EquipmentSlot>();
+        foreach (var slot in slots)
+        {
+            var stack = registryEntity is LivingEntity living ? living.GetItemBySlot(slot) : ItemStack.Empty;
+            if (!stack.IsEmpty()) snapshot[slot] = stack.Copy();
+        }
+    }
+
+    //BuildEquipmentPacket builds a full equipment packet or a changed-slot packet, maps to ClientboundSetEquipmentPacket
+    //previous null means pairing data, which only sends slots holding an item
+    private static ClientboundSetEquipmentPacket? BuildEquipmentPacket(ITrackedEntity entity,
+        Dictionary<EquipmentSlot, ItemStack> current, Dictionary<EquipmentSlot, ItemStack>? previous)
+    {
+        if (entity is not LivingEntity living) return null;
+        var changed = new List<KeyValuePair<EquipmentSlot, ItemStack>>();
+        foreach (var slot in Enum.GetValues<EquipmentSlot>())
+        {
+            var stack = living.GetItemBySlot(slot);
+            if (previous is null)
+            {
+                if (!stack.IsEmpty()) changed.Add(new KeyValuePair<EquipmentSlot, ItemStack>(slot, stack.Copy()));
+                continue;
+            }
+            previous.TryGetValue(slot, out var old);
+            var oldEmpty = old is null || old.IsEmpty();
+            var newEmpty = stack.IsEmpty();
+            if (oldEmpty && newEmpty) continue;
+            if (!oldEmpty && !newEmpty && old!.IsSameItemAndComponentsAs(stack)) continue;
+            changed.Add(new KeyValuePair<EquipmentSlot, ItemStack>(slot, stack.Copy()));
+        }
+        return changed.Count == 0 ? null : new ClientboundSetEquipmentPacket(entity.EntityId, changed);
+    }
+
+    //AddEquipmentUpdate compares the observer's last equipment snapshot with the current stack and sends changed slots
+    private static void AddEquipmentUpdate(ITrackedEntity entity, ObserverState observer,
+        List<Packet<ClientGamePacketListener>> packets)
+    {
+        if (entity is not LivingEntity living) return;
+        var refreshed = new Dictionary<EquipmentSlot, ItemStack>();
+        foreach (var slot in Enum.GetValues<EquipmentSlot>())
+        {
+            var stack = living.GetItemBySlot(slot);
+            if (!stack.IsEmpty()) refreshed[slot] = stack;
+        }
+        var changed = new List<KeyValuePair<EquipmentSlot, ItemStack>>();
+        foreach (var slot in Enum.GetValues<EquipmentSlot>())
+        {
+            observer.LastEquipment.TryGetValue(slot, out var old);
+            refreshed.TryGetValue(slot, out var current);
+            var oldEmpty = old is null || old.IsEmpty();
+            var currentEmpty = current is null || current.IsEmpty();
+            if (oldEmpty && currentEmpty) continue;
+            if (!oldEmpty && !currentEmpty && old!.IsSameItemAndComponentsAs(current!)) continue;
+            observer.LastEquipment[slot] = currentEmpty ? ItemStack.Empty : current!.Copy();
+            changed.Add(new KeyValuePair<EquipmentSlot, ItemStack>(slot,
+                currentEmpty ? ItemStack.Empty : current!.Copy()));
+        }
+        //Remove entries that became empty from the snapshot
+        foreach (var slot in Enum.GetValues<EquipmentSlot>())
+            if (observer.LastEquipment.TryGetValue(slot, out var stack) && stack.IsEmpty())
+                observer.LastEquipment.Remove(slot);
+        if (changed.Count > 0)
+            packets.Add(new ClientboundSetEquipmentPacket(entity.EntityId, changed));
     }
 
     //IsVisible does a horizontal distance test with the smaller of the player view distance and the entity tracking distance

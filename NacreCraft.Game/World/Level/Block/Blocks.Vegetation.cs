@@ -30,7 +30,7 @@ public static partial class Blocks
     public static readonly SmallDripleafBlock SMALL_DRIPLEAF = new("small_dripleaf");
     public static readonly HangingRootsBlock HANGING_ROOTS = new("hanging_roots");
     public static readonly CaveVinesBlock CAVE_VINES = new("cave_vines");
-    public static readonly CaveVinesBlock CAVE_VINES_PLANT = new("cave_vines_plant");
+    public static readonly CaveVinesPlantBlock CAVE_VINES_PLANT = new("cave_vines_plant");
     public static readonly KelpBlock KELP = new("kelp");
     public static readonly HangingMossBlock PALE_HANGING_MOSS = new("pale_hanging_moss");
     public static readonly SweetBerryBushBlock SWEET_BERRY_BUSH = new("sweet_berry_bush");
@@ -369,37 +369,6 @@ public static partial class Blocks
         }
 
         //UpdateShape re-evaluates when the cell above changes and becomes air when it cannot hold, maps to vanilla updateShape
-        public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
-            Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
-        {
-            if (directionToNeighbour == Direction.Up && !CanSurvive(level, pos, state))
-                return AIR.DefaultBlockState;
-            return base.UpdateShape(level, pos, state, directionToNeighbour, neighbourPos, neighbourState);
-        }
-
-        public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
-            => Shape;
-    }
-
-    //CaveVinesBlock cave vines and vine body, both vanilla parts share one shape hanging downward
-    public sealed class CaveVinesBlock : NamedBlock
-    {
-        private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(14.0, 0.0, 16.0);
-
-        public CaveVinesBlock(string name) : base(name) { }
-
-        //CanSurvive the cell above is any segment of the same vine family or its downward face is sturdy enough, maps to vanilla GrowingPlantBlock.canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
-        {
-            var abovePos = pos.Offset(Direction.Up);
-            if (level.GetBlockState(abovePos) is not { } aboveState) return false;
-            if (aboveState.Owner is CaveVinesBlock) return true;
-            return aboveState.Owner is BlockBehaviour behaviour
-                && behaviour.IsFaceSturdy(level, abovePos, aboveState, Direction.Down);
-        }
-
-        //UpdateShape re-evaluates when the cell above changes and becomes air when it cannot hold, maps to vanilla GrowingPlantBlock.updateShape
-        //Vanilla schedules a tick before removing; here it removes itself immediately to stay consistent with the vegetation family
         public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
             Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
         {

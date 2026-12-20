@@ -165,6 +165,24 @@ public sealed class ServerPlaceRecipe
             var slots = placement.SlotsToIngredientIndex.ToList();
             return (placement.SlotsToIngredientIndex.Count, 1, slots, ingredients);
         }
+        if (recipe.Value is SingleItemRecipe single)
+            return (1, 1, new List<int> { 0 }, new List<Ingredient> { single.Ingredient });
+        if (recipe.Value is SmithingRecipe smithing)
+        {
+            var ingredients = new List<Ingredient> { smithing.BaseIngredient };
+            var slots = new List<int> { 0 };
+            if (smithing.TemplateIngredient.IsPresent)
+            {
+                slots.Add(ingredients.Count);
+                ingredients.Add(smithing.TemplateIngredient.Get());
+            }
+            if (smithing.AdditionIngredient.IsPresent)
+            {
+                slots.Add(ingredients.Count);
+                ingredients.Add(smithing.AdditionIngredient.Get());
+            }
+            return (ingredients.Count, 1, slots, ingredients);
+        }
         return (0, 0, new List<int>(), new List<Ingredient>());
     }
 

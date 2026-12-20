@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Particle;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -15,6 +16,19 @@ namespace NacreCraft.Game.World.Level.Block;
 //A thin column emitting light, standing centered on a sturdy block face; wall torches extend it
 public class TorchBlock : BlockBehaviour
 {
+    //CODEC block definition codec, maps to vanilla TorchBlock.CODEC
+    //Fields follow vanilla order: particle_options then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<TorchBlock, SimpleParticleType, BlockPropertiesUnit>(
+            BlockCodecs.SimpleParticleTypeCodec.FieldOf("particle_options")
+                .ForGetter<TorchBlock, SimpleParticleType>(block => block.GetFlameParticle()),
+            BlockCodecs.PropertiesField<TorchBlock>(),
+            (particle, _) =>
+            {
+                var particlePath = ParticlePath(particle);
+                return new TorchBlock(CanonicalName(particlePath), particlePath);
+            }));
+
     //Shape standing torch column, maps to vanilla BaseTorchBlock.SHAPE
     private static readonly VoxelShape Shape = RegBlock.Column(4.0, 0.0, 10.0);
 
@@ -32,6 +46,24 @@ public class TorchBlock : BlockBehaviour
 
     //FlameParticleName particle type path emitted by the flame, flame, soul_fire_flame or copper_fire_flame
     protected string FlameParticleName { get; }
+
+    //GetFlameParticle the simple particle type emitted by this torch, maps to vanilla flameParticle
+    public SimpleParticleType GetFlameParticle()
+        => ParticleTypes.Find(Identifier.WithDefaultNamespace(FlameParticleName)) as SimpleParticleType
+           ?? throw new InvalidOperationException($"Unknown flame particle type: {FlameParticleName}");
+
+    //ParticlePath registry path of a flame particle type
+    protected static string ParticlePath(SimpleParticleType particle)
+        => (BuiltInRegistries.PARTICLE_TYPE.GetKey(particle)
+            ?? throw new InvalidOperationException("Flame particle type is not registered")).Path;
+
+    //CanonicalName recovers the vanilla registry path implied by the flame particle for decode
+    private static string CanonicalName(string particlePath) => particlePath switch
+    {
+        "soul_fire_flame" => "soul_torch",
+        "copper_fire_flame" => "copper_torch",
+        _ => "torch",
+    };
 
     //DestroySpeed torches break instantly, maps to vanilla instabreak
     public override float DestroySpeed => 0.0f;

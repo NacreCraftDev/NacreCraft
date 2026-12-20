@@ -448,5 +448,5 @@ public static partial class Blocks
             => state.Owner is BlockBehaviour behaviour && behaviour.IsFaceSturdy(level, pos, state, direction);
     }
 
-    public static readonly RedstoneWireBlock REDSTONE_WIRE = new();
+    public static readonly RedStoneWireBlock REDSTONE_WIRE = new("redstone_wire");
 }

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Phys.Collision;
@@ -27,17 +28,47 @@ public static partial class Blocks
 
     //ChestBlock chest, maps to vanilla net.minecraft.world.level.block.ChestBlock
     //Two chests with the same facing automatically form a double chest; the target container is combined from both halves, and the menu has six rows
-    public sealed class ChestBlock : NamedBlock
+    public sealed class ChestBlock : AbstractChestBlock
     {
-        private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(14.0, 0.0, 14.0);
+        //CODEC block definition codec, maps to vanilla ChestBlock.CODEC
+        //Fields follow vanilla order: open_sound, close_sound then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of3<ChestBlock, SoundEvent, SoundEvent, BlockPropertiesUnit>(
+                BlockCodecs.SoundEventCodec.FieldOf("open_sound")
+                    .ForGetter<ChestBlock, SoundEvent>(block => block.GetOpenChestSound()),
+                BlockCodecs.SoundEventCodec.FieldOf("close_sound")
+                    .ForGetter<ChestBlock, SoundEvent>(block => block.GetCloseChestSound()),
+                BlockCodecs.PropertiesField<ChestBlock>(),
+                (openSound, closeSound, _) => new ChestBlock("chest", openSound, closeSound)));
 
-        public ChestBlock(string name) : base(name) { }
+        private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(14.0, 0.0, 14.0);
+        private static readonly SoundEvent DefaultOpenSound =
+            new(Identifier.WithDefaultNamespace("block.chest.open"));
+        private static readonly SoundEvent DefaultCloseSound =
+            new(Identifier.WithDefaultNamespace("block.chest.close"));
+
+        private readonly SoundEvent _openSound;
+        private readonly SoundEvent _closeSound;
+
+        public ChestBlock(string name) : this(name, DefaultOpenSound, DefaultCloseSound) { }
+
+        public ChestBlock(string name, SoundEvent openSound, SoundEvent closeSound) : base(name)
+        {
+            _openSound = openSound;
+            _closeSound = closeSound;
+        }
+
+        //GetOpenChestSound the open sound played when a player opens the chest, maps to vanilla getOpenChestSound
+        public SoundEvent GetOpenChestSound() => _openSound;
+
+        //GetCloseChestSound the close sound played when a player closes the chest, maps to vanilla getCloseChestSound
+        public SoundEvent GetCloseChestSound() => _closeSound;
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
 
-        //CreateBlockEntity chest contents live in the block entity, maps to vanilla newBlockEntity
-        public override BlockEntity? CreateBlockEntity(BlockPos pos, BlockState state) => new ChestBlockEntity(pos);
+        //NewBlockEntity chest contents live in the block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new ChestBlockEntity(pos);
 
         //HasBlockEntity chest has a block entity, pistons cannot push it
         public override bool HasBlockEntity => true;

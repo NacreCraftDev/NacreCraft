@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Entity.Monster;
@@ -22,6 +23,21 @@ public class InfestedBlock : BlockBehaviour
         "stone", "cobblestone", "stone_bricks", "mossy_stone_bricks",
         "cracked_stone_bricks", "chiseled_stone_bricks", "deepslate",
     };
+
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the host block, maps to vanilla InfestedBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<InfestedBlock, RegBlock, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("host").ForGetter<InfestedBlock, RegBlock>(b => b.GetHostBlock()),
+            BlockCodecs.PropertiesField<InfestedBlock>(),
+            (host, _) => new InfestedBlock("infested", host)));
 
     private readonly string _name;
     private readonly string _hostPath;

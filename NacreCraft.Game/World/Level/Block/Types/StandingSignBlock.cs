@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -17,6 +18,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Rotation is a sixteen-way segment value; placement faces the player and water in the cell makes it waterlogged
 public class StandingSignBlock : SignBlock, PlainSignBlock
 {
+    //CODEC block definition codec, maps to vanilla StandingSignBlock.CODEC
+    //Fields follow vanilla order: wood_type then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<StandingSignBlock, WoodType, BlockPropertiesUnit>(
+            BlockCodecs.WoodTypeCodec.FieldOf("wood_type")
+                .ForGetter<StandingSignBlock, WoodType>(block => block.Type()),
+            BlockCodecs.PropertiesField<StandingSignBlock>(),
+            (woodType, _) => new StandingSignBlock(woodType.Name + "_sign", woodType)));
+
     //RotationProperty sixteen-way rotation, maps to vanilla StandingSignBlock.ROTATION
     public static readonly IntegerProperty RotationProperty = SignBlock.Rotation16;
     public static readonly BooleanProperty WaterloggedProperty = SignBlock.WaterloggedProperty;

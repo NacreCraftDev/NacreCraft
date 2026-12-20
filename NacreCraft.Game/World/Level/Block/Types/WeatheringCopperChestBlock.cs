@@ -15,6 +15,20 @@ namespace NacreCraft.Game.World.Level.Block;
 //Oxidation keeps the chest block entity (and its contents) in place, matching vanilla shouldChangedStateKeepBlockEntity
 public class WeatheringCopperChestBlock : CopperChestBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperChestBlock.CODEC
+    //Fields follow vanilla order: weathering_state, open_sound, close_sound then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of4<WeatheringCopperChestBlock, WeatherState, SoundEvent, SoundEvent, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperChestBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.SoundEventCodec.FieldOf("open_sound")
+                .ForGetter<WeatheringCopperChestBlock, SoundEvent>(block => block.GetOpenChestSound()),
+            BlockCodecs.SoundEventCodec.FieldOf("close_sound")
+                .ForGetter<WeatheringCopperChestBlock, SoundEvent>(block => block.GetCloseChestSound()),
+            BlockCodecs.PropertiesField<WeatheringCopperChestBlock>(),
+            (weatherState, openSound, closeSound, _) =>
+                new WeatheringCopperChestBlock(CanonicalName(weatherState), weatherState, openSound, closeSound)));
+
     public WeatheringCopperChestBlock(string name) : base(name) { }
 
     public WeatheringCopperChestBlock(string name, WeatherState weatherState) : base(name, weatherState) { }
@@ -55,6 +69,15 @@ public class WeatheringCopperChestBlock : CopperChestBlock, WeatheringCopper
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => GetState();
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_copper_chest",
+        WeatherState.Weathered => "weathered_copper_chest",
+        WeatherState.Oxidized => "oxidized_copper_chest",
+        _ => "copper_chest",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

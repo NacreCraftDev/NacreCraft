@@ -190,6 +190,23 @@ public static class BlockEntityTypes
 
     public static readonly SculkShriekerType SCULK_SHRIEKER = new();
 
+    //CrafterType crafter block entity type, index 42 in vanilla BlockEntityTypes declaration order
+    public static readonly CrafterBlockEntityType CRAFTER = new();
+
+    //BeaconType beacon block entity type, index 15 in vanilla BlockEntityTypes declaration order
+    public sealed class BeaconType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("beacon");
+        public override int RawId => 15;
+        public override BlockEntity Create(BlockPos pos) => new BeaconBlockEntity(pos);
+    }
+
+    public static readonly BeaconType BEACON = new();
+
+    //SignType / HangingSignType block entity types, indices 7 and 8 in vanilla declaration order
+    public static readonly SignBlock.SignEntityType SIGN = SignBlock.SignEntityType.Instance;
+    public static readonly SignBlock.HangingSignEntityType HANGING_SIGN = SignBlock.HangingSignEntityType.Instance;
+
     //TestBlockType test block entity type, index 45 in vanilla BlockEntityTypes declaration order
     public sealed class TestBlockType : BlockEntityType
     {
@@ -227,6 +244,10 @@ public static class BlockEntityTypes
         Register(SCULK_SENSOR);
         Register(SCULK_CATALYST);
         Register(SCULK_SHRIEKER);
+        Register(CRAFTER);
+        Register(BEACON);
+        Register(SIGN);
+        Register(HANGING_SIGN);
         Register(TEST_BLOCK);
     }
 

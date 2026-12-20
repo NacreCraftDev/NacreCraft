@@ -1,5 +1,7 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Primitives;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
@@ -10,9 +12,20 @@ namespace NacreCraft.Game.World.Level.Block;
 //Grows on netherrack, soul sand and soul soil; withers living entities that step into it outside peaceful difficulty
 public class WitherRoseBlock : FlowerBlock
 {
+    //CODEC wither rose codec carrying the suspicious stew effects, maps to vanilla WitherRoseBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<WitherRoseBlock, SuspiciousStewEffects, BlockPropertiesUnit>(
+            SuspiciousStewEffects.Codec.FieldOf("suspicious_stew_effects")
+                .ForGetter((WitherRoseBlock block) => block.GetSuspiciousEffects()),
+            BlockCodecs.PropertiesField<WitherRoseBlock>(),
+            (effects, _) => new WitherRoseBlock("wither_rose", effects)));
+
     private readonly string _name;
 
     public WitherRoseBlock(string name) : base(name) => _name = name;
+
+    //WitherRoseBlock explicit effects constructor used by codec decoding, preserving arbitrary stew effects
+    public WitherRoseBlock(string name, SuspiciousStewEffects effects) : base(name, effects) => _name = name;
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 

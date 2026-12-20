@@ -33,7 +33,7 @@ public sealed class ReportType
         "Sorry :(",
         "Surprise! Haha. Well, this is awkward.",
         "Would you like a cupcake?",
-        "Hi. I'm Minecraft, and I'm a crashaholic.",
+        "Hi. I'm NacreCraft, and I'm a crashaholic.",
         "Ooh. Shiny.",
         "This doesn't make any sense!",
         "Why is it breaking :(",

@@ -1,12 +1,13 @@
 using System.Text.Json.Nodes;
+using NacreCraft.Codec;
 using NacreCraft.Game.Data;
+using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.Data.Info;
 
 //BlockListReport dumps every block with its properties and expanded states, maps to vanilla net.minecraft.data.info.BlockListReport
-//The vanilla definition section encodes the block type through BlockTypes.CODEC; NC has no block-type codec yet, so the
-//definition is written as the block id string instead and the difference is recorded in the batch leftovers
+//The definition section encodes each block through BlockTypes.CODEC exactly like vanilla reports/blocks.json
 public sealed class BlockListReport(PackOutput output) : DataProvider
 {
     public Task Run(CachedOutput cache)
@@ -46,7 +47,8 @@ public sealed class BlockListReport(PackOutput output) : DataProvider
                 states.Add(stateEntry);
             }
             blockEntry["states"] = states;
-            blockEntry["definition"] = block.Id.ToString();
+            blockEntry["definition"] = BlockTypes.CODEC.EncodeStart(JsonOps.Instance, block).GetOrThrow()
+                ?? throw new InvalidOperationException($"Block definition encoded to null: {block.Id}");
             root[entry.Key.Identifier.ToString()] = blockEntry;
         }
         var path = Path.Combine(output.GetOutputFolder(PackOutput.Target.REPORTS), "blocks.json");

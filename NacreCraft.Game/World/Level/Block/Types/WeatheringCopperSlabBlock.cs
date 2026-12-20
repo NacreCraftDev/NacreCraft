@@ -19,6 +19,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //path rules are implemented here directly alongside the age-driven random tick weathering
 public class WeatheringCopperSlabBlock : BlockBehaviour, SimpleWaterloggedBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperSlabBlock.CODEC
+    //Fields follow vanilla order: weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WeatheringCopperSlabBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperSlabBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringCopperSlabBlock>(),
+            (weatherState, _) => new WeatheringCopperSlabBlock(CanonicalName(weatherState), weatherState)));
+
     public static readonly EnumProperty<SlabType> TypeProperty = BlockStateProperties.SlabTypeProperty;
     public static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
 
@@ -125,6 +134,15 @@ public class WeatheringCopperSlabBlock : BlockBehaviour, SimpleWaterloggedBlock,
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_cut_copper_slab",
+        WeatherState.Weathered => "weathered_cut_copper_slab",
+        WeatherState.Oxidized => "oxidized_cut_copper_slab",
+        _ => "cut_copper_slab",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

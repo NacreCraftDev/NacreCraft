@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -20,6 +21,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //Shapes follow the facing, half and stairs shape computed from adjacent stairs; waterlogging and rotation/mirror follow vanilla
 public class StairBlock : BlockBehaviour, SimpleWaterloggedBlock
 {
+    //CODEC stair codec carrying the base block state, maps to vanilla StairBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<StairBlock, BlockState, BlockPropertiesUnit>(
+            BlockStateCodec.Instance.FieldOf("base_state")
+                .ForGetter((StairBlock block) => block.BaseState),
+            BlockCodecs.PropertiesField<StairBlock>(),
+            (baseState, _) => new StairBlock("stair", baseState)));
+
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
     public static readonly EnumProperty<Half> HalfProperty = BlockStateProperties.HalfProperty;
     public static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
@@ -64,6 +73,29 @@ public class StairBlock : BlockBehaviour, SimpleWaterloggedBlock
     public StairBlock(string name, BlockState baseState) : this(name) => _baseState = baseState;
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //BaseState base block state of the stair, falling back to the vanilla base block derived from the stair name
+    public BlockState BaseState => _baseState ?? Blocks.GetState(BaseBlockPathFor(_name));
+
+    //GetBaseState getter form of BaseState used by codecs and subclasses
+    public BlockState GetBaseState() => BaseState;
+
+    //BaseBlockPathFor maps a stair registry path to the base block path passed at vanilla registration
+    private static string BaseBlockPathFor(string name)
+    {
+        var stem = name.EndsWith("_stairs", StringComparison.Ordinal) ? name[..^"_stairs".Length] : name;
+        return stem switch
+        {
+            "oak" or "spruce" or "birch" or "jungle" or "acacia" or "cherry" or "dark_oak" or "pale_oak"
+                or "mangrove" or "bamboo" or "crimson" or "warped" => stem + "_planks",
+            "brick" => "bricks",
+            "quartz" => "quartz_block",
+            "purpur" => "purpur_block",
+            _ when stem.EndsWith("_brick", StringComparison.Ordinal) => stem + "s",
+            _ when stem.EndsWith("_tile", StringComparison.Ordinal) => stem + "s",
+            _ => stem,
+        };
+    }
 
     //ExplosionResistance follows the base block when a base state was given, maps to vanilla getExplosionResistance
     public override float ExplosionResistance

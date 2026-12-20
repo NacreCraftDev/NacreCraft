@@ -32,12 +32,16 @@ public sealed class RecipePropertySet
         => stack.GetTypeHolder() is { } holder && _items.Contains(holder);
 
     //Create collects the items of every ingredient, maps to vanilla create
+    //Unbound tag sets are skipped instead of throwing so property set building does not fail before tag binding runs
     public static RecipePropertySet Create(IEnumerable<Ingredient> ingredients)
     {
         var items = new HashSet<Holder<Item>>();
         foreach (var ingredient in ingredients)
-            foreach (var holder in ingredient.Values)
-                items.Add(holder);
+        {
+            if (!ingredient.Values.IsBound) continue;
+            for (var i = 0; i < ingredient.Values.Size; i++)
+                items.Add(ingredient.Values.Get(i));
+        }
         return new RecipePropertySet(items);
     }
 }

@@ -88,6 +88,32 @@ public static class Items
     //SHIELD shield, right click holds the blocking use action
     public static readonly Item SHIELD = new ShieldItem("shield");
 
+    //Behavior items wired in the interaction and inventory batch
+    public static readonly Item SHEARS = new ShearsItem("shears");
+    public static readonly Item NAME_TAG = new NameTagItem("name_tag");
+    public static readonly Item LEAD = new LeadItem("lead");
+    public static readonly Item BUNDLE = new BundleItem("bundle");
+    public static readonly Item WHITE_BUNDLE = new BundleItem("white_bundle");
+    public static readonly Item ORANGE_BUNDLE = new BundleItem("orange_bundle");
+    public static readonly Item MAGENTA_BUNDLE = new BundleItem("magenta_bundle");
+    public static readonly Item LIGHT_BLUE_BUNDLE = new BundleItem("light_blue_bundle");
+    public static readonly Item YELLOW_BUNDLE = new BundleItem("yellow_bundle");
+    public static readonly Item LIME_BUNDLE = new BundleItem("lime_bundle");
+    public static readonly Item PINK_BUNDLE = new BundleItem("pink_bundle");
+    public static readonly Item GRAY_BUNDLE = new BundleItem("gray_bundle");
+    public static readonly Item LIGHT_GRAY_BUNDLE = new BundleItem("light_gray_bundle");
+    public static readonly Item CYAN_BUNDLE = new BundleItem("cyan_bundle");
+    public static readonly Item PURPLE_BUNDLE = new BundleItem("purple_bundle");
+    public static readonly Item BLUE_BUNDLE = new BundleItem("blue_bundle");
+    public static readonly Item BROWN_BUNDLE = new BundleItem("brown_bundle");
+    public static readonly Item GREEN_BUNDLE = new BundleItem("green_bundle");
+    public static readonly Item RED_BUNDLE = new BundleItem("red_bundle");
+    public static readonly Item BLACK_BUNDLE = new BundleItem("black_bundle");
+    public static readonly Item WRITABLE_BOOK = new WritableBookItem("writable_book");
+    public static readonly Item WRITTEN_BOOK = new WrittenBookItem("written_book");
+    public static readonly Item KNOWLEDGE_BOOK = new KnowledgeBookItem("knowledge_book");
+    public static readonly Item SPYGLASS = new SpyglassItem("spyglass");
+
     //Implemented items with actual behavior wired up, everything not listed becomes a placeholder from the vanilla registry name
     //Must be declared after the concrete item fields, static fields initialize in textual order
     private static readonly Dictionary<string, Item> Implemented = new(StringComparer.Ordinal)
@@ -113,6 +139,30 @@ public static class Items
         ["flint_and_steel"] = FLINT_AND_STEEL,
         ["ominous_bottle"] = OMINOUS_BOTTLE,
         ["shield"] = SHIELD,
+        ["shears"] = SHEARS,
+        ["name_tag"] = NAME_TAG,
+        ["lead"] = LEAD,
+        ["bundle"] = BUNDLE,
+        ["white_bundle"] = WHITE_BUNDLE,
+        ["orange_bundle"] = ORANGE_BUNDLE,
+        ["magenta_bundle"] = MAGENTA_BUNDLE,
+        ["light_blue_bundle"] = LIGHT_BLUE_BUNDLE,
+        ["yellow_bundle"] = YELLOW_BUNDLE,
+        ["lime_bundle"] = LIME_BUNDLE,
+        ["pink_bundle"] = PINK_BUNDLE,
+        ["gray_bundle"] = GRAY_BUNDLE,
+        ["light_gray_bundle"] = LIGHT_GRAY_BUNDLE,
+        ["cyan_bundle"] = CYAN_BUNDLE,
+        ["purple_bundle"] = PURPLE_BUNDLE,
+        ["blue_bundle"] = BLUE_BUNDLE,
+        ["brown_bundle"] = BROWN_BUNDLE,
+        ["green_bundle"] = GREEN_BUNDLE,
+        ["red_bundle"] = RED_BUNDLE,
+        ["black_bundle"] = BLACK_BUNDLE,
+        ["writable_book"] = WRITABLE_BOOK,
+        ["written_book"] = WRITTEN_BOOK,
+        ["knowledge_book"] = KNOWLEDGE_BOOK,
+        ["spyglass"] = SPYGLASS,
     };
 
     //ByBlock reverse lookup from block to item, maps to vanilla Item.BY_BLOCK

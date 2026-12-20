@@ -23,6 +23,14 @@ public class LevelLightEngine : LightEventListener
         _skyEngine = hasSkyLight ? new SkyLightEngine(chunkSource) : null;
     }
 
+    //Copy constructor shares the underlying layer engines; the threaded wrapper keeps inner identity while using this engine
+    protected LevelLightEngine(LevelLightEngine other)
+    {
+        _heightAccessor = other._heightAccessor;
+        _blockEngine = other._blockEngine;
+        _skyEngine = other._skyEngine;
+    }
+
     private LevelLightEngine()
     {
         _heightAccessor = new SimpleLevelHeightAccessor(0, 0);
@@ -30,22 +38,24 @@ public class LevelLightEngine : LightEventListener
         _skyEngine = null;
     }
 
-    public void CheckBlock(BlockPos pos)
+    protected LevelHeightAccessor HeightAccessor => _heightAccessor;
+
+    public virtual void CheckBlock(BlockPos pos)
     {
         _blockEngine?.CheckBlock(pos);
         _skyEngine?.CheckBlock(pos);
     }
 
-    public bool HasLightWork()
+    public virtual bool HasLightWork()
     {
         if (_skyEngine is not null && _skyEngine.HasLightWork()) return true;
         return _blockEngine is not null && _blockEngine.HasLightWork();
     }
 
-    public int RunLightUpdates() => RunLightUpdates(0);
+    public virtual int RunLightUpdates() => RunLightUpdates(0);
 
     //RunLightUpdates passes the budget through to both layers; batching processes only a limited amount per round
-    public int RunLightUpdates(int budget)
+    public virtual int RunLightUpdates(int budget)
     {
         var count = 0;
         if (_blockEngine is not null) count += _blockEngine.RunLightUpdates(budget);
@@ -53,26 +63,26 @@ public class LevelLightEngine : LightEventListener
         return count;
     }
 
-    public void UpdateSectionStatus(SectionPos pos, bool sectionEmpty)
+    public virtual void UpdateSectionStatus(SectionPos pos, bool sectionEmpty)
     {
         _blockEngine?.UpdateSectionStatus(pos, sectionEmpty);
         _skyEngine?.UpdateSectionStatus(pos, sectionEmpty);
     }
 
-    public void SetLightEnabled(ChunkPos pos, bool enable)
+    public virtual void SetLightEnabled(ChunkPos pos, bool enable)
     {
         _blockEngine?.SetLightEnabled(pos, enable);
         _skyEngine?.SetLightEnabled(pos, enable);
     }
 
-    public void PropagateLightSources(ChunkPos pos)
+    public virtual void PropagateLightSources(ChunkPos pos)
     {
         _blockEngine?.PropagateLightSources(pos);
         _skyEngine?.PropagateLightSources(pos);
     }
 
     //getLayerListener returns the per-layer listener, or an empty implementation when that layer is disabled
-    public LayerLightEventListener GetLayerListener(LightLayer layer)
+    public virtual LayerLightEventListener GetLayerListener(LightLayer layer)
     {
         if (layer == LightLayer.Block)
         {
@@ -103,19 +113,34 @@ public class LevelLightEngine : LightEventListener
         return SectionType.Empty;
     }
 
-    public void QueueSectionData(LightLayer layer, SectionPos pos, DataLayer? data)
+    public virtual void QueueSectionData(LightLayer layer, SectionPos pos, DataLayer? data)
     {
         if (layer == LightLayer.Block) _blockEngine?.QueueSectionData(pos.AsLong(), data);
         else _skyEngine?.QueueSectionData(pos.AsLong(), data);
     }
 
-    public void RetainData(ChunkPos pos, bool retain)
+    public virtual void RetainData(ChunkPos pos, bool retain)
     {
         _blockEngine?.RetainData(pos, retain);
         _skyEngine?.RetainData(pos, retain);
     }
 
-    public int GetRawBrightness(BlockPos pos, int skyDampen)
+    //GetLightSection returns the layer data for a section Y using the first stored layer with that Y; the overload below
+    //takes the full section coordinates when the chunk is known
+    public virtual DataLayer? GetLightSection(int sectionY, bool sky)
+        => sky
+            ? _skyEngine?.Storage.FindDataLayerBySectionY(sectionY)
+            : _blockEngine?.Storage.FindDataLayerBySectionY(sectionY);
+
+    public virtual DataLayer? GetLightSection(ChunkPos chunk, int sectionY, bool sky)
+        => sky
+            ? _skyEngine?.Storage.GetDataLayerData(SectionPos.AsLong(chunk.X, sectionY, chunk.Z))
+            : _blockEngine?.Storage.GetDataLayerData(SectionPos.AsLong(chunk.X, sectionY, chunk.Z));
+
+    public virtual DataLayer? GetLightSection(SectionPos pos, bool sky)
+        => GetLightSection(new ChunkPos(pos.X, pos.Z), pos.Y, sky);
+
+    public virtual int GetRawBrightness(BlockPos pos, int skyDampen)
     {
         var skyLight = _skyEngine is null ? 0 : _skyEngine.GetLightValue(pos) - skyDampen;
         var blockLight = _blockEngine is null ? 0 : _blockEngine.GetLightValue(pos);

@@ -12,7 +12,7 @@ public abstract class NormalCraftingRecipe : CraftingRecipe
     }
 
     //Placement lazy placement info, maps to vanilla placementInfo
-    public PlacementInfo Placement => _placementInfo ??= CreatePlacementInfo();
+    public override PlacementInfo Placement => _placementInfo ??= CreatePlacementInfo();
 
     protected abstract PlacementInfo CreatePlacementInfo();
 }

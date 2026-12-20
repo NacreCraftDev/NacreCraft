@@ -21,7 +21,7 @@ namespace NacreCraft.Game.World.Entity;
 //Mob mob entity, maps to vanilla net.minecraft.world.entity.Mob
 //Extends Entity and holds an entity type reference and AI flags
 //Concrete mob classes (zombie/pig etc.) are added as needed once AI/pathfinding lands; for now the type factory builds Mob directly
-public class Mob : LivingEntity
+public class Mob : LivingEntity, Leashable
 {
     private readonly EntityType<object> _type;
 
@@ -135,7 +135,8 @@ public class Mob : LivingEntity
     public void SetLastHurtByMobTimestamp(int timestamp) => _lastHurtByMobTimestamp = timestamp;
 
     //CanBeLeashed whether a leash may be attached, maps to vanilla Mob.canBeLeashed
-    public virtual bool CanBeLeashed() => this is Leashable leashable && leashable.CanBeLeashed();
+    //Enemy monsters cannot be leashed; species overrides such as ambient creatures may narrow this further
+    public virtual bool CanBeLeashed() => this is not NacreCraft.Game.World.Entity.Monster.Enemy;
 
     //CanAttack whether this mob may attack the target, maps to vanilla canAttack
     public override bool CanAttack(LivingEntity? target)
@@ -175,7 +176,11 @@ public class Mob : LivingEntity
     public override void Tick()
     {
         base.Tick();
-        if (Level is ServerLevel && !NoAi) ServerAiStep();
+        if (Level is ServerLevel serverLevel)
+        {
+            if (GetLeashHolder() is not null) Leashable.TickLeash(serverLevel, this);
+            if (!NoAi) ServerAiStep();
+        }
     }
 
     //ServerAiStep runs selectors every other tick and ticks all running goals, maps to vanilla serverAiStep

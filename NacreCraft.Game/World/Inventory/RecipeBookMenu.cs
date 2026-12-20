@@ -4,7 +4,7 @@ using NacreCraft.Storage;
 namespace NacreCraft.Game.World.Inventory;
 
 //RecipeBookMenu menu that supports placing a recipe from the recipe book, maps to vanilla net.minecraft.world.inventory.RecipeBookMenu
-//The recipe book itself is not ported yet, implementations can return Nothing from HandlePlacement
+//Concrete menus implement placement through ServerPlaceRecipe and the player recipe book packets
 public abstract class RecipeBookMenu : AbstractContainerMenu
 {
     protected RecipeBookMenu(MenuType? menuType, int containerId)

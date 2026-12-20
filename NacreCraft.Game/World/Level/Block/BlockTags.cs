@@ -230,6 +230,9 @@ public static class BlockTags
     //StriderWarmBlocks blocks that warm striders standing in or on them, maps to vanilla strider_warm_blocks
     public static readonly TagKey<NacreCraft.Registry.Block> StriderWarmBlocks = Create("strider_warm_blocks");
 
+    //BeaconBaseBlocks blocks that form a beacon pyramid, maps to vanilla beacon_base_blocks
+    public static readonly TagKey<NacreCraft.Registry.Block> BeaconBaseBlocks = Create("beacon_base_blocks");
+
     //Create builds the key from the vanilla block tag path
     private static TagKey<NacreCraft.Registry.Block> Create(string path)
         => TagKey<NacreCraft.Registry.Block>.Create(Registries.BLOCK,

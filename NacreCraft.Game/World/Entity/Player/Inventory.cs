@@ -54,14 +54,24 @@ public sealed class Inventory : ContainerType
         set
         {
             if (!IsHotbarSlot(value)) throw new ArgumentOutOfRangeException(nameof(value), "Invalid selected slot");
+            if (_selected == value) return;
+            var previous = _items[_selected];
             _selected = value;
+            var current = _items[_selected];
+            if (!ReferenceEquals(previous, current)) Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, previous, current);
         }
     }
 
     public ItemStack SelectedItem
     {
         get => _items[_selected];
-        set => _items[_selected] = value;
+        set
+        {
+            var previous = _items[_selected];
+            _items[_selected] = value ?? ItemStack.Empty;
+            if (!ReferenceEquals(previous, _items[_selected]))
+                Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, previous, _items[_selected]);
+        }
     }
 
     //NonEquipmentItems the 36 main slots, maps to vanilla getNonEquipmentItems
@@ -90,14 +100,20 @@ public sealed class Inventory : ContainerType
             var freeSlot = GetFreeSlot();
             if (freeSlot != NotFoundIndex) _items[freeSlot] = _items[_selected];
         }
+        var previous = _items[_selected];
         _items[_selected] = stack;
+        if (!ReferenceEquals(previous, stack))
+            Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, previous, stack);
     }
 
     //PickSlot swaps a slot with the selected hotbar slot, maps to vanilla pickSlot
     public void PickSlot(int slot)
     {
         SelectedSlot = GetSuitableHotbarSlot();
+        var previous = _items[_selected];
         (_items[_selected], _items[slot]) = (_items[slot], _items[_selected]);
+        if (!ReferenceEquals(previous, _items[_selected]))
+            Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, previous, _items[_selected]);
     }
 
     //FindSlotMatchingItem first slot with the same item and components, maps to vanilla findSlotMatchingItem
@@ -250,7 +266,7 @@ public sealed class Inventory : ContainerType
         {
             var stack = _equipment.Get(slot);
             if (!stack.IsEmpty()) DropStack(stack);
-            _equipment.Set(slot, ItemStack.Empty);
+            Player.SetItemSlot(slot, ItemStack.Empty);
         }
         ClearContent();
     }
@@ -316,8 +332,15 @@ public sealed class Inventory : ContainerType
 
     public void SetItem(int slot, ItemStack stack)
     {
-        if (slot < InventorySize) _items[slot] = stack;
-        if (EquipmentSlotMapping.TryGetValue(slot, out var equipmentSlot)) _equipment.Set(equipmentSlot, stack);
+        if (slot < InventorySize)
+        {
+            var previous = _items[slot];
+            _items[slot] = stack ?? ItemStack.Empty;
+            if (slot == _selected && !ReferenceEquals(previous, _items[slot]))
+                Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, previous, _items[slot]);
+            return;
+        }
+        if (EquipmentSlotMapping.TryGetValue(slot, out var equipmentSlot)) Player.SetItemSlot(equipmentSlot, stack ?? ItemStack.Empty);
     }
 
     public ItemStack RemoveItem(int slot, int count)
@@ -330,7 +353,10 @@ public sealed class Inventory : ContainerType
         }
         if (!EquipmentSlotMapping.TryGetValue(slot, out var equipmentSlot)) return ItemStack.Empty;
         var equipmentStack = _equipment.Get(equipmentSlot);
-        return equipmentStack.IsEmpty() ? ItemStack.Empty : equipmentStack.Split(count);
+        if (equipmentStack.IsEmpty()) return ItemStack.Empty;
+        var taken = equipmentStack.Split(count);
+        Player.SetItemSlot(equipmentSlot, equipmentStack.IsEmpty() ? ItemStack.Empty : equipmentStack);
+        return taken;
     }
 
     public ItemStack RemoveItemNoUpdate(int slot)
@@ -338,7 +364,7 @@ public sealed class Inventory : ContainerType
         if (slot < InventorySize) return TakeSlot(slot);
         if (!EquipmentSlotMapping.TryGetValue(slot, out var equipmentSlot)) return ItemStack.Empty;
         var stack = _equipment.Get(equipmentSlot);
-        _equipment.Set(equipmentSlot, ItemStack.Empty);
+        Player.SetItemSlot(equipmentSlot, ItemStack.Empty);
         return stack;
     }
 
@@ -355,7 +381,14 @@ public sealed class Inventory : ContainerType
 
     public void ClearContent()
     {
-        for (var i = 0; i < _items.Length; i++) _items[i] = ItemStack.Empty;
+        for (var i = 0; i < _items.Length; i++)
+        {
+            if (i == _selected && !_items[i].IsEmpty())
+                Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, _items[i], ItemStack.Empty);
+            _items[i] = ItemStack.Empty;
+        }
+        foreach (var slot in EquipmentSlotMapping.Values)
+            if (!_equipment.Get(slot).IsEmpty()) Player.SetItemSlot(slot, ItemStack.Empty);
         _equipment.Clear();
     }
 
@@ -365,15 +398,20 @@ public sealed class Inventory : ContainerType
     {
         var stack = _items[slot];
         _items[slot] = ItemStack.Empty;
+        if (slot == _selected && !stack.IsEmpty())
+            Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, stack, ItemStack.Empty);
         return stack;
     }
 
     private ItemStack SplitInto(int slot, int count)
     {
         var stack = _items[slot];
+        var oldStack = stack.Copy();
         var taken = stack.Split(count);
         if (stack.IsEmpty()) _items[slot] = ItemStack.Empty;
         else _items[slot] = stack;
+        if (slot == _selected && !ReferenceEquals(oldStack, _items[slot]))
+            Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, oldStack, _items[slot]);
         return taken;
     }
 
@@ -401,7 +439,8 @@ public sealed class Inventory : ContainerType
     {
         var count = stack.Count;
         var slotItem = GetItem(slot);
-        if (slotItem.IsEmpty())
+        var wasEmpty = slotItem.IsEmpty();
+        if (wasEmpty)
         {
             slotItem = stack.CopyWithCount(0);
             SetItem(slot, slotItem);
@@ -411,6 +450,8 @@ public sealed class Inventory : ContainerType
         if (toAdd == 0) return count;
         slotItem.Grow(toAdd);
         slotItem.SetPopTime(PopTimeDuration);
+        if (wasEmpty && slot == _selected)
+            Player.OnEquipmentSlotChanged(EquipmentSlot.MAINHAND, ItemStack.Empty, slotItem);
         return count - toAdd;
     }
 

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Particle;
@@ -8,6 +9,7 @@ using NacreCraft.Storage;
 using NacreCraft.Storage.Updates;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -35,6 +37,13 @@ public class EyeblossomBlock : FlowerBlock
         new(Identifier.WithDefaultNamespace("block.eyeblossom.close_long"));
     private static readonly SoundEvent CloseSound =
         new(Identifier.WithDefaultNamespace("block.eyeblossom.close"));
+
+    //CODEC block type codec carrying the open flag, maps to vanilla EyeblossomBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<EyeblossomBlock, bool, BlockPropertiesUnit>(
+            Codecs.Bool.FieldOf("open").ForGetter<EyeblossomBlock, bool>(e => e._type == Type.Open),
+            BlockCodecs.PropertiesField<EyeblossomBlock>(),
+            (open, _) => new EyeblossomBlock(open ? "open_eyeblossom" : "closed_eyeblossom", open)));
 
     private readonly string _name;
     private readonly Type _type;

@@ -44,6 +44,19 @@ public class CopperChestBlock : BlockBehaviour, SimpleWaterloggedBlock
     private static readonly Dictionary<Direction, VoxelShape> HalfShapes =
         Shapes.RotateHorizontal(NacreCraft.Registry.Block.BoxZ(14.0, 0.0, 14.0, 0.0, 15.0));
 
+    //CODEC block type codec carrying the oxidation stage and chest sounds, maps to vanilla CopperChestBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of4<CopperChestBlock, WeatherState, SoundEvent, SoundEvent, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<CopperChestBlock, WeatherState>(b => b.GetState()),
+            BlockCodecs.SoundEventCodec.FieldOf("open_sound")
+                .ForGetter<CopperChestBlock, SoundEvent>(b => b.GetOpenChestSound()),
+            BlockCodecs.SoundEventCodec.FieldOf("close_sound")
+                .ForGetter<CopperChestBlock, SoundEvent>(b => b.GetCloseChestSound()),
+            BlockCodecs.PropertiesField<CopperChestBlock>(),
+            (weatherState, openSound, closeSound, _) =>
+                new CopperChestBlock("copper_chest", weatherState, openSound, closeSound)));
+
     private readonly string _name;
     private readonly WeatherState _weatherState;
     private readonly SoundEvent _openSound;

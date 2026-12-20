@@ -58,7 +58,10 @@ public sealed class CrafterMenu : AbstractContainerMenu, ContainerListener
 
     public void SetSlotState(int slotId, bool enabled)
     {
-        _containerData.Set(slotId, enabled ? 0 : 1);
+        if (_container is NacreCraft.Game.World.Level.Block.CrafterBlockEntity crafter)
+            crafter.SetSlotState(slotId, enabled);
+        else
+            _containerData.Set(slotId, enabled ? 0 : 1);
         BroadcastChanges();
     }
 

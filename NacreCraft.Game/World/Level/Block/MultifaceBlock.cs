@@ -1,6 +1,7 @@
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
+using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Util;
@@ -11,9 +12,10 @@ namespace NacreCraft.Game.World.Level.Block;
 //Sculk veins, glow lichen and resin clumps are all multiface blocks: the six sides are independent booleans and a side can
 //only hold when the neighbour behind it fills that whole face
 //Vanilla also rotates and mirrors these for structures; this port leaves that out, the sculk side never mirrors anyway
-//Abstract here because the registry Id is abstract in this port and only a concrete block can name itself
-public abstract class MultifaceBlock : BlockBehaviour
+//Concrete here so the generic multiface type (resin clump) can be registered directly; subclasses override Id with their own registry name
+public class MultifaceBlock : BlockBehaviour
 {
+    private readonly string? _name;
     //Waterlogged whether the cell is waterlogged, maps to vanilla WATERLOGGED
     public static readonly BooleanProperty Waterlogged = BlockStateProperties.Waterlogged;
 
@@ -34,6 +36,8 @@ public abstract class MultifaceBlock : BlockBehaviour
     private readonly Dictionary<Direction, VoxelShape> _sideShapes;
     private readonly Dictionary<string, PropertyBase> _stateProperties;
 
+    public MultifaceBlock(string name) : this() => _name = name;
+
     public MultifaceBlock()
     {
         //A face is a thin plate on the inside of that side, maps to vanilla rotateAll(boxZ(16.0, 0.0, 1.0))
@@ -49,6 +53,11 @@ public abstract class MultifaceBlock : BlockBehaviour
             ["waterlogged"] = BlockStateProperties.Waterlogged,
         };
     }
+
+    //Id registry name of this multiface block; concrete generic multiface instances carry the name, subclasses override it
+    public override Identifier Id => _name is not null
+        ? Identifier.WithDefaultNamespace(_name)
+        : throw new InvalidOperationException($"MultifaceBlock {GetType().Name} does not declare a registry name");
 
     //Properties the six sides plus waterlogged, the shape blocks.txt gives every multiface block
     public override IDictionary<string, PropertyBase> Properties => _stateProperties;

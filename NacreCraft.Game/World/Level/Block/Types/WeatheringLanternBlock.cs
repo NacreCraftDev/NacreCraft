@@ -17,6 +17,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //light level 15 behavior are implemented here directly alongside the age-driven random tick weathering
 public class WeatheringLanternBlock : BlockBehaviour, SimpleWaterloggedBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringLanternBlock.CODEC
+    //Fields follow vanilla order: weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WeatheringLanternBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringLanternBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringLanternBlock>(),
+            (weatherState, _) => new WeatheringLanternBlock(CanonicalName(weatherState), weatherState)));
+
     public static readonly BooleanProperty HangingProperty = BlockStateProperties.Hanging;
     public static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
 
@@ -136,6 +145,15 @@ public class WeatheringLanternBlock : BlockBehaviour, SimpleWaterloggedBlock, We
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_copper_lantern",
+        WeatherState.Weathered => "weathered_copper_lantern",
+        WeatherState.Oxidized => "oxidized_copper_lantern",
+        _ => "copper_lantern",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

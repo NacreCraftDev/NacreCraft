@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -18,6 +19,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Facing points away from the supporting wall; the outline is a thin plate on the wall side
 public class WallSignBlock : SignBlock, PlainSignBlock
 {
+    //CODEC block definition codec, maps to vanilla WallSignBlock.CODEC
+    //Fields follow vanilla order: wood_type then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WallSignBlock, WoodType, BlockPropertiesUnit>(
+            BlockCodecs.WoodTypeCodec.FieldOf("wood_type")
+                .ForGetter<WallSignBlock, WoodType>(block => block.Type()),
+            BlockCodecs.PropertiesField<WallSignBlock>(),
+            (woodType, _) => new WallSignBlock(woodType.Name + "_wall_sign", woodType)));
+
     //FacingProperty the wall side the sign faces, maps to vanilla HorizontalDirectionalBlock.FACING
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
     public static readonly BooleanProperty WaterloggedProperty = SignBlock.WaterloggedProperty;

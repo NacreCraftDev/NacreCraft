@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -29,8 +30,27 @@ public class ChorusFlowerBlock : BlockBehaviour
         { Direction.North, Direction.South, Direction.West, Direction.East };
 
     private readonly string _name;
+    private readonly NacreCraft.Registry.Block? _plant;
 
-    public ChorusFlowerBlock(string name) => _name = name;
+    //CODEC chorus flower type codec, maps to vanilla ChorusFlowerBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<ChorusFlowerBlock, NacreCraft.Registry.Block, BlockPropertiesUnit>(
+            BlockCodecs.BlockRefCodec.FieldOf("plant")
+                .ForGetter<ChorusFlowerBlock, NacreCraft.Registry.Block>(block => block.Plant),
+            BlockCodecs.PropertiesField<ChorusFlowerBlock>(),
+            (plant, _) => new ChorusFlowerBlock("chorus_flower", plant)));
+
+    public ChorusFlowerBlock(string name) : this(name, null) { }
+
+    public ChorusFlowerBlock(string name, NacreCraft.Registry.Block? plant)
+    {
+        _name = name;
+        _plant = plant;
+    }
+
+    //Plant the chorus plant this flower belongs to, maps to vanilla ChorusFlowerBlock.plant
+    public NacreCraft.Registry.Block Plant
+        => _plant ?? Blocks.GetBlock(_name == "chorus_flower" ? "chorus_plant" : _name.Replace("_flower", "_plant", StringComparison.Ordinal));
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 

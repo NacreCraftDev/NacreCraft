@@ -9,6 +9,8 @@ using NacreCraft.Network.Protocol.Ping;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World;
 using NacreCraft.Game.World.Inventory;
+using NacreCraft.Game.World.Crafting;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Level.Block;
@@ -168,18 +170,33 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
                 return;
             case ServerboundPlayerActionPacket.ActionType.DropItem:
             {
+                if (Player.IsSpectator()) return;
                 var drop = Player.Drop(false);
                 Log.Debug($"Drop item single profile={_profile.Name} drop={drop?.EntityId}");
                 return;
             }
             case ServerboundPlayerActionPacket.ActionType.DropAllItems:
             {
+                if (Player.IsSpectator()) return;
                 var drop = Player.Drop(true);
                 Log.Debug($"Drop item stack profile={_profile.Name} drop={drop?.EntityId}");
                 return;
             }
             case ServerboundPlayerActionPacket.ActionType.ReleaseUseItem:
                 Player.ReleaseUsingItem();
+                return;
+            case ServerboundPlayerActionPacket.ActionType.SwapItemWithOffhand:
+            {
+                if (Player.IsSpectator()) return;
+                var main = Player.GetItemInHand(InteractionHand.MainHand);
+                var off = Player.GetItemInHand(InteractionHand.OffHand);
+                Player.SetItemInHand(InteractionHand.OffHand, main);
+                Player.SetItemInHand(InteractionHand.MainHand, off);
+                Player.StopUsingItem();
+                Player.ContainerMenu?.BroadcastChanges();
+                return;
+            }
+            case ServerboundPlayerActionPacket.ActionType.Stab:
                 return;
         }
     }
@@ -485,13 +502,40 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
     public void HandleClientCommand(ServerboundClientCommandPacket packet)
     {
         Log.Debug($"HandleClientCommand profile={_profile.Name} action={packet.Action}");
-        //Only a respawn request is acted on: the other two ask for data this server already sends on join
-        if (packet.Action != ClientCommandAction.PerformRespawn) return;
         var player = Player;
-        //A living player asking to respawn is ignored, maps to vanilla only acting while the player is dead
-        if (player is null || !player.IsDeadOrDying) return;
-        //The death message and sound already went out when they died; this only puts them back on their feet
-        player.OwnerList?.Respawn(player);
+        if (player is null) return;
+        switch (packet.Action)
+        {
+            case ClientCommandAction.PerformRespawn:
+                //A living player asking to respawn is ignored, maps to vanilla only acting while the player is dead
+                if (!player.IsDeadOrDying) return;
+                player.OwnerList?.Respawn(player);
+                return;
+            case ClientCommandAction.RequestStats:
+                if (player.Stats is ServerStatsCounter stats)
+                {
+                    stats.MarkAllDirty();
+                    stats.SendStats(player);
+                }
+                return;
+            case ClientCommandAction.RequestGameRuleValues:
+                SendGameRuleValues(player);
+                return;
+        }
+    }
+
+    //SendGameRuleValues sends the current rule values to one player, maps to vanilla sendGameRuleValues
+    private void SendGameRuleValues(ServerPlayer player)
+    {
+        var values = new Dictionary<Identifier, string>();
+        foreach (var rule in NacreCraft.Game.World.Level.GameRules.All)
+        {
+            var value = rule.Type == NacreCraft.Registry.GameRuleType.Bool
+                ? (player.Server?.GameRules.GetBool(rule) ?? (bool)rule.DefaultValue ? "true" : "false")
+                : (player.Server?.GameRules.GetInt(rule) ?? (int)rule.DefaultValue).ToString();
+            values[rule.Id] = value;
+        }
+        player.Connection.Send(new ClientboundGameRuleValuesPacket(values));
     }
 
     //HandleAcceptTeleportPacket client acknowledges the teleport, maps to vanilla handleAcceptTeleportation
@@ -519,7 +563,10 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
     public void HandleAnimate(ServerboundSwingPacket packet)
     {
         var player = Player;
-        if (player is null || Players is null) return;
+        if (player is null) return;
+        player.Swing();
+        player.ResetAttackStrengthTicker();
+        if (Players is null) return;
         Players.BroadcastAllExcept(player,
             new ClientboundAnimatePacket(player.EntityId, AnimateAction(packet.Hand)));
     }
@@ -547,7 +594,9 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         Commands.Execute(player, command);
     }
 
-    public void HandleChatAck(ServerboundChatAckPacket packet) { }
+    //HandleChatAck acknowledges the last-seen message offset; the signature chain is not enabled so this only logs
+    public void HandleChatAck(ServerboundChatAckPacket packet)
+        => Log.Debug($"Chat ack offset={packet.Offset} profile={_profile.Name}");
     //HandleContainerButtonClick container button click; handed to the current menu
     //Interactions without slot numbers like selecting a stonecutter recipe go here, maps to clickMenuButton in vanilla handleContainerButtonClick
     public void HandleContainerButtonClick(ServerboundContainerButtonClickPacket packet)
@@ -578,76 +627,234 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         menu.Clicked(packet.SlotNum, packet.ButtonNum, packet.Input, player);
     }
 
-    public void HandlePlaceRecipe(ServerboundPlaceRecipePacket packet) { }
+    //HandlePlaceRecipe fills the open recipe-book menu from the selected display entry, maps to vanilla handlePlaceRecipe
+    public void HandlePlaceRecipe(ServerboundPlaceRecipePacket packet)
+    {
+        var player = Player;
+        if (player is null || player.IsSpectator()) return;
+        if (player.ContainerMenu is not RecipeBookMenu menu || menu.ContainerId != packet.ContainerId) return;
+        if (!menu.StillValid(player)) return;
+        var manager = RecipeManager.Active;
+        if (manager is null) return;
+        var displayInfo = manager.GetRecipeFromDisplay(packet.Recipe);
+        if (displayInfo is null) return;
+        var recipe = displayInfo.Parent;
+        if (!player.RecipeBook.Contains(recipe.Id)) return;
+        if (recipe.Value.Placement.IsImpossibleToPlace) return;
+        var action = menu.HandlePlacement(packet.UseMaxItems, player.HasInfiniteMaterials(), recipe,
+            player.Level, player.Inventory);
+        if (action == RecipeBookMenu.PostPlaceAction.PlaceGhostRecipe)
+            player.Connection.Send(new ClientboundPlaceGhostRecipePacket(menu.ContainerId, displayInfo.Display.Display));
+    }
 
     //HandleContainerClose client closing a menu, maps to player.doCloseContainer in vanilla handleContainerClose
     //Only switches back to the inventory menu and does not echo container_close; the client already closed the screen itself
     public void HandleContainerClose(ServerboundContainerClosePacket packet) => Player?.DoCloseContainer();
+    //ResolveEntityById looks up an online player first, then the level's entity manager and fallback entity enumeration
+    //The fallback keeps the handlers usable with lightweight ServerLevel implementations outside PersistentServerLevel
+    private NacreCraft.Registry.Entity? ResolveEntityById(int entityId)
+    {
+        if (Players?.GetPlayerByEntityId(entityId) is { } online) return online;
+        if (Player?.Level is ServerLevel level)
+        {
+            if (level is PersistentServerLevel persistent
+                && persistent.EntityManager.GetByEntityId(entityId) is { } managed)
+                return managed;
+            foreach (var entity in level.GetAllEntities())
+                if (entity.EntityId == entityId) return entity;
+        }
+        return null;
+    }
+
     //HandleAttack left-click attacking an entity; the 26.2 attack packet is separate from the swing packet
-    //The target is looked up among online players first, then in level entities; players are not in the entity manager, so both paths must be checked
-    //Attack cooldown/critical/hit sweep are not implemented; it aligns with the base damage of vanilla Player.attack
+    //The target is looked up among online players first, then in level entities; the full attack (cooldown, critical,
+    //sweep, knockback, weapon durability and sounds) lives on ServerPlayer.Attack
     public void HandleAttack(ServerboundAttackPacket packet)
     {
         var attacker = Player;
-        if (attacker is null || Players is null) return;
-        //Attacking yourself deals no damage, maps to the self exclusion in vanilla isAttackable
+        if (attacker is null) return;
         if (packet.EntityId == attacker.EntityId) return;
-        //Damage comes from the attacker's attack_damage attribute, maps to vanilla Player.attack reading ATTACK_DAMAGE
-        var damage = attacker.AttackDamage;
-        var playerTarget = Players.GetPlayerByEntityId(packet.EntityId);
-        if (playerTarget is not null)
-        {
-            var damaged = Players.HurtPlayer(playerTarget, attacker, damage);
-            if (playerTarget.IsDeadOrDying)
-            {
-                attacker.AwardStat(GameStats.Custom.Get(GameStats.PlayerKills));
-                CriteriaTriggers.PlayerKilledEntity.Trigger(attacker, playerTarget);
-            }
-            PlayAttackSound(attacker, damaged);
-            Log.Debug($"Attack player target={playerTarget.Profile.Name} damage={damage} hit={damaged} profile={_profile.Name}");
-            return;
-        }
-        if (attacker.Level is not PersistentServerLevel level) return;
-        var entity = level.EntityManager.GetByEntityId(packet.EntityId);
-        if (entity is null) return;
-        //Carries the attacker's position so the target is knocked back along the attacker-to-target direction, maps to the knockback in vanilla Player.attack
-        var hurt = entity.Hurt(damage, attacker.Position);
-        //The mob hurt animation uses entity event 2, maps to broadcastEntityEvent(2) in vanilla LivingEntity.hurt
-        if (hurt)
-        {
-            if (entity is NacreCraft.Game.World.Entity.LivingEntity { IsDeadOrDying: true } killed)
-            {
-                attacker.AwardStat(GameStats.Custom.Get(GameStats.MobKills));
-                if (killed.Type is { } killedType) attacker.AwardStat(GameStats.EntityKilled.Get(killedType));
-                CriteriaTriggers.PlayerKilledEntity.Trigger(attacker, killed);
-            }
-            Players.BroadcastAll(new ClientboundEntityEventPacket(entity.EntityId, 2));
-            //The hurt sound plays at the mob's own position; this project has no per-entity sound table so the generic hurt sound is used
-            ServerSounds.PlaySound(Players, SoundEvents.GenericHurt, SoundSource.Neutral,
-                entity.Pos.X, entity.Pos.Y, entity.Pos.Z, 1f, 1f);
-        }
-        PlayAttackSound(attacker, hurt);
-        Log.Debug($"Attack entity target={entity.Id} damage={damage} hit={hurt} health={(entity is NacreCraft.Game.World.Entity.LivingEntity living ? living.Health : 0f)} profile={_profile.Name}");
+        var target = ResolveEntityById(packet.EntityId);
+        if (target is null) return;
+        var damaged = attacker.Attack(target);
+        Log.Debug($"Attack target={target.Id} entityId={target.EntityId} hit={damaged} profile={_profile.Name}");
+    }
+    //PlayLeashSound plays an interaction sound on the target or at its position for non-living leashables
+    private static void PlayLeashSound(ServerLevel level, NacreCraft.Registry.Entity target, SoundEvent sound)
+    {
+        if (target is LivingEntity living) living.PlaySound(sound, 1f, 1f);
+        else level.PlaySound(sound, SoundSource.Neutral, target.BlockPosition(), 1f, 1f);
     }
 
-    //PlayAttackSound swing sound: strong hit on hit, weak on miss, maps to the playback branch at the end of vanilla Player.attack
-    private void PlayAttackSound(ServerPlayer attacker, bool hit)
+    //HandleLeashInteraction runs the base Entity.interact leash logic for any leashable target
+    //It covers sneaking transfer of nearby leashed mobs, shears detaching all leads, untieing and lead attachment
+    private static InteractionResult HandleLeashInteraction(ServerLevel level, ServerPlayer player, InteractionHand hand,
+        NacreCraft.Registry.Entity target)
     {
-        if (Players is null) return;
-        ServerSounds.PlaySound(Players, hit ? SoundEvents.PlayerAttackStrong : SoundEvents.PlayerAttackWeak,
-            SoundSource.Players, attacker.Position.X, attacker.Position.Y, attacker.Position.Z, 1f, 1f);
+        var held = player.GetItemInHand(hand);
+        if (player.IsSecondaryUseActive() && target is Leashable selfLeash && target.IsAlive()
+            && selfLeash.CanBeLeashed() && target is not LivingEntity { IsBaby: true })
+        {
+            var mobsToLeash = Leashable.LeashableInArea(level, target.Pos,
+                leashable => ReferenceEquals(leashable.GetLeashHolder(), player));
+            var anyLeashed = false;
+            foreach (var mob in mobsToLeash)
+            {
+                if (!mob.CanHaveALeashAttachedTo(target)) continue;
+                mob.SetLeashedTo(target, true);
+                anyLeashed = true;
+            }
+            if (anyLeashed)
+            {
+                level.PlaySound(SoundEvents.LeadTied, SoundSource.Neutral, target.BlockPosition(), 1f, 1f);
+                return InteractionResult.SuccessServer.WithoutItem();
+            }
+        }
+        if (!held.IsEmpty() && held.GetItem() is ShearsItem && DropAllLeashConnections(level, target))
+        {
+            if (!player.HasInfiniteMaterials() && held.Get<object>(DataComponents.MAX_DAMAGE) is int maxDamage && maxDamage > 0)
+            {
+                var damage = (held.Get<object>(DataComponents.DAMAGE) is int current ? current : 0) + 1;
+                if (damage >= maxDamage) held.SetCount(0);
+                else held.Set<object>(DataComponents.DAMAGE, damage);
+            }
+            return InteractionResult.Success;
+        }
+        if (target.IsAlive() && target is Leashable leashable)
+        {
+            if (ReferenceEquals(leashable.GetLeashHolder(), player))
+            {
+                if (player.HasInfiniteMaterials()) leashable.RemoveLeash();
+                else leashable.DropLeash();
+                PlayLeashSound(level, target, SoundEvents.LeadUntied);
+                return InteractionResult.SuccessServer.WithoutItem();
+            }
+            if (!held.IsEmpty() && held.GetItem().Id == Identifier.WithDefaultNamespace("lead")
+                && leashable.GetLeashHolder() is not NacreCraft.Game.World.Entity.Player)
+            {
+                if (leashable.CanHaveALeashAttachedTo(player))
+                {
+                    if (leashable.IsLeashed()) leashable.DropLeash();
+                    leashable.SetLeashedTo(player, true);
+                    PlayLeashSound(level, target, SoundEvents.LeadTied);
+                    if (!player.HasInfiniteMaterials()) held.Shrink(1);
+                    return InteractionResult.SuccessServer;
+                }
+            }
+        }
+        return InteractionResult.Pass;
     }
-    //HandleInteract right-click entity; mounting/trading/feeding all go through this packet
-    //This project has no entity interaction behavior; like vanilla it plays the swing animation first then logs, regardless of whether the target exists
+
+    //DropAllLeashConnections detaches leads held by the target and leads attached to it, maps to Entity.dropAllLeashConnections
+    private static bool DropAllLeashConnections(ServerLevel level, NacreCraft.Registry.Entity target)
+    {
+        var dropped = false;
+        foreach (var leashable in Leashable.LeashableLeashedTo(target))
+        {
+            leashable.DropLeash();
+            dropped = true;
+        }
+        if (target is Leashable self && self.IsLeashed())
+        {
+            self.DropLeash();
+            dropped = true;
+        }
+        if (dropped)
+            level.PlaySound(SoundEvents.ShearsSnip, SoundSource.Players, target.BlockPosition(), 1f, 1f);
+        return dropped;
+    }
+
+    //HandleInteract right-click entity; mounting/trading/feeding/leashing/item frame/armor stand all go through this packet
+    //Maps to vanilla ServerGamePacketListenerImpl.handleInteract plus the entity interaction dispatch in Player.interactOn
     public void HandleInteract(ServerboundInteractPacket packet)
     {
         var player = Player;
-        if (player is null || Players is null) return;
-        Players.BroadcastAllExcept(player,
+        if (player is null) return;
+        Players?.BroadcastAllExcept(player,
             new ClientboundAnimatePacket(player.EntityId, AnimateAction(packet.Hand)));
-        Log.Debug($"Interact entity target={packet.EntityId} hand={packet.Hand} secondary={packet.UsingSecondaryAction} profile={_profile.Name}");
+        if (player.Level is not ServerLevel level) return;
+        var target = ResolveEntityById(packet.EntityId);
+        if (target is null || ReferenceEquals(target, player)) return;
+        if (player.IsSpectator())
+        {
+            if (target is MenuProvider provider) player.OpenMenu(provider);
+            return;
+        }
+        if (!level.WorldBorder.IsWithinBounds(target.BlockPosition())) return;
+        if (!player.CanInteractWithEntity(target)) return;
+        player.SetSneaking(packet.UsingSecondaryAction);
+
+        var hand = packet.Hand;
+        var secondary = packet.UsingSecondaryAction;
+        var held = player.GetItemInHand(hand);
+        InteractionResult result = InteractionResult.Pass;
+
+        if (target is Interaction interaction)
+        {
+            result = interaction.Interact(player, hand, packet.Location);
+        }
+        else if (target is NacreCraft.Game.World.Entity.Decoration.ItemFrame itemFrame)
+        {
+            result = itemFrame.Interact(player, hand);
+        }
+        else if (target is NacreCraft.Game.World.Entity.Decoration.LeashFenceKnotEntity knot)
+        {
+            result = knot.Interact(player, hand);
+        }
+        else if (target is NacreCraft.Game.World.Entity.Decoration.ArmorStand armorStand)
+        {
+            var isNameTag = !held.IsEmpty() && held.GetItem() is NameTagItem;
+            if (!isNameTag) result = armorStand.Interact(player, hand, packet.Location);
+            if (!result.ConsumesAction) result = HandleLeashInteraction(level, player, hand, target);
+            if (!result.ConsumesAction && isNameTag && held.GetItem() is NameTagItem nameTag)
+                result = nameTag.InteractLivingEntity(held, player, armorStand);
+        }
+        else if (target is LivingEntity living)
+        {
+            if (!living.IsAlive()) return;
+            //Mob important interactions: name tag first, then the base leash logic, then the mob's own interaction
+            if (!held.IsEmpty() && held.GetItem() is NameTagItem nameTag)
+                result = nameTag.InteractLivingEntity(held, player, living);
+            if (!result.ConsumesAction)
+                result = HandleLeashInteraction(level, player, hand, target);
+            if (!result.ConsumesAction)
+                result = Bucketable.TryBucketMobPickup(player, hand, living) ?? InteractionResult.Pass;
+            if (!result.ConsumesAction && living is Mob mob)
+                result = mob.MobInteract(player, hand);
+        }
+        else
+        {
+            result = HandleLeashInteraction(level, player, hand, target);
+        }
+
+        if (result is InteractionResult.SuccessResult success)
+        {
+            if (success.WasItemInteraction() && success.HeldItemTransformedTo() is { } transformed)
+                player.SetItemInHand(hand, transformed);
+            player.ContainerMenu?.BroadcastChanges();
+        }
+        Log.Debug($"Interact entity target={packet.EntityId} type={target.Id} hand={hand} secondary={secondary} result={result.GetType().Name} profile={_profile.Name}");
     }
-    public void HandleSpectatorAction(ServerboundSpectatorActionPacket packet) { }
+
+    //HandleSpectatorAction switches or clears the spectator camera, maps to vanilla handleSpectatorAction
+    public void HandleSpectatorAction(ServerboundSpectatorActionPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.IsSpectator()) return;
+        if (packet.SpectateEntityId is not { } targetId)
+        {
+            player.SetCamera(null);
+            return;
+        }
+        if (targetId == player.EntityId) return;
+        var target = ResolveEntityById(targetId);
+        if (target is null || target.IsRemoved) return;
+        if (target.Type is { TrackingRangeChunks: 0 } || !target.IsPickable) return;
+        if (!ReferenceEquals(player.Level, target.Level)) return;
+        if (!player.Level.WorldBorder.IsWithinBounds(target.BlockPosition())) return;
+        if (!player.CanInteractWithEntity(target, 3.0)) return;
+        player.SetCamera(target);
+    }
     //HandlePlayerAbilities client reports starting/stopping flight, maps to vanilla handlePlayerAbilities
     //Without mayfly permission the report is treated as not flying; a survival client editing the packet cannot fly
     public void HandlePlayerAbilities(ServerboundPlayerAbilitiesPacket packet)
@@ -655,19 +862,40 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         if (Player is not { } player) return;
         player.Abilities.Flying = packet.IsFlying && player.Abilities.MayFly;
     }
-    //HandlePlayerCommand player state switches; this project only handles sprint start/stop, other actions (riding jump/open inventory/elytra) have no corresponding system
-    //State changes are detected by EntityTracker each tick and sent to other players
+    //HandlePlayerCommand player state switches, maps to vanilla handlePlayerCommand
     public void HandlePlayerCommand(ServerboundPlayerCommandPacket packet)
     {
         var player = Player;
         if (player is null) return;
         switch (packet.Action)
         {
+            case PlayerCommandAction.StopSleeping:
+                if (player.IsSleeping)
+                {
+                    player.IsSleeping = false;
+                    player.SleepTimer = 0;
+                }
+                return;
             case PlayerCommandAction.StartSprinting:
                 player.SetSprinting(true);
                 return;
             case PlayerCommandAction.StopSprinting:
                 player.SetSprinting(false);
+                return;
+            case PlayerCommandAction.StartRidingJump:
+                if (player.Vehicle is PlayerRideableJumping jumping) jumping.HandleStartJump(packet.Data);
+                return;
+            case PlayerCommandAction.StopRidingJump:
+                if (player.Vehicle is PlayerRideableJumping stopJumping) stopJumping.HandleStopJump();
+                return;
+            case PlayerCommandAction.OpenInventory:
+                if (player.Vehicle is HasCustomInventoryScreen screen) screen.OpenCustomInventoryScreen(player);
+                return;
+            case PlayerCommandAction.StartFallFlying:
+                if (player.Vehicle is not null || player.OnGround || player.IsInWater || player.IsFallFlying) return;
+                var chest = player.GetItemBySlot(EquipmentSlot.CHEST);
+                if (chest.IsEmpty() || chest.GetItem().Id.Path != "elytra") return;
+                player.IsFallFlying = true;
                 return;
         }
     }
@@ -707,8 +935,49 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
             menu.GetSlot(packet.SlotNum).Set(packet.Stack);
             menu.BroadcastChanges();
         }
+        else if (!validSlot && packet.SlotNum < 0 && validData && !packet.Stack.IsEmpty())
+        {
+            player.Drop(packet.Stack.Copy(), randomly: true, thrownFromHand: true);
+        }
     }
-    public void HandleSignUpdate(ServerboundSignUpdatePacket packet) { }
+    //HandleSignUpdate applies the four edited sign lines after verifying the edit lock, maps to vanilla handleSignUpdate
+    public void HandleSignUpdate(ServerboundSignUpdatePacket packet)
+    {
+        var player = Player;
+        if (player is null || player.Level is not ServerLevel level) return;
+        if (level.GetBlockEntity<SignBlock.SignEntity>(packet.Pos) is not { } sign) return;
+        if (sign.IsWaxed || sign.GetPlayerWhoMayEdit() != player.Uuid)
+        {
+            Log.Warning($"Sign update rejected non-editable sign pos={packet.Pos} profile={_profile.Name}");
+            return;
+        }
+        var lines = new[] { packet.Line0, packet.Line1, packet.Line2, packet.Line3 };
+        var filtering = player.IsTextFilteringEnabled();
+        sign.UpdateText(text =>
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var clean = StripFormatting(lines[i]);
+                var style = text.GetMessage(i, filtering).Style;
+                text = text.SetMessage(i, Component.Literal(clean).WithStyle(style));
+            }
+            return text;
+        }, packet.IsFrontText);
+        sign.SetAllowedPlayerEditor(null);
+    }
+
+    //StripFormatting removes legacy section-sign formatting codes from sign input, maps to ChatFormatting.stripFormatting
+    private static string StripFormatting(string input)
+    {
+        if (input.IndexOf('§') < 0) return input;
+        var builder = new System.Text.StringBuilder(input.Length);
+        for (var i = 0; i < input.Length; i++)
+        {
+            if (input[i] == '§' && i + 1 < input.Length) { i++; continue; }
+            builder.Append(input[i]);
+        }
+        return builder.ToString();
+    }
 
     //HandleUseItem player using an item into the air, maps to vanilla handleUseItem
     //Takes the item from the corresponding hand, ignores an empty stack, and corrects rotation from the client report
@@ -731,11 +1000,11 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
             player.Pitch = xRot;
         }
         //Snowballs, eggs, ender pearls and fireballs are thrown directly, maps to spawnProjectileFromRotation in vanilla SnowballItem.use
-        if (player.Level is PersistentServerLevel level)
+        if (player.Level is ServerLevel level)
         {
-            if (stack.GetItem() is ProjectileItem projectileItem)
+            if (stack.GetItem() is ProjectileItem projectileItem && level is PersistentServerLevel persistentLevel)
             {
-                projectileItem.Use(level, player, stack);
+                projectileItem.Use(persistentLevel, player, stack);
                 //Creative throws are not consumed, maps to the vanilla abilities.instabuild branch
                 if (player.GameType != GameType.Creative)
                 {
@@ -752,18 +1021,75 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         }
         Log.Debug($"Use item {stack.GetItem().Id} hand={packet.Hand} sequence={packet.Sequence} profile={_profile.Name}");
     }
-    public void HandleTeleportToEntityPacket(ServerboundTeleportToEntityPacket packet) { }
-    public void HandlePaddleBoat(ServerboundPaddleBoatPacket packet) { }
-    public void HandleMoveVehicle(ServerboundMoveVehiclePacket packet) { }
+    //HandleTeleportToEntityPacket spectator teleport to an entity, maps to vanilla handleTeleportToEntityPacket
+    public void HandleTeleportToEntityPacket(ServerboundTeleportToEntityPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.IsSpectator()) return;
+        if (player.Level is not PersistentServerLevel level) return;
+        if (level.GetEntity(packet.Uuid) is not { } target || target.IsRemoved) return;
+        player.TeleportTo(target.Pos, target.YRot, target.XRot);
+    }
+
+    //HandlePaddleBoat rowing input, maps to vanilla handlePaddleBoat
+    public void HandlePaddleBoat(ServerboundPaddleBoatPacket packet)
+    {
+        var player = Player;
+        if (player?.Vehicle is NacreCraft.Game.World.Entity.Vehicle.Boat.AbstractBoat boat)
+            boat.SetPaddleState(packet.Left, packet.Right);
+    }
+
+    //HandleMoveVehicle vehicle movement reported by the controlling passenger, maps to vanilla handleMoveVehicle
+    public void HandleMoveVehicle(ServerboundMoveVehiclePacket packet)
+    {
+        var player = Player;
+        if (player?.Vehicle is not { } vehicle) return;
+        if (!ReferenceEquals(vehicle.GetFirstPassenger(), player)) return;
+        if (double.IsNaN(packet.X) || double.IsNaN(packet.Y) || double.IsNaN(packet.Z)
+            || double.IsInfinity(packet.X) || double.IsInfinity(packet.Y) || double.IsInfinity(packet.Z)
+            || float.IsNaN(packet.YRot) || float.IsNaN(packet.XRot)) return;
+        var dx = packet.X - vehicle.Pos.X;
+        var dy = packet.Y - vehicle.Pos.Y;
+        var dz = packet.Z - vehicle.Pos.Z;
+        //Reject absurd jumps similar to the vanilla 100-block vehicle movement cap
+        if (dx * dx + dy * dy + dz * dz > 10000.0) return;
+        vehicle.SetPos(packet.X, packet.Y, packet.Z);
+        vehicle.YRot = packet.YRot;
+        vehicle.XRot = packet.XRot;
+        vehicle.OnGround = packet.OnGround;
+    }
     public void HandleAcceptPlayerLoad(ServerboundPlayerLoadedPacket packet)
     {
         //Signal that the client finished loading terrain and entered the world
         Log.Info($"Client finished loading and entered the world profile={_profile.Name}");
     }
-    public void HandleRecipeBookSeenRecipePacket(ServerboundRecipeBookSeenRecipePacket packet) { }
-    public void HandleBundleItemSelectedPacket(ServerboundSelectBundleItemPacket packet) { }
-    public void HandleRecipeBookChangeSettingsPacket(ServerboundRecipeBookChangeSettingsPacket packet) { }
-    public void HandleSeenAdvancements(ServerboundSeenAdvancementsPacket packet) { }
+    //HandleRecipeBookSeenRecipePacket clears the new-recipe highlight for the opened display, maps to vanilla handler
+    public void HandleRecipeBookSeenRecipePacket(ServerboundRecipeBookSeenRecipePacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        var info = RecipeManager.Active?.GetRecipeFromDisplay(packet.Recipe);
+        if (info is null) return;
+        player.RecipeBook.MarkSeen(info.Display.Id);
+    }
+    //HandleBundleItemSelectedPacket toggles the selected bundle entry in the open menu, maps to vanilla handler
+    public void HandleBundleItemSelectedPacket(ServerboundSelectBundleItemPacket packet)
+        => Player?.ContainerMenu?.SetSelectedBundleItemIndex(packet.SlotId, packet.SelectedItemIndex);
+    //HandleRecipeBookChangeSettingsPacket updates the open/filtering flags of one recipe book type, maps to vanilla handler
+    public void HandleRecipeBookChangeSettingsPacket(ServerboundRecipeBookChangeSettingsPacket packet)
+    {
+        if (Player is not { } player) return;
+        if (packet.BookType is < 0 or > 3) return;
+        player.RecipeBook.SetBookSetting(packet.BookType, packet.IsOpen, packet.IsFiltering);
+    }
+    //HandleSeenAdvancements records the selected advancement tab, maps to vanilla handleSeenAdvancements
+    public void HandleSeenAdvancements(ServerboundSeenAdvancementsPacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        if (packet.Action == 0 && packet.Tab is { } tab)
+            player.Advancements.SetSelectedTab(tab);
+    }
     //HandleCustomCommandSuggestions client requests command completion with tab; the server computes and replies with a suggestions packet
     //Vanilla has the same-named method; without implementing this the client is left with local completion only (literals and coordinates) and shows none of the entity/item candidates
     public void HandleCustomCommandSuggestions(ServerboundCommandSuggestionPacket packet)
@@ -786,7 +1112,7 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
     {
         var player = Player;
         if (player is null || !player.HasPermissions((int)NacreCraft.Registry.PermissionLevel.Gamemasters)) return;
-        if (player.Level is not PersistentServerLevel level) return;
+        if (player.Level is not ServerLevel level) return;
         if (level.GetBlockEntity<NacreCraft.Game.World.Level.Block.CommandBlockEntity>(packet.Pos) is not { } entity)
             return;
         entity.SetCommand(packet.Command);
@@ -797,13 +1123,34 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         //Echo the updated state back so the editing client sees the stored values
         level.BlockEntityChanged(packet.Pos);
     }
-    public void HandleSetCommandMinecart(ServerboundSetCommandMinecartPacket packet) { }
+    //HandleSetCommandMinecart edits the command block state inside a command minecart, maps to vanilla handleSetCommandMinecart
+    public void HandleSetCommandMinecart(ServerboundSetCommandMinecartPacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        if (!player.HasPermissions((int)PermissionLevel.Gamemasters))
+        {
+            player.SendSystemMessage(Component.Translatable("advMode.notAllowed"));
+            return;
+        }
+        if (player.Level is not ServerLevel level) return;
+        if (ResolveEntityById(packet.Entity) is not NacreCraft.Game.World.Entity.Vehicle.Minecart.MinecartCommandBlock cart)
+            return;
+        var commandBlock = cart.CommandBlock;
+        commandBlock.SetCommand(packet.Command);
+        commandBlock.SetTrackOutput(packet.TrackOutput);
+        if (!packet.TrackOutput) commandBlock.SetLastOutput(null);
+        var enabled = level.GameRules?.GetBool(NacreCraft.Game.World.Level.GameRules.CommandBlocksWork) ?? true;
+        if (enabled) cart.OnCommandBlockUpdated(level);
+        if (!string.IsNullOrEmpty(packet.Command))
+            player.SendSystemMessage(Component.Translatable(enabled ? "advMode.setCommand.success" : "advMode.setCommand.disabled", packet.Command ?? ""));
+    }
     //HandlePickItemFromBlock middle-click pick block, maps to vanilla handlePickItemFromBlock following tryPickItem
     //The IncludeData variant carrying block entity data will be extended once block entity component serialization is complete
     public void HandlePickItemFromBlock(ServerboundPickItemFromBlockPacket packet)
     {
         var player = Player;
-        if (player?.Level is not PersistentServerLevel level) return;
+        if (player?.Level is not ServerLevel level) return;
         var state = level.GetBlockState(packet.Pos);
         //States without an Owner such as unloaded chunks or air are ignored
         if (state is not { } blockState || blockState.Owner is not BlockBehaviour behaviour
@@ -827,18 +1174,145 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         player.ContainerMenu?.BroadcastChanges();
     }
 
-    //HandlePickItemFromEntity middle-click pick entity; will be extended once the entity-to-drop mapping is complete
-    public void HandlePickItemFromEntity(ServerboundPickItemFromEntityPacket packet) { }
-    public void HandleRenameItem(ServerboundRenameItemPacket packet) { }
-    public void HandleSetBeaconPacket(ServerboundSetBeaconPacket packet) { }
-    public void HandleSetGameRule(ServerboundSetGameRulePacket packet) { }
+    //HandlePickItemFromEntity middle-click pick entity, maps to vanilla handlePickItemFromEntity
+    public void HandlePickItemFromEntity(ServerboundPickItemFromEntityPacket packet)
+    {
+        var player = Player;
+        if (player is null || player.Level is not ServerLevel) return;
+        var entity = ResolveEntityById(packet.Id);
+        if (entity is null || !player.CanInteractWithEntity(entity, 3.0)) return;
+        var stack = PickResultOf(entity);
+        if (stack is not null && !stack.IsEmpty()) PickItem(player, stack);
+    }
+
+    //PickResultOf maps an entity to the item given by middle click
+    private static ItemStack? PickResultOf(NacreCraft.Registry.Entity entity)
+    {
+        switch (entity)
+        {
+            case NacreCraft.Game.World.Entity.Decoration.ItemFrame frame:
+                return frame.GetPickResult();
+            case NacreCraft.Game.World.Entity.Decoration.ArmorStand stand:
+                return stand.GetPickResult();
+            case NacreCraft.Game.World.Entity.Decoration.LeashFenceKnotEntity knot:
+                return knot.GetPickResult();
+            case NacreCraft.Game.World.Entity.Vehicle.VehicleEntity vehicle:
+                return vehicle.GetPickResult();
+            case Mob mob:
+                if (mob.Type is null) return null;
+                foreach (var pair in BuiltInRegistries.ITEM.EntrySet)
+                {
+                    if (pair.Value is SpawnEggItem egg && ReferenceEquals(egg.EntityType, mob.Type))
+                        return new ItemStack(egg.BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
+                }
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    //PickItem switches to an existing matching slot or gives a copy in creative, maps to vanilla tryPickItem
+    private void PickItem(ServerPlayer player, ItemStack stack)
+    {
+        var inventory = player.Inventory;
+        var slot = inventory.FindSlotMatchingItem(stack);
+        if (slot != -1)
+        {
+            if (slot < PlayerInventory.HotbarSlots) inventory.SelectedSlot = slot;
+            else inventory.PickSlot(slot);
+        }
+        else if (player.HasInfiniteMaterials())
+        {
+            inventory.AddAndPickItem(stack.Copy());
+        }
+        player.Connection.Send(new ClientboundSetHeldSlotPacket(inventory.SelectedSlot));
+        player.ContainerMenu?.BroadcastChanges();
+    }
+    //HandleRenameItem updates the anvil name field, maps to vanilla handleRenameItem
+    public void HandleRenameItem(ServerboundRenameItemPacket packet)
+    {
+        var player = Player;
+        if (player?.ContainerMenu is not AnvilMenu menu) return;
+        if (!menu.StillValid(player))
+        {
+            Log.Debug($"Player interacted with invalid anvil menu profile={_profile.Name}");
+            return;
+        }
+        if (menu.SetItemName(packet.Name)) menu.BroadcastChanges();
+    }
+
+    //HandleSetBeaconPacket applies the chosen beacon effects and consumes the payment item, maps to vanilla handleSetBeaconPacket
+    public void HandleSetBeaconPacket(ServerboundSetBeaconPacket packet)
+    {
+        var player = Player;
+        if (player?.ContainerMenu is not BeaconMenu menu) return;
+        if (!menu.StillValid(player))
+        {
+            Log.Debug($"Player interacted with invalid beacon menu profile={_profile.Name}");
+            return;
+        }
+        var primary = BeaconMenu.DecodePacketEffect(packet.Primary);
+        var secondary = BeaconMenu.DecodePacketEffect(packet.Secondary);
+        if (menu.UpdateEffects(primary, secondary))
+        {
+            menu.BroadcastChanges();
+        }
+        else
+        {
+            Log.Warning($"Player tried to set invalid beacon effects profile={_profile.Name}");
+            player.Disconnect("Invalid beacon effects");
+        }
+    }
+
+    //HandleSetGameRule validates and applies rule values, maps to vanilla handleSetGameRule
+    public void HandleSetGameRule(ServerboundSetGameRulePacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        if (!player.HasPermissions((int)PermissionLevel.Gamemasters))
+        {
+            Log.Warning($"Player tried to set game rule values without permission profile={_profile.Name}");
+            return;
+        }
+        var server = player.Server;
+        if (server is null) return;
+        var rules = packet.Entries as IReadOnlyList<GameRuleEntryData>;
+        if (rules is null) return;
+        foreach (var entry in rules)
+        {
+            var rule = NacreCraft.Game.World.Level.GameRules.Find(entry.Key.ToString());
+            if (rule is null)
+            {
+                Log.Warning($"Received request to set unknown game rule: {entry.Key}");
+                continue;
+            }
+            object? parsed = null;
+            if (rule.Type == NacreCraft.Registry.GameRuleType.Bool)
+            {
+                if (bool.TryParse(entry.Value, out var b)) parsed = b;
+            }
+            else if (int.TryParse(entry.Value, out var i) && i >= rule.Min && i <= rule.Max)
+            {
+                parsed = i;
+            }
+            if (parsed is null) continue;
+            server.GameRules.SetRule(rule, parsed);
+            server.Notifications?.OnGameRuleChanged(rule, parsed);
+            var valueText = parsed is bool flag ? (flag ? "true" : "false") : parsed.ToString() ?? "";
+            foreach (var op in server.PlayerList.Players)
+            {
+                if (!server.OpList.IsOp(op.Profile)) continue;
+                op.SendSystemMessage(Component.Translatable("commands.gamerule.set", rule.Id.ToString(), valueText));
+            }
+        }
+    }
     //HandleSetStructureBlock writes the fields the structure block screen sent, then runs the requested action
     //Maps to vanilla handleSetStructureBlock; the save/load/scan results go back as the same translation keys
     public void HandleSetStructureBlock(ServerboundSetStructureBlockPacket packet)
     {
         var player = Player;
         if (player is null || !player.HasPermissions((int)NacreCraft.Registry.PermissionLevel.Gamemasters)) return;
-        if (player.Level is not PersistentServerLevel level) return;
+        if (player.Level is not ServerLevel level) return;
         if (level.GetBlockEntity<StructureBlockEntity>(packet.Pos) is not { } structure) return;
 
         structure.SetMode(packet.Mode);
@@ -886,8 +1360,62 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         }
         level.BlockEntityChanged(packet.Pos);
     }
-    public void HandleSetTestBlock(ServerboundSetTestBlockPacket packet) { }
-    public void HandleTestInstanceBlockAction(ServerboundTestInstanceBlockActionPacket packet) { }
+    //HandleSetTestBlock edits a test block's mode and message, maps to vanilla handleSetTestBlock
+    public void HandleSetTestBlock(ServerboundSetTestBlockPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.HasPermissions((int)PermissionLevel.Gamemasters)) return;
+        if (player.Level is not ServerLevel level) return;
+        if (packet.Position is not BlockPos pos || packet.Mode is not int modeId) return;
+        if (level.GetBlockEntity<TestBlockEntity>(pos) is not { } testBlock) return;
+        var mode = (NacreCraft.Registry.Enums.TestBlockMode)modeId;
+        testBlock.SetMode(mode);
+        testBlock.SetMessage(packet.Message);
+        level.BlockEntityChanged(pos);
+    }
+    //HandleTestInstanceBlockAction queries or edits a test instance block, maps to vanilla handleTestInstanceBlockAction
+    public void HandleTestInstanceBlockAction(ServerboundTestInstanceBlockActionPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.HasPermissions((int)PermissionLevel.Gamemasters)) return;
+        if (player.Level is not ServerLevel level) return;
+        if (packet.Pos is not BlockPos pos || packet.Action is not int action || packet.Data is not TestInstanceBlockData data)
+            return;
+        if (level.GetBlockState(pos) is not { } state || state.Owner is not TestInstanceBlock) return;
+        if (level.GetBlockEntity<BlockEntity>(pos) is null) return;
+        if (action is 0 or 1)
+        {
+            var instance = data.Test is { } testId
+                ? NacreCraft.Game.GameTest.Framework.TestRegistries.GetInstance(testId)
+                : null;
+            var status = instance is null
+                ? Component.Translatable("test_instance.description.no_test")
+                : Component.Translatable("test_instance.description.test", instance.Structure().ToString());
+            Vec3i? size = action == 1 ? data.Size : null;
+            object? sizeObject = size;
+            player.Connection.Send(new ClientboundTestInstanceBlockStatus(status, sizeObject!));
+            return;
+        }
+        var entity = NacreCraft.Game.GameTest.Framework.TestInstanceBlockEntity.GetOrCreate(level, pos);
+        if (data.Test is { } id) entity.TestId = id;
+        entity.Size = data.Size;
+        entity.Rotation = (NacreCraft.Game.World.Level.LevelGen.Structure.Rotation)data.Rotation;
+        entity.IgnoreEntities = data.IgnoreEntities;
+        entity.CurrentStatus = (NacreCraft.Game.GameTest.Framework.TestInstanceBlockEntity.Status)data.Status;
+        entity.ErrorMessage = data.ErrorMessage?.GetString();
+        switch (action)
+        {
+            case 3:
+                entity.ResetTest();
+                break;
+            case 4:
+            case 5:
+            case 6:
+                entity.PlaceStructure();
+                break;
+        }
+        level.BlockEntityChanged(pos);
+    }
     public void HandleSelectTrade(ServerboundSelectTradePacket packet)
     {
         var player = Player;
@@ -897,17 +1425,83 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         menu.TryMoveItems(packet.Item);
         menu.BroadcastChanges();
     }
-    public void HandleEditBook(ServerboundEditBookPacket packet) { }
-    public void HandleEntityTagQuery(ServerboundEntityTagQueryPacket packet) { }
-    public void HandleContainerSlotStateChanged(ServerboundContainerSlotStateChangedPacket packet) { }
-    public void HandleBlockEntityTagQuery(ServerboundBlockEntityTagQueryPacket packet) { }
+    //HandleEditBook updates a writable book or signs it into a written book, maps to vanilla handleEditBook
+    public void HandleEditBook(ServerboundEditBookPacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        var slot = packet.Slot;
+        if (!((slot >= 0 && slot < PlayerInventory.HotbarSlots) || slot == PlayerInventory.OffhandSlot)) return;
+        var held = player.Inventory.GetItem(slot);
+        if (held.IsEmpty() || held.Get<object>(DataComponents.WRITABLE_BOOK_CONTENT) is null) return;
+        var pages = packet.Pages;
+        if (pages.Count > WritableBookContent.MaxPages) return;
+        foreach (var page in pages)
+            if (page.Length > WritableBookContent.PageEditLength) return;
+        if (packet.Title is not null)
+        {
+            if (packet.Title.Length > WrittenBookContent.TitleMaxLength) return;
+            var writtenBookItem = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("written_book"));
+            if (writtenBookItem is null) return;
+            var written = held.TransmuteCopy(writtenBookItem, 1);
+            written.Remove<object>(DataComponents.WRITABLE_BOOK_CONTENT);
+            var bookPages = new List<Filterable<Component>>(pages.Count);
+            foreach (var page in pages)
+                bookPages.Add(Filterable<Component>.PassThrough(Component.Literal(page)));
+            var content = new WrittenBookContent(Filterable<string>.PassThrough(packet.Title), player.Profile.Name, 0,
+                bookPages, true);
+            written.Set<object>(DataComponents.WRITTEN_BOOK_CONTENT, content);
+            player.Inventory.SetItem(slot, written);
+        }
+        else
+        {
+            var filterable = new List<Filterable<string>>(pages.Count);
+            foreach (var page in pages)
+                filterable.Add(Filterable<string>.PassThrough(page));
+            held.Set<object>(DataComponents.WRITABLE_BOOK_CONTENT, new WritableBookContent(filterable));
+            player.Inventory.SetItem(slot, held);
+        }
+        player.ContainerMenu?.BroadcastChanges();
+    }
+    //HandleEntityTagQuery sends the entity NBT to game masters, maps to vanilla handleEntityTagQuery
+    public void HandleEntityTagQuery(ServerboundEntityTagQueryPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.HasPermissions((int)PermissionLevel.Gamemasters)) return;
+        if (player.Level is not ServerLevel) return;
+        var entity = ResolveEntityById(packet.EntityId);
+        if (entity is null) return;
+        var tag = new NacreCraft.Nbt.CompoundTag();
+        entity.SaveWithoutId(tag);
+        player.Connection.Send(new ClientboundTagQueryPacket(packet.TransactionId, tag));
+    }
+    //HandleContainerSlotStateChanged toggles a crafter slot's enabled state, maps to vanilla handleContainerSlotStateChanged
+    public void HandleContainerSlotStateChanged(ServerboundContainerSlotStateChangedPacket packet)
+    {
+        var player = Player;
+        if (player is null || player.IsSpectator()) return;
+        if (player.ContainerMenu is not CrafterMenu menu || packet.ContainerId != menu.ContainerId) return;
+        menu.SetSlotState(packet.SlotId, packet.NewState);
+    }
+    //HandleBlockEntityTagQuery sends block entity NBT to game masters, maps to vanilla handleBlockEntityTagQuery
+    public void HandleBlockEntityTagQuery(ServerboundBlockEntityTagQueryPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.HasPermissions((int)PermissionLevel.Gamemasters)) return;
+        if (player.Level is not ServerLevel level) return;
+        if (packet.Pos is not BlockPos pos) return;
+        var blockEntity = level.GetBlockEntity<BlockEntity>(pos);
+        var tag = new NacreCraft.Nbt.CompoundTag();
+        blockEntity?.SaveAdditional(tag);
+        player.Connection.Send(new ClientboundTagQueryPacket(packet.TransactionId, tag));
+    }
 
     //HandleSetJigsawBlock writes the connection fields the jigsaw screen sent, maps to vanilla handleSetJigsawBlock
     public void HandleSetJigsawBlock(ServerboundSetJigsawBlockPacket packet)
     {
         var player = Player;
         if (player is null || !player.HasPermissions((int)NacreCraft.Registry.PermissionLevel.Gamemasters)) return;
-        if (player.Level is not PersistentServerLevel level) return;
+        if (player.Level is not ServerLevel level) return;
         if (level.GetBlockEntity<JigsawBlockEntity>(packet.Pos) is not { } jigsaw) return;
         jigsaw.SetName(packet.Name);
         jigsaw.SetTarget(packet.Target);
@@ -924,10 +1518,33 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
     {
         var player = Player;
         if (player is null || !player.HasPermissions((int)NacreCraft.Registry.PermissionLevel.Gamemasters)) return;
-        if (player.Level is not PersistentServerLevel level) return;
+        if (player.Level is not ServerLevel level) return;
         level.GetBlockEntity<JigsawBlockEntity>(packet.Pos)?.Generate(level, packet.Levels, packet.KeepJigsaws);
     }
-    public void HandleChangeDifficulty(ServerboundChangeDifficultyPacket packet) { }
+    //HandleChangeDifficulty changes the world difficulty for game masters, maps to vanilla handleChangeDifficulty
+    public void HandleChangeDifficulty(ServerboundChangeDifficultyPacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        if (!player.HasPermissions((int)PermissionLevel.Gamemasters))
+        {
+            Log.Warning($"Player tried to change difficulty without permission profile={_profile.Name}");
+            return;
+        }
+        var difficulty = NacreCraft.Game.World.Level.Difficulty.ById(packet.Difficulty);
+        if (difficulty is null) return;
+        var server = player.Server;
+        if (server is null) return;
+        var levelData = server.LevelData;
+        if (levelData.DifficultyLocked) return;
+        if (levelData.DifficultyName.Equals(difficulty.Name, StringComparison.OrdinalIgnoreCase)) return;
+        levelData.DifficultyName = difficulty.Name;
+        foreach (var key in server.DimensionKeys)
+            if (server.GetLevel(key) is { } level) level.DifficultyName = difficulty.Name;
+        server.Settings.SetDifficulty(difficulty.Name);
+        server.Settings.SaveCurrent();
+        server.PlayerList.BroadcastAll(new ClientboundChangeDifficultyPacket(difficulty, levelData.DifficultyLocked));
+    }
     //HandleChangeGameMode client switching game mode with F3+F4, requires permission level 2
     //The client entry is disabled by permission level; this is the server-side check against spoofing
     //After switching, only the operator is acked, maps to the private commands.gamemode.success.self message of vanilla F3+F4
@@ -940,30 +1557,81 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         Player.Connection.Send(new ClientboundSystemChatPacket(
             Component.Literal($"Your game mode has been set to {packet.Mode.Name}"), false));
     }
-    public void HandleLockDifficulty(ServerboundLockDifficultyPacket packet) { }
-    public void HandleChatSessionUpdate(ServerboundChatSessionUpdatePacket packet) { }
-    public void HandleConfigurationAcknowledged(ServerboundConfigurationAcknowledgedPacket packet) { }
+    //HandleLockDifficulty locks or unlocks the world difficulty, maps to vanilla handleLockDifficulty
+    public void HandleLockDifficulty(ServerboundLockDifficultyPacket packet)
+    {
+        var player = Player;
+        if (player is null || !player.HasPermissions((int)PermissionLevel.Gamemasters)) return;
+        var server = player.Server;
+        if (server is null) return;
+        var levelData = server.LevelData;
+        if (levelData.DifficultyLocked == packet.Locked) return;
+        levelData.DifficultyLocked = packet.Locked;
+        var difficulty = NacreCraft.Game.World.Level.Difficulty.ByName(levelData.DifficultyName)
+                         ?? NacreCraft.Game.World.Level.Difficulty.Normal;
+        server.PlayerList.BroadcastAll(new ClientboundChangeDifficultyPacket(difficulty, packet.Locked));
+    }
+    //HandleChatSessionUpdate stores the client's chat session report; key validation is not enabled in this server
+    public void HandleChatSessionUpdate(ServerboundChatSessionUpdatePacket packet)
+        => Log.Debug($"Chat session update profile={_profile.Name}");
+    //HandleConfigurationAcknowledged is accepted during play when no reconfiguration was requested
+    public void HandleConfigurationAcknowledged(ServerboundConfigurationAcknowledgedPacket packet)
+        => Log.Debug($"Configuration acknowledged without pending switch profile={_profile.Name}");
     public void HandleChunkBatchReceived(ServerboundChunkBatchReceivedPacket packet)
         => Player?.ChunkSender?.OnChunkBatchReceived(packet.DesiredChunksPerTick);
     public void HandleDebugSubscriptionRequest(ServerboundDebugSubscriptionRequestPacket packet)
         => Player?.RequestDebugSubscriptions(packet.Subscriptions);
-    public void HandleClientTickEnd(ServerboundClientTickEndPacket packet) { }
+    //HandleClientTickEnd closes one client tick; movement tracking resets the known movement like vanilla
+    public void HandleClientTickEnd(ServerboundClientTickEndPacket packet)
+    {
+        Player?.ResetKnownMovement();
+    }
 
-    //The following 6 methods inherited from ServerCommonPacketListener are empty this round
-    public void HandleClientInformation(ServerboundClientInformationPacket packet) { }
-    public void HandleCustomPayload(ServerboundCustomPayloadPacket packet) { }
+    //The following common packets drive client options and resource pack state
+    public void HandleClientInformation(ServerboundClientInformationPacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        var information = new ClientInformation(packet.Language, packet.ViewDistance, packet.ChatVisibility,
+            packet.ChatColors, packet.ModelCustomisation, packet.MainHand, packet.TextFiltering, packet.AllowListing,
+            packet.ParticleStatus);
+        player.UpdateOptions(information);
+    }
+    //HandleCustomPayload logs client plugin messages; no server plugin channels consume them
+    public void HandleCustomPayload(ServerboundCustomPayloadPacket packet)
+        => Log.Debug($"Custom payload id={packet.Id} bytes={packet.Payload.Length} profile={_profile.Name}");
     public void HandleKeepAlive(ServerboundKeepAlivePacket packet)
     {
         //Logs the response id and associated player; when keepalive is abnormal this distinguishes a missing response from an unassociated player
         Log.Debug($"HandleKeepAlive received id={packet.Id} player={(Player is null ? "null" : Player.Profile.Name)}");
         Player?.HandleKeepAliveResponse(packet.Id);
     }
-    public void HandlePong(ServerboundPongPacket packet) { }
-    public void HandleResourcePack(ServerboundResourcePackPacket packet) { }
-    public void HandleCustomClickAction(ServerboundCustomClickActionPacket packet) { }
+    //HandlePong records the latency probe response, maps to vanilla handlePongResponse
+    public void HandlePong(ServerboundPongPacket packet)
+    {
+        Log.Debug($"Pong received id={packet.Id} profile={_profile.Name}");
+    }
+    //HandleResourcePack tracks client pack status and disconnects required pack rejection, maps to vanilla handleResourcePackResponse
+    public void HandleResourcePack(ServerboundResourcePackPacket packet)
+    {
+        var player = Player;
+        if (player is null) return;
+        player.HandleResourcePackStatus(packet.Id, packet.Action);
+        if (packet.Action == ResourcePackAction.Declined && player.Server?.IsResourcePackRequired() == true)
+        {
+            Log.Info($"Disconnecting {_profile.Name} due to resource pack {packet.Id} rejection");
+            player.Disconnect(Component.Translatable("multiplayer.requiredTexturePrompt.disconnect"));
+        }
+    }
+
+    //HandleCustomClickAction logs the dialog custom action like vanilla until a dialog action registry exists
+    public void HandleCustomClickAction(ServerboundCustomClickActionPacket packet)
+        => Log.Debug($"Custom click action id={packet.Id} payload={packet.Payload.Length} profile={_profile.Name}");
 
     //Inherited from ServerCookiePacketListener
-    public void HandleCookieResponse(ServerboundCookieResponsePacket packet) { }
+    //HandleCookieResponse rejects unsolicited cookie responses like vanilla
+    public void HandleCookieResponse(ServerboundCookieResponsePacket packet)
+        => Player?.Disconnect("multiplayer.disconnect.unexpected_query_response");
 
     //Inherited from ServerPingPacketListener
     //The client's PingDebugMonitor periodically sends ping_request; the same timestamp is echoed back for the client to compute round-trip latency

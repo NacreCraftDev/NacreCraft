@@ -39,6 +39,14 @@ public class BedBlock : BlockBehaviour
         BedPart.head, BedPart.foot,
     });
 
+    //CODEC block type codec carrying the dye color, maps to vanilla BedBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<BedBlock, DyeColor, BlockPropertiesUnit>(
+            BlockCodecs.DyeColorCodec.FieldOf("color")
+                .ForGetter<BedBlock, DyeColor>(b => b._color),
+            BlockCodecs.PropertiesField<BedBlock>(),
+            (color, _) => new BedBlock("bed", color)));
+
     private static readonly Dictionary<Direction, VoxelShape> ShapesByFacing = BuildShapes();
 
     private readonly string _name;

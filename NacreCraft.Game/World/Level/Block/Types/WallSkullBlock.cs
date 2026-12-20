@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -17,6 +18,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Facing is the side the face looks toward, opposite the support; the outline is a thin volume attached to the support side
 public class WallSkullBlock : AbstractSkullBlock
 {
+    //CODEC block definition codec, maps to vanilla WallSkullBlock.CODEC
+    //Fields follow vanilla order: kind then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WallSkullBlock, SkullBlock.Types, BlockPropertiesUnit>(
+            SkullBlock.TypeCodec.FieldOf("kind")
+                .ForGetter<WallSkullBlock, SkullBlock.Types>(block => block.GetType()),
+            BlockCodecs.PropertiesField<WallSkullBlock>(),
+            (type, _) => new WallSkullBlock(SkullBlock.BlockPath(type, true), type)));
+
     //FacingProperty horizontal facing, maps to vanilla HorizontalDirectionalBlock.FACING
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
 

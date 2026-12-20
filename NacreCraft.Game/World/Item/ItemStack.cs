@@ -121,6 +121,15 @@ public sealed class ItemStack : ItemInstance, DataComponentHolder
     //GetMaxStackSize stack limit, 64 for an empty stack, maps to vanilla getMaxStackSize
     public int GetMaxStackSize() => IsEmpty() ? 64 : GetItem().GetDefaultMaxStackSize();
 
+    //GetHoverName display name used for anvil comparisons, maps to vanilla getHoverName
+    public string GetHoverName()
+    {
+        if (IsEmpty()) return string.Empty;
+        if (Get<object>(DataComponents.CUSTOM_NAME) is NacreCraft.Network.Chat.Component custom) return custom.GetString();
+        if (Get<object>(DataComponents.ITEM_NAME) is NacreCraft.Network.Chat.Component itemName) return itemName.GetString();
+        return GetItem().Id.Path;
+    }
+
     //IsStackable whether the stack can still take part in stacking, maps to vanilla isStackable
     //Vanilla also requires undamaged durability; before the damage component lands only the stack limit is checked
     public bool IsStackable() => GetMaxStackSize() > 1;

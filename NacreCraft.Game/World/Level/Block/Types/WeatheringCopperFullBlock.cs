@@ -12,6 +12,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //A full cube with no extra state properties; it oxidizes over random ticks
 public class WeatheringCopperFullBlock : BlockBehaviour, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperFullBlock.CODEC
+    //Fields follow vanilla order: weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WeatheringCopperFullBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperFullBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringCopperFullBlock>(),
+            (weatherState, _) => new WeatheringCopperFullBlock(CanonicalName(weatherState), weatherState)));
+
     private readonly string _name;
     private readonly WeatherState _weatherState;
 
@@ -44,6 +53,15 @@ public class WeatheringCopperFullBlock : BlockBehaviour, WeatheringCopper
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_copper",
+        WeatherState.Weathered => "weathered_copper",
+        WeatherState.Oxidized => "oxidized_copper",
+        _ => "copper_block",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

@@ -41,37 +41,11 @@ public static class SpawnFinder
     //FindInChunk scans the chunk column by column for the first safe landing point, maps to vanilla PlayerSpawnFinder.getSpawnPosInChunk
     private static BlockPos? FindInChunk(PersistentServerLevel level, ChunkPos pos, int minY)
     {
-        if (level.GetChunkSync(pos) is not { } chunk) return null;
-        var baseX = pos.X << 4;
-        var baseZ = pos.Z << 4;
-        for (var localX = 0; localX < 16; localX++)
-            for (var localZ = 0; localZ < 16; localZ++)
-                if (FindColumn(level, chunk, baseX + localX, baseZ + localZ, minY) is { } found)
-                    return found;
-        return null;
-    }
-
-    //FindColumn finds a standable surface in one column, maps to vanilla PlayerSpawnFinder.getLevelRespawnPos
-    //MOTION_BLOCKING gives the standable surface; WORLD_SURFACE and OCEAN_FLOOR are used to exclude water
-    private static BlockPos? FindColumn(PersistentServerLevel level, ChunkAccess chunk, int x, int z, int minY)
-    {
-        var localX = x & 15;
-        var localZ = z & 15;
-        var topY = chunk.GetHeight(Heightmap.Types.MotionBlocking, localX, localZ);
-        if (topY < minY) return null;
-        var surface = chunk.GetHeight(Heightmap.Types.WorldSurface, localX, localZ);
-        if (surface <= topY && surface > chunk.GetHeight(Heightmap.Types.OceanFloor, localX, localZ)) return null;
+        if (level.GetChunkSync(pos) is null) return null;
         CollisionGetter collision = new LevelCollisionGetter(level, level.MinSectionY, level.SectionsCount);
-        for (var y = topY + 1; y >= minY; y--)
-        {
-            //Read the chunk directly; the spawn search runs before the main loop and the level cache may not be merged yet
-            if (chunk.GetSection(y >> 4)?.GetBlockState(localX, y & 15, localZ) is not { } state) continue;
-            //A fluid on top means this column is water and is given up directly
-            if (!state.FluidState.IsEmpty) break;
-            var pos = new BlockPos(x, y, z);
-            if (Block.IsFaceFull(CollisionContext.Empty.GetCollisionShape(state, collision, pos), Direction.Up))
-                return new BlockPos(x, y + 1, z);
-        }
-        return null;
+        return PlayerSpawnFinder.FindSpawnInChunk(level, pos,
+            (state, at) => Block.IsFaceFull(
+                CollisionContext.Empty.GetCollisionShape(state, collision, at), Direction.Up),
+            null);
     }
 }

@@ -30,8 +30,10 @@
     <PackageReference Include="Silk.NET.Vulkan.Extensions.NV" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing.Glfw" Version="2.23.0" />
+    <!--Veldrid 4.9 drops the legacy SharpDX dependencies that pull vulnerable .NET Core 1.0 runtime packages-->
+    <PackageReference Include="Veldrid" Version="4.9.0" />
     <PackageReference Include="Veldrid.SPIRV" Version="1.0.15" />
-    <PackageReference Include="StbTrueTypeSharp" Version="1.26.3" />
+    <PackageReference Include="StbTrueTypeSharp" Version="1.26.9" />
     <PackageReference Include="StbImageSharp" Version="2.30.15" />
   </ItemGroup>
 

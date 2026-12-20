@@ -1,10 +1,12 @@
-﻿using NacreCraft.Game.Core.Cauldron;
+﻿using NacreCraft.Codec;
+using NacreCraft.Game.Core.Cauldron;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Storage.Updates;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -18,15 +20,40 @@ public class LayeredCauldronBlock : AbstractCauldronBlock
     public static readonly IntegerProperty LEVEL = BlockStateProperties.LevelCauldron;
 
     private readonly CauldronInteraction.Dispatcher _interactionMap;
+    private readonly Precipitation _precipitationType;
+
+    //CODEC block type codec carrying precipitation and interaction table, maps to vanilla LayeredCauldronBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of3<LayeredCauldronBlock, Precipitation, CauldronInteraction.Dispatcher, BlockPropertiesUnit>(
+            BlockCodecs.PrecipitationCodec.FieldOf("precipitation")
+                .ForGetter<LayeredCauldronBlock, Precipitation>(b => b._precipitationType),
+            CauldronInteractions.CODEC.FieldOf("interactions")
+                .ForGetter<LayeredCauldronBlock, CauldronInteraction.Dispatcher>(b => b._interactionMap),
+            BlockCodecs.PropertiesField<LayeredCauldronBlock>(),
+            (precipitation, interactions, _) =>
+                new LayeredCauldronBlock("layered_cauldron", precipitation, interactions)));
 
     public LayeredCauldronBlock(string name) : this(name, CauldronInteractions.WATER)
     {
     }
 
-    public LayeredCauldronBlock(string name, CauldronInteraction.Dispatcher interactionMap) : base(name)
+    public LayeredCauldronBlock(string name, CauldronInteraction.Dispatcher interactionMap)
+        : this(name, DerivePrecipitation(name, interactionMap), interactionMap)
     {
+    }
+
+    public LayeredCauldronBlock(string name, Precipitation precipitationType,
+        CauldronInteraction.Dispatcher interactionMap) : base(name)
+    {
+        _precipitationType = precipitationType;
         _interactionMap = interactionMap;
     }
+
+    //DerivePrecipitation water cauldron uses rain and powder snow cauldron uses snow, matching vanilla registrations
+    private static Precipitation DerivePrecipitation(string name, CauldronInteraction.Dispatcher interactionMap)
+        => name == "powder_snow_cauldron" || ReferenceEquals(interactionMap, CauldronInteractions.POWDER_SNOW)
+            ? Precipitation.Snow
+            : Precipitation.Rain;
 
     public override CauldronInteraction.Dispatcher InteractionMap() => _interactionMap;
 

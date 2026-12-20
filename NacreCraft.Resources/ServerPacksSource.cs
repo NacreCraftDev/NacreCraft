@@ -11,11 +11,11 @@ public sealed class ServerPacksSource : BuiltInPackSource
         : base(PackType.ServerData, CreateVanillaResources(gameRoot), "datapacks") { }
 
     private static VanillaPackResources CreateVanillaResources(string gameRoot)
-        => new(gameRoot, new PackMetadataSection("The default data for Minecraft",
+        => new(gameRoot, new PackMetadataSection("The default data for NacreCraft",
             PackCompatibilityRules.ServerPackFormat.MinorRange()));
 
     protected override Pack? CreateVanillaPack(PackResources resources)
-        => Pack.ReadMetaAndCreate(VanillaId, "Minecraft", true, resources, PackSource.BuiltIn, ResourceType, VanillaSelectionConfig);
+        => Pack.ReadMetaAndCreate(VanillaId, "NacreCraft", true, resources, PackSource.BuiltIn, ResourceType, VanillaSelectionConfig);
 
     protected override string GetPackTitle(string id) => id;
 }

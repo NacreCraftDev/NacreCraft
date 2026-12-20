@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Particle;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -19,6 +20,19 @@ namespace NacreCraft.Game.World.Level.Block;
 //A torch mounted on a sturdy side face, facing away from its support; shares light, shape size and particles with TorchBlock
 public class WallTorchBlock : TorchBlock
 {
+    //CODEC block definition codec, maps to vanilla WallTorchBlock.CODEC
+    //Fields follow vanilla order: particle_options then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WallTorchBlock, SimpleParticleType, BlockPropertiesUnit>(
+            BlockCodecs.SimpleParticleTypeCodec.FieldOf("particle_options")
+                .ForGetter<WallTorchBlock, SimpleParticleType>(block => block.GetFlameParticle()),
+            BlockCodecs.PropertiesField<WallTorchBlock>(),
+            (particle, _) =>
+            {
+                var particlePath = ParticlePath(particle);
+                return new WallTorchBlock(CanonicalName(particlePath), particlePath);
+            }));
+
     //FacingProperty horizontal facing of the torch, maps to vanilla FACING
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
 
@@ -27,6 +41,16 @@ public class WallTorchBlock : TorchBlock
         Shapes.RotateHorizontal(RegBlock.BoxZ(5.0, 3.0, 13.0, 11.0, 16.0));
 
     public WallTorchBlock(string name) : base(name) { }
+
+    public WallTorchBlock(string name, string flameParticleName) : base(name, flameParticleName) { }
+
+    //CanonicalName recovers the vanilla registry path implied by the flame particle for decode
+    private static string CanonicalName(string particlePath) => particlePath switch
+    {
+        "soul_fire_flame" => "soul_wall_torch",
+        "copper_fire_flame" => "copper_wall_torch",
+        _ => "wall_torch",
+    };
 
     //Properties states follow facing in blocks.txt
     public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>

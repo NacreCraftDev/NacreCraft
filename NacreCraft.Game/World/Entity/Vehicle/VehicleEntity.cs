@@ -18,12 +18,18 @@ public abstract class VehicleEntity(EntityType<object> type) : NacreCraft.Regist
 
     public override EntityType<object>? Type => _type;
 
+    //IsPickable vehicles are selectable by interaction ray traces, maps to vanilla AbstractMinecart/AbstractBoat isPickable
+    public override bool IsPickable => true;
+
     public int HurtTime { get; private set; }
     public int HurtDir { get; private set; } = 1;
     public float Damage { get; private set; }
     public float Health => 40f - Damage;
 
     protected abstract Item GetDropItem();
+
+    //GetPickResult vehicles are picked as their drop item, maps to vanilla AbstractBoat/AbstractMinecart getPickResult
+    public ItemStack GetPickResult() => new(GetDropItem().BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
 
     //HurtServer accumulates damage and destroys the vehicle past 40, maps to vanilla hurtServer
     public virtual bool HurtServer(ServerLevel level, DamageSource source, float amount)

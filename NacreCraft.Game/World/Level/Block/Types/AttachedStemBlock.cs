@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -5,6 +6,7 @@ using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 using StateDirection = NacreCraft.Registry.Enums.Direction;
 using StructureMirror = NacreCraft.Game.World.Level.LevelGen.Structure.Mirror;
 using StructureRotation = NacreCraft.Game.World.Level.LevelGen.Structure.Rotation;
@@ -19,6 +21,22 @@ public class AttachedStemBlock : Blocks.VegetationBlock
     //FacingProperty horizontal direction from the stem to its fruit, maps to vanilla FACING
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
 
+    //CODEC block type codec carrying fruit, stem, seed and support tag references, maps to vanilla AttachedStemBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of5<AttachedStemBlock, ResourceKey<RegBlock>, ResourceKey<RegBlock>, ResourceKey<Item>,
+            TagKey<RegBlock>, BlockPropertiesUnit>(
+            BlockCodecs.BlockKeyCodec.FieldOf("fruit")
+                .ForGetter<AttachedStemBlock, ResourceKey<RegBlock>>(b => b._fruitKey),
+            BlockCodecs.BlockKeyCodec.FieldOf("stem")
+                .ForGetter<AttachedStemBlock, ResourceKey<RegBlock>>(b => b._stemKey),
+            BlockCodecs.ItemKeyCodec.FieldOf("seed")
+                .ForGetter<AttachedStemBlock, ResourceKey<Item>>(b => b._seedKey),
+            BlockCodecs.BlockTagCodec.FieldOf("support_blocks")
+                .ForGetter<AttachedStemBlock, TagKey<RegBlock>>(b => b._supportTag),
+            BlockCodecs.PropertiesField<AttachedStemBlock>(),
+            (fruit, stem, seed, supportBlocks, _) =>
+                new AttachedStemBlock("attached_stem", fruit, stem, seed, supportBlocks)));
+
     //ShapeByFacing thin arm from the stem toward the fruit, maps to vanilla SHAPES
     private static readonly Dictionary<Direction, VoxelShape> ShapeByFacing =
         Shapes.RotateHorizontal(NacreCraft.Registry.Block.BoxZ(4.0, 0.0, 10.0, 0.0, 10.0));
@@ -27,7 +45,10 @@ public class AttachedStemBlock : Blocks.VegetationBlock
     private readonly string _fruitPath;
     private readonly string _stemPath;
     private readonly string _seedPath;
-    private readonly TagKey<NacreCraft.Registry.Block> _supportTag;
+    private readonly ResourceKey<RegBlock> _fruitKey;
+    private readonly ResourceKey<RegBlock> _stemKey;
+    private readonly ResourceKey<Item> _seedKey;
+    private readonly TagKey<RegBlock> _supportTag;
 
     public AttachedStemBlock(string name)
         : this(name, IsMelon(name) ? "melon" : "pumpkin",
@@ -37,13 +58,30 @@ public class AttachedStemBlock : Blocks.VegetationBlock
     }
 
     public AttachedStemBlock(string name, string fruitPath, string stemPath, string seedPath,
-        TagKey<NacreCraft.Registry.Block> supportBlocks)
+        TagKey<RegBlock> supportBlocks)
         : base(name)
     {
         _name = name;
         _fruitPath = fruitPath;
         _stemPath = stemPath;
         _seedPath = seedPath;
+        _supportTag = supportBlocks;
+        _fruitKey = ResourceKey<RegBlock>.Create(Registries.BLOCK, Identifier.WithDefaultNamespace(fruitPath));
+        _stemKey = ResourceKey<RegBlock>.Create(Registries.BLOCK, Identifier.WithDefaultNamespace(stemPath));
+        _seedKey = ResourceKey<Item>.Create(Registries.ITEM, Identifier.WithDefaultNamespace(seedPath));
+    }
+
+    public AttachedStemBlock(string name, ResourceKey<RegBlock> fruit, ResourceKey<RegBlock> stem,
+        ResourceKey<Item> seed, TagKey<RegBlock> supportBlocks)
+        : base(name)
+    {
+        _name = name;
+        _fruitKey = fruit;
+        _stemKey = stem;
+        _seedKey = seed;
+        _fruitPath = fruit.Identifier.Path;
+        _stemPath = stem.Identifier.Path;
+        _seedPath = seed.Identifier.Path;
         _supportTag = supportBlocks;
     }
 

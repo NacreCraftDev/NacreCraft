@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Util;
 using NacreCraft.Game.World.Particle;
 using NacreCraft.Primitives;
@@ -12,6 +13,17 @@ namespace NacreCraft.Game.World.Level.Block;
 //cherry/pale oak leaves, while azalea-family leaves use the fixed tinted-leaves color
 public class UntintedParticleLeavesBlock : LeavesBlock
 {
+    //CODEC untinted particle leaves codec carrying the particle chance and particle, maps to vanilla UntintedParticleLeavesBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of3<UntintedParticleLeavesBlock, float, ParticleOptions, BlockPropertiesUnit>(
+            BlockCodecs.FloatRange(0f, 1f).FieldOf("leaf_particle_chance")
+                .ForGetter((UntintedParticleLeavesBlock block) => block.LeafParticleChance),
+            BlockCodecs.ParticleOptionsCodec.FieldOf("leaf_particle")
+                .ForGetter((UntintedParticleLeavesBlock block) => block.LeafParticle),
+            BlockCodecs.PropertiesField<UntintedParticleLeavesBlock>(),
+            (leafParticleChance, leafParticle, _) =>
+                new UntintedParticleLeavesBlock("untinted_particle_leaves", leafParticle, leafParticleChance)));
+
     private readonly ParticleOptions? _leafParticle;
 
     public UntintedParticleLeavesBlock(string name) : base(name, DefaultChanceFor(name))
@@ -33,6 +45,10 @@ public class UntintedParticleLeavesBlock : LeavesBlock
         var particle = ResolveParticle();
         if (particle is not null) ParticleUtils.SpawnParticleBelow(level, pos, random, particle);
     }
+
+    //LeafParticle the effective falling leaf particle: the stored value or the vanilla default derived from the block name
+    public ParticleOptions LeafParticle => ResolveParticle()
+        ?? throw new InvalidOperationException($"No leaf particle is available for {BlockName}");
 
     //ResolveParticle the configured particle, or the vanilla default derived from the block name
     private ParticleOptions? ResolveParticle()

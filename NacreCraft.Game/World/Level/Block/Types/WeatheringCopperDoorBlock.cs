@@ -28,6 +28,18 @@ namespace NacreCraft.Game.World.Level.Block;
 //water-free opening and support rules are implemented here directly alongside the age-driven random tick weathering
 public class WeatheringCopperDoorBlock : BlockBehaviour, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperDoorBlock.CODEC
+    //Fields follow vanilla order: block_set_type, weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of3<WeatheringCopperDoorBlock, string, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.BlockSetTypeCodec.FieldOf("block_set_type")
+                .ForGetter<WeatheringCopperDoorBlock, string>(block => block.GetBlockSetType()),
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperDoorBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringCopperDoorBlock>(),
+            (blockSetType, weatherState, _) =>
+                new WeatheringCopperDoorBlock(CanonicalName(blockSetType, weatherState), blockSetType, weatherState)));
+
     public static readonly EnumProperty<NacreCraft.Registry.Enums.Direction> FacingProperty =
         BlockStateProperties.HorizontalFacing;
     public static readonly EnumProperty<DoubleBlockHalf> HalfProperty = BlockStateProperties.DoubleBlockHalfProperty;
@@ -42,17 +54,25 @@ public class WeatheringCopperDoorBlock : BlockBehaviour, WeatheringCopper
     private static readonly Vec3 CenterOfBlock = new(0.5, 0.5, 0.5);
 
     private readonly string _name;
+    private readonly string _blockSetType;
     private readonly WeatherState _weatherState;
 
     public WeatheringCopperDoorBlock(string name) : this(name, WeatheringCopper.StateFromName(name)) { }
 
     public WeatheringCopperDoorBlock(string name, WeatherState weatherState)
+        : this(name, BlockSetTypeFromName(name), weatherState) { }
+
+    public WeatheringCopperDoorBlock(string name, string blockSetType, WeatherState weatherState)
     {
         _name = name;
+        _blockSetType = blockSetType;
         _weatherState = weatherState;
     }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //GetBlockSetType the block set type deciding door sounds and opening behavior, maps to vanilla DoorBlock.type
+    public string GetBlockSetType() => _blockSetType;
 
     //Copper doors open by hand, have hardness 3 and no tool requirement, maps to vanilla BlockSetType.COPPER registration
     public bool CanOpenByHand => true;
@@ -304,6 +324,26 @@ public class WeatheringCopperDoorBlock : BlockBehaviour, WeatheringCopper
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //BlockSetTypeFromName infers the vanilla block set type from the registry name, copper doors always use copper
+    private static string BlockSetTypeFromName(string name)
+    {
+        if (name.Contains("copper_door", StringComparison.Ordinal)) return "copper";
+        const string suffix = "_door";
+        return name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : "copper";
+    }
+
+    //CanonicalName recovers a registry path from the decoded block set type and oxidation stage
+    private static string CanonicalName(string blockSetType, WeatherState state)
+        => blockSetType != "copper"
+            ? blockSetType + "_door"
+            : state switch
+            {
+                WeatherState.Exposed => "exposed_copper_door",
+                WeatherState.Weathered => "weathered_copper_door",
+                WeatherState.Oxidized => "oxidized_copper_door",
+                _ => "copper_door",
+            };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

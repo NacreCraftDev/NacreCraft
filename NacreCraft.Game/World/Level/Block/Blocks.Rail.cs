@@ -404,7 +404,7 @@ public static partial class Blocks
 
     //PoweredRailBlock powered rail that accelerates minecarts when powered, maps to vanilla PoweredRailBlock
     //This project has no minecarts, only the powered state and power propagation up to eight blocks along the track are kept
-    public sealed class PoweredRailBlock : BaseRailBlock
+    public class PoweredRailBlock : BaseRailBlock
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("powered_rail");
 
@@ -530,7 +530,7 @@ public static partial class Blocks
 
     //ActivatorRailBlock activator rail, maps to the vanilla block of the same name
     //Vanilla activates minecarts on the rail when powered; this project has no minecarts, so only the redstone-driven powered state is kept
-    public sealed class ActivatorRailBlock : BaseRailBlock
+    public sealed class ActivatorRailBlock : PoweredRailBlock
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("activator_rail");
 

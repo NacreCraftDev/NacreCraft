@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -12,14 +13,33 @@ public static partial class Blocks
     //The block only creates the block entity and forwards redstone changes; execution lives in CommandBlockEntity
     public sealed class CommandBlock : BlockBehaviour
     {
+        //CODEC block definition codec, maps to vanilla CommandBlock.CODEC
+        //Fields follow vanilla order: automatic then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<CommandBlock, bool, BlockPropertiesUnit>(
+                Codecs.Bool.FieldOf("automatic")
+                    .ForGetter<CommandBlock, bool>(block => block.Automatic),
+                BlockCodecs.PropertiesField<CommandBlock>(),
+                (automatic, _) => automatic
+                    ? new CommandBlock("chain_command_block", CommandBlockEntity.Mode.Chain, true)
+                    : new CommandBlock("command_block", CommandBlockEntity.Mode.Impulse, false)));
+
         private readonly string _path;
         private readonly CommandBlockEntity.Mode _mode;
+        private readonly bool _automatic;
 
         public CommandBlock(string path, CommandBlockEntity.Mode mode)
+            : this(path, mode, mode == CommandBlockEntity.Mode.Chain) { }
+
+        public CommandBlock(string path, CommandBlockEntity.Mode mode, bool automatic)
         {
             _path = path;
             _mode = mode;
+            _automatic = automatic;
         }
+
+        //Automatic whether the block runs once after placement or configuration, maps to vanilla CommandBlock.automatic
+        public bool Automatic => _automatic;
 
         public override Identifier Id => Identifier.WithDefaultNamespace(_path);
 

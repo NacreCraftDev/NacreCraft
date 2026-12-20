@@ -1,12 +1,19 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Food;
+using NacreCraft.Storage;
+using NacreCraft.Game.World.Damage;
+using NacreCraft.Game.Stats;
+using NacreCraft.Game.Server;
+using NacreCraft.Game.Advancements.Triggers;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.EntityAttribute;
+using NacreCraft.Util;
 //The attribute constants class shares a name with the Attributes instance property on Entity, so referencing the constants needs an alias
 using EntityAttributes = NacreCraft.Registry.EntityAttribute.Attributes;
+using GameStats = NacreCraft.Game.Stats.Stats;
 
 namespace NacreCraft.Game.World.Entity;
 
@@ -45,6 +52,9 @@ public class Player : LivingEntity
 {
     //Id the player entity type registry name is fixed to minecraft:player
     public override Identifier Id => Identifier.WithDefaultNamespace("player");
+
+    //IsPickable players are pickable except in spectator mode, maps to vanilla Player.isPickable
+    public override bool IsPickable => !IsSpectator();
 
     //Type player entity type, the tracker uses it to recognize players
     public override EntityType<object>? Type => EntityTypes.PLAYER;
@@ -114,9 +124,245 @@ public class Player : LivingEntity
     public void SetItemInHand(InteractionHand hand, ItemStack stack)
         => SetItemSlot(hand == InteractionHand.MainHand ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND, stack);
 
+    //--- attack strength cooldown, maps to vanilla Player's attackStrengthTicker/itemSwapTicker ---
+
+    private int _attackStrengthTicker;
+    private int _itemSwapTicker;
+    private Item? _lastMainHandItem;
+
+    //AttackStrengthTicker ticks since the last attack, maps to vanilla attackStrengthTicker
+    public int AttackStrengthTicker => _attackStrengthTicker;
+
+    //ItemSwapTicker ticks since the last item swap, maps to vanilla itemSwapTicker
+    public int ItemSwapTicker => _itemSwapTicker;
+
+    //GetCurrentItemAttackStrengthDelay attack cooldown in ticks for the current attack speed, maps to vanilla
+    public float GetCurrentItemAttackStrengthDelay()
+    {
+        var attackSpeed = GetAttributeValue(EntityAttributes.AttackSpeed);
+        if (attackSpeed <= 0.0 || double.IsNaN(attackSpeed)) return 1f;
+        return (float)(1.0 / attackSpeed * 20.0);
+    }
+
+    //GetAttackStrengthScale progress of the current attack charge 0..1, maps to vanilla getAttackStrengthScale
+    public float GetAttackStrengthScale(float partialTicks)
+        => Mth.Clamp((_attackStrengthTicker + partialTicks) / GetCurrentItemAttackStrengthDelay(), 0f, 1f);
+
+    //GetItemSwapScale progress of the item swap charge 0..1, maps to vanilla getItemSwapScale
+    public float GetItemSwapScale(float partialTicks)
+        => Mth.Clamp((_itemSwapTicker + partialTicks) / GetCurrentItemAttackStrengthDelay(), 0f, 1f);
+
+    //ResetAttackStrengthTicker resets both attack and swap charge, maps to vanilla resetAttackStrengthTicker
+    public void ResetAttackStrengthTicker()
+    {
+        _attackStrengthTicker = 0;
+        _itemSwapTicker = 0;
+    }
+
+    //ResetOnlyAttackStrengthTicker resets only the attack charge, maps to vanilla resetOnlyAttackStrengthTicker
+    public void ResetOnlyAttackStrengthTicker() => _attackStrengthTicker = 0;
+
+    //TickAttackStrength advances the cooldown every tick and resets it when the held item type changes
+    public void TickAttackStrength()
+    {
+        _attackStrengthTicker++;
+        _itemSwapTicker++;
+        var current = MainHandItem;
+        var currentItem = current.IsEmpty() ? null : current.GetItem();
+        if (!ReferenceEquals(currentItem, _lastMainHandItem))
+        {
+            if (_lastMainHandItem is not null && currentItem is not null) ResetAttackStrengthTicker();
+            _lastMainHandItem = currentItem;
+        }
+    }
+
+    //Tick runs the living tick and advances the attack charge, maps to vanilla Player.tick
+    public override void Tick()
+    {
+        base.Tick();
+        TickAttackStrength();
+    }
+
+    //OnEquipmentSlotChanged updates equipment attribute modifiers and resets attack charge when the main hand item changes
+    protected internal override void OnEquipmentSlotChanged(EquipmentSlot slot, ItemStack oldStack, ItemStack newStack)
+    {
+        base.OnEquipmentSlotChanged(slot, oldStack, newStack);
+        if (slot != EquipmentSlot.MAINHAND) return;
+        var oldItem = oldStack.IsEmpty() ? null : oldStack.GetItem();
+        var newItem = newStack.IsEmpty() ? null : newStack.GetItem();
+        if (!ReferenceEquals(oldItem, newItem)) ResetAttackStrengthTicker();
+        _lastMainHandItem = newItem;
+    }
+
+    //AttackDamage attack damage from the attack_damage attribute, including weapon modifiers applied by equipment
+    public float AttackDamage => (float)GetAttributeValue(EntityAttributes.AttackDamage);
+
+    //Attack performs a melee attack, maps to vanilla Player.attack
+    //Damage scales with the attack strength charge; a full charge on a falling player crits and a grounded full swing with a
+    //sword sweeps nearby targets; sprinting adds extra knockback and breaks the sprint afterwards
+    public virtual bool Attack(NacreCraft.Registry.Entity target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (ReferenceEquals(target, this) || target.IsRemoved) return false;
+        if (target is LivingEntity livingTarget && !CanAttack(livingTarget)) return false;
+        var ownerList = (this as ServerPlayer)?.OwnerList;
+        var weapon = MainHandItem;
+        var scale = GetAttackStrengthScale(0.5f);
+        var baseDamage = (float)GetAttributeValue(EntityAttributes.AttackDamage);
+        baseDamage *= 0.2f + scale * scale * 0.8f;
+        var fullStrength = scale > 0.9f;
+        var sprintKnockback = IsSprinting && fullStrength;
+        var critical = fullStrength && FallDistance > 0.0 && !OnGround && !IsInWater && !IsPassenger
+                       && target is LivingEntity && !IsSprinting;
+        if (critical) baseDamage *= 1.5f;
+        var damageSource = DamageSources().PlayerAttack(this);
+        if (critical)
+            damageSource = new DamageSource(damageSource.TypeHolder, damageSource.DirectEntity,
+                damageSource.CausingEntity) { Critical = true };
+        var sweep = fullStrength && !critical && !sprintKnockback && OnGround && IsSword(weapon);
+
+        bool damaged;
+        if (target is ServerPlayer otherPlayer && ownerList is not null)
+        {
+            damaged = ownerList.HurtPlayer(otherPlayer, (ServerPlayer)this, baseDamage, damageSource);
+        }
+        else if (target is LivingEntity living && Level is NacreCraft.Storage.ServerLevel level)
+        {
+            damaged = living.HurtServer(level, damageSource, baseDamage);
+        }
+        else
+        {
+            damaged = target.Hurt(baseDamage, Pos);
+        }
+
+        if (!damaged)
+        {
+            PlayAttackSound(SoundEvents.PlayerAttackWeak, ownerList);
+            return false;
+        }
+
+        if (target is LivingEntity hurtLiving)
+        {
+            if (sprintKnockback)
+            {
+                hurtLiving.ApplyKnockback(0.5, Pos.X - target.Pos.X, Pos.Z - target.Pos.Z);
+                if (this is ServerPlayer sprintPlayer) sprintPlayer.SetSprinting(false);
+                else IsSprinting = false;
+            }
+            if (target is not ServerPlayer)
+            {
+                if (ownerList is not null)
+                {
+                    ownerList.BroadcastAll(new ClientboundEntityEventPacket(target.EntityId, 2));
+                    ServerSounds.PlaySound(ownerList, SoundEvents.GenericHurt, SoundSource.Neutral,
+                        target.Pos.X, target.Pos.Y, target.Pos.Z, 1f, 1f);
+                }
+                else
+                {
+                    hurtLiving.BroadcastEntityEvent(2);
+                    hurtLiving.PlaySound(SoundEvents.GenericHurt, SoundSource.Neutral, 1f, 1f);
+                }
+            }
+            if (sweep) DoSweepAttack(hurtLiving, baseDamage, damageSource, scale);
+            if (hurtLiving.IsDeadOrDying && this is ServerPlayer serverPlayer)
+            {
+                if (target is ServerPlayer)
+                {
+                    serverPlayer.AwardStat(GameStats.Custom.Get(GameStats.PlayerKills));
+                }
+                else
+                {
+                    serverPlayer.AwardStat(GameStats.Custom.Get(GameStats.MobKills));
+                    if (hurtLiving.Type is { } killedType)
+                        serverPlayer.AwardStat(GameStats.EntityKilled.Get(killedType));
+                }
+                CriteriaTriggers.PlayerKilledEntity.Trigger(serverPlayer, hurtLiving);
+            }
+        }
+
+        if (critical) PlayAttackSound(SoundEvents.PlayerAttackCrit, ownerList);
+        else if (sweep) PlayAttackSound(SoundEvents.PlayerAttackSweep, ownerList);
+        else PlayAttackSound(fullStrength ? SoundEvents.PlayerAttackStrong : SoundEvents.PlayerAttackWeak, ownerList);
+        DamageWeapon(weapon, sweep ? 2 : 1);
+        return true;
+    }
+
+    //Attack overload for living targets, maps to vanilla attack(Entity) callers holding a LivingEntity
+    public bool Attack(LivingEntity target) => Attack((NacreCraft.Registry.Entity)target);
+
+    private static bool IsSword(ItemStack stack)
+    {
+        if (stack.IsEmpty()) return false;
+        if (stack.Is(ItemTags.Swords)) return true;
+        return stack.GetItem().Id.Path.EndsWith("_sword", StringComparison.Ordinal);
+    }
+
+    private void DoSweepAttack(LivingEntity primary, float baseDamage, DamageSource source, float scale)
+    {
+        if (Level is not NacreCraft.Storage.ServerLevel level) return;
+        var sweepDamage = 1.0f + (float)GetAttributeValue(EntityAttributes.SweepingDamageRatio) * baseDamage;
+        var nearby = level.GetEntitiesOfClass<LivingEntity>(
+            primary.BoundingBox.Inflate(1.0, 0.25, 1.0),
+            candidate => !ReferenceEquals(candidate, this) && !ReferenceEquals(candidate, primary)
+                         && !IsAlliedTo(candidate) && candidate.IsAlive() && Pos.DistanceToSqr(candidate.Pos) < 9.0);
+        foreach (var entity in nearby)
+        {
+            if (!entity.HurtServer(level, source, sweepDamage * scale)) continue;
+            entity.ApplyKnockback(0.4, Pos.X - entity.Pos.X, Pos.Z - entity.Pos.Z);
+        }
+    }
+
+    private void DamageWeapon(ItemStack weapon, int amount)
+    {
+        var creative = GameMode == NacreCraft.Game.World.Level.GameType.Creative.Id
+                       || (this is ServerPlayer player && player.GameType == NacreCraft.Game.World.Level.GameType.Creative);
+        if (creative || weapon.IsEmpty()) return;
+        if (weapon.Get<object>(DataComponents.MAX_DAMAGE) is not int maxDamage || maxDamage <= 0) return;
+        var damage = weapon.Get<object>(DataComponents.DAMAGE) is int current ? current : 0;
+        damage += amount;
+        if (damage >= maxDamage)
+        {
+            SetItemInHand(InteractionHand.MainHand, ItemStack.Empty);
+            return;
+        }
+        weapon.Set<object>(DataComponents.DAMAGE, damage);
+    }
+
+    private void PlayAttackSound(SoundEvent sound, PlayerList? ownerList)
+    {
+        if (ownerList is not null)
+        {
+            ServerSounds.PlaySound(ownerList, sound, SoundSource.Players,
+                Pos.X, Pos.Y, Pos.Z, 1f, 1f);
+            return;
+        }
+        PlaySound(sound, SoundSource.Players, 1f, 1f);
+    }
+
     //IsSecondaryUseActive whether the secondary use key is held, maps to vanilla isSecondaryUseActive
     //The input state lives on ServerPlayer, the base player reports false
     public virtual bool IsSecondaryUseActive() => false;
+
+    //KnownMovement last movement reported by the client for this tick, maps to vanilla knownMovement
+    public Vec3 KnownMovement { get; private set; } = Vec3.Zero;
+
+    //SetKnownMovement records the movement the client reported this tick, maps to vanilla setKnownMovement
+    public void SetKnownMovement(Vec3 movement) => KnownMovement = movement;
+
+    //ResetKnownMovement clears the tick's recorded movement, maps to the serverbound_client_tick_end reset
+    public void ResetKnownMovement() => KnownMovement = Vec3.Zero;
+
+    //GetEntityInteractionRange current reach for interacting with entities, maps to vanilla getEntityInteractionRange
+    public double GetEntityInteractionRange() => GetAttributeValue(EntityAttributes.EntityInteractionRange);
+
+    //CanInteractWithEntity whether this player is close enough to the given entity, maps to vanilla canInteractWithEntity
+    //Both entities must live in the same level; the range is the larger of the entity interaction range and the passed distance
+    public bool CanInteractWithEntity(NacreCraft.Registry.Entity entity, double distance = 3.0)
+    {
+        if (entity.IsRemoved || !ReferenceEquals(Level, entity.Level)) return false;
+        var range = Math.Max(distance, GetEntityInteractionRange());
+        return Pos.DistanceToSqr(entity.Pos) <= range * range;
+    }
 
     //AddAdditionalSaveData writes the hunger state alongside the living fields, maps to Player.addAdditionalSaveData
     protected override void AddAdditionalSaveData(CompoundTag tag)

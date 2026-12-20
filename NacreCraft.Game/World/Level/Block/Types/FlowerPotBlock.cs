@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
@@ -11,6 +12,7 @@ using NacreCraft.Storage;
 using NacreCraft.Storage.Updates;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -26,8 +28,24 @@ public class FlowerPotBlock : BlockBehaviour
     //maps to vanilla POTTED_BY_CONTENT, built from constructed pot blocks so early Blocks static initialization stays lazy
     private static readonly Dictionary<string, string> PottedByContentPath = new(StringComparer.Ordinal);
 
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the potted content block, maps to vanilla FlowerPotBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<FlowerPotBlock, RegBlock, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("potted").ForGetter<FlowerPotBlock, RegBlock>(b => b.GetPotted()),
+            BlockCodecs.PropertiesField<FlowerPotBlock>(),
+            (potted, _) => new FlowerPotBlock(NameForPotted(potted), potted)));
+
     private readonly string _name;
     private readonly string _pottedPath;
+    private readonly RegBlock? _pottedBlock;
 
     public FlowerPotBlock(string name) : this(name, InferPottedPath(name)) { }
 
@@ -38,7 +56,26 @@ public class FlowerPotBlock : BlockBehaviour
         if (_pottedPath != "air") PottedByContentPath[_pottedPath] = name;
     }
 
-    public FlowerPotBlock(string name, NacreCraft.Registry.Block potted) : this(name, potted.Id.Path) { }
+    public FlowerPotBlock(string name, RegBlock potted)
+    {
+        _name = name;
+        _pottedBlock = potted;
+        _pottedPath = potted.Id.Path;
+        if (_pottedPath != "air") PottedByContentPath[_pottedPath] = name;
+    }
+
+    //NameForPotted rebuilds the canonical potted block registry name for a decoded content block
+    private static string NameForPotted(RegBlock potted)
+    {
+        var path = potted.Id.Path;
+        if (path == "air") return "flower_pot";
+        return path switch
+        {
+            "azalea" => "potted_azalea_bush",
+            "flowering_azalea" => "potted_flowering_azalea_bush",
+            _ => "potted_" + path,
+        };
+    }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 
@@ -119,7 +156,7 @@ public class FlowerPotBlock : BlockBehaviour
     }
 
     //GetPotted the content block this pot holds, maps to vanilla getPotted
-    public NacreCraft.Registry.Block GetPotted() => Blocks.GetBlock(_pottedPath);
+    public NacreCraft.Registry.Block GetPotted() => _pottedBlock ?? Blocks.GetBlock(_pottedPath);
 
     //IsEmpty whether this is the empty flower pot, maps to vanilla isEmpty
     private bool IsEmpty => _pottedPath == "air";

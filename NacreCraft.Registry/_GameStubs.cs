@@ -138,7 +138,6 @@ public interface Recipe<T1> { }
 public interface RecipeBookCategory { }
 public interface RecipeDisplayType<T1> { }
 public interface RecipeSerializer<T1> { }
-public interface RecipeType<T1> { }
 public interface RootPlacerType<T1> { }
 public interface RuleBlockEntityModifierType<T1> { }
 public interface RuleTestType<T1> { }

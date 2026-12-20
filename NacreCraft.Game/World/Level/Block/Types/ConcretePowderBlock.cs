@@ -1,5 +1,7 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using Direction = NacreCraft.Primitives.Direction;
@@ -13,6 +15,21 @@ public class ConcretePowderBlock : FallingBlock
 {
     private readonly string _concretePath;
     private readonly RegBlock? _concrete;
+
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the concrete block it solidifies into, maps to vanilla ConcretePowderBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<ConcretePowderBlock, RegBlock, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("concrete").ForGetter<ConcretePowderBlock, RegBlock>(b => b.ConcreteBlock),
+            BlockCodecs.PropertiesField<ConcretePowderBlock>(),
+            (concrete, _) => new ConcretePowderBlock("concrete_powder", concrete)));
 
     public ConcretePowderBlock(string name) : base(name)
         => _concretePath = name.Replace("_concrete_powder", "_concrete", StringComparison.Ordinal);

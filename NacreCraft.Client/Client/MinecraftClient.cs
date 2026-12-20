@@ -540,7 +540,7 @@ public sealed class MinecraftClient : IDisposable
         _running = true;
         if (_gpuApp is not null)
         {
-            Log.Info($"MinecraftClient window-driven mode started render distance {Config.RenderDistance} FOV {Config.Fov}");
+            Log.Info($"NacreCraft client window-driven mode started render distance {Config.RenderDistance} FOV {Config.Fov}");
             //The title screen goes up first and the loading overlay covers it, which is the order vanilla uses
             //The overlay then fades out onto an already built screen instead of revealing the empty background first
             //NC_START_SCREEN is a development shortcut for opening one menu directly during UI work
@@ -570,11 +570,11 @@ public sealed class MinecraftClient : IDisposable
                 _gpuApp.FrameTick -= OnGameTick;
                 _gpuApp.GuiTick -= OnGuiTick;
                 _running = false;
-                Log.Info($"MinecraftClient window-driven loop exited, total frames {_frameCount}");
+                Log.Info($"NacreCraft client window-driven loop exited, total frames {_frameCount}");
             }
             return;
         }
-        Log.Info($"MinecraftClient headless mode started render distance {Config.RenderDistance} FOV {Config.Fov}");
+        Log.Info($"NacreCraft client headless mode started render distance {Config.RenderDistance} FOV {Config.Fov}");
         var watch = Stopwatch.StartNew();
         try
         {
@@ -593,7 +593,7 @@ public sealed class MinecraftClient : IDisposable
         finally
         {
             _running = false;
-            Log.Info($"MinecraftClient headless loop exited, total frames {_frameCount}");
+            Log.Info($"NacreCraft client headless loop exited, total frames {_frameCount}");
         }
     }
 
@@ -871,7 +871,7 @@ public sealed class MinecraftClient : IDisposable
     //In window-driven mode calls gpuApp.RequestClose so _window.Run exits
     public void Stop()
     {
-        Log.Info("MinecraftClient received stop signal");
+        Log.Info("NacreCraft client received stop signal");
         _running = false;
         _shutdownCts.Cancel();
         _gpuApp?.RequestClose();

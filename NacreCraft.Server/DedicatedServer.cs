@@ -326,7 +326,7 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     private void WireLevel(PersistentServerLevel level)
     {
         //Light changes are synced to clients through the player set, light changes outside chunk packets can only be sent via this chain
-        level.LightUpdateSink = BroadcastLightUpdate;
+        level.LightUpdateSink = (pos, skySections, blockSections) => BroadcastLightUpdate(level, pos, skySections, blockSections);
         //Side-effect outlet of the block update chain, block entity removal and block destruction both call back from here
         level.BlockUpdateSink = new ServerBlockUpdateSink(level, _playerList, _blockEntities);
         //Block entities persist with chunks and are cleaned up on unload through this bridge, the Game layer handles coding by id
@@ -650,6 +650,9 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         WorldSeed = worldSeed ?? 0;
         //Command blocks dispatch through the server command manager; injected once so the block entity never needs a server reference
         NacreCraft.Game.World.Level.Block.CommandBlockEntity.Executor = ExecuteCommandBlock;
+        //Minecart command blocks share the same execution source but at the cart's own position
+        NacreCraft.Game.World.Entity.Vehicle.Minecart.MinecartCommandBlock.Executor =
+            (level, position, command) => ExecuteCommandFrom(level, position, command, "CommandMinecart");
         //Structure blocks write saved templates under the world's generated folder, maps to vanilla getStructureManager
         NacreCraft.Game.Bootstrap.GameBootstrap.StructureTemplates?.SetSaveDirectory(
             Path.Combine(_levelAccess.WorldDir, "generated"));
@@ -658,15 +661,18 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     //ExecuteCommandBlock runs a command block command at its block position, maps to vanilla CommandBlockEntity.execute
     //The captured output is stored by the block entity when track_output is on; the console line follows command_block_output
     private (int Success, string Output) ExecuteCommandBlock(ServerLevel level, BlockPos pos, string command)
+        => ExecuteCommandFrom(level, new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5), command, "CommandBlock");
+
+    //ExecuteCommandFrom runs one command block command from an arbitrary world position and captures its feedback
+    private (int Success, string Output) ExecuteCommandFrom(ServerLevel level, Vec3 position, string command, string label)
     {
         using var writer = new StringWriter();
-        var source = NacreCraft.Game.Commands.ServerCommandSource.CommandBlock(this, level,
-            new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5), writer);
+        var source = NacreCraft.Game.Commands.ServerCommandSource.CommandBlock(this, level, position, writer);
         var success = Commands.Execute(source, command);
         var output = writer.ToString().TrimEnd();
         if (output.Length > 0
             && GameRules.GetInt(NacreCraft.Game.World.Level.GameRules.CommandBlockOutput) != 0)
-            Log.Info($"[CommandBlock] {pos}: {output}");
+            Log.Info($"[{label}] {position}: {output}");
         return (success, output);
     }
 
@@ -861,14 +867,33 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
     //BroadcastLightUpdate packs light changes per chunk into incremental light packets and broadcasts them, maps to vanilla ChunkMap.onLightUpdate
     //Block packets carry state without light, missing this step makes the client keep the old brightness and blocks look washed out or dark like ghost blocks
     //Light data comes from the published snapshot, so packing the packet takes no lock
-    private void BroadcastLightUpdate(ChunkPos pos, IReadOnlyList<int> skySections, IReadOnlyList<int> blockSections)
+    private void BroadcastLightUpdate(PersistentServerLevel level, ChunkPos pos, IReadOnlyList<int> skySections,
+        IReadOnlyList<int> blockSections)
     {
-        var engine = _overworld.ChunkSource.LightEngine;
+        var engine = level.ChunkSource.LightEngine;
         var count = engine.GetLightSectionCount();
-        _playerList.BroadcastAll(new NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacket(
+        var packet = new NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacket(
             pos, engine,
             NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacketData.CreateFilter(count, skySections),
-            NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacketData.CreateFilter(count, blockSections)));
+            NacreCraft.Game.Network.Protocol.Game.ClientboundLightUpdatePacketData.CreateFilter(count, blockSections));
+        var packed = pos.Pack();
+        foreach (var player in _playerList.Players)
+        {
+            if (!player.Connection.IsConnected || !ReferenceEquals(player.Level, level)) continue;
+            if (player.ChunkSender is { } sender)
+            {
+                if (!sender.IsTracked(packed)) continue;
+            }
+            else
+            {
+                var chunkX = (int)Math.Floor(player.Position.X / 16);
+                var chunkZ = (int)Math.Floor(player.Position.Z / 16);
+                if (Math.Abs(pos.X - chunkX) > player.ViewDistanceChunks
+                    || Math.Abs(pos.Z - chunkZ) > player.ViewDistanceChunks) continue;
+            }
+            try { player.Connection.Send(packet); }
+            catch (Exception e) { Log.Warning($"Light update send failed player={player.Profile.Name} {e.Message}"); }
+        }
     }
 
     //TickNaturalSpawning runs one natural spawning pass for the chunks within the spawn distance of online players
@@ -1291,9 +1316,11 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         if (_settings.PlayerIdleTimeout > 0 && TickCount > 0 && TickCount % 20 == 0)
             KickIdlePlayers(_settings.PlayerIdleTimeout);
         TickStageProfiler.Record(TickStage.Players, stageStart);
-        //Entity tracking computes this frame's entity sync packets after entity and world advancement
+        //Entity tracking computes this frame's entity sync packets for each dimension after entity and world advancement
         stageStart = TickStageProfiler.Now();
-        _entityTracker.Tick(_overworld, _playerList.Players);
+        var onlinePlayers = _playerList.Players;
+        foreach (var level in _levels.Values)
+            _entityTracker.Tick(level, onlinePlayers);
         TickStageProfiler.Record(TickStage.EntityTracking, stageStart);
         stageStart = TickStageProfiler.Now();
         if (IsSavingEnabled && TickCount > 0 && TickCount % AutoSaveIntervalTicks == 0)

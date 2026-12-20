@@ -1,5 +1,7 @@
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
@@ -36,22 +38,34 @@ public sealed class ScaffoldingBlockItem(string name, NacreCraft.Registry.Block 
 public sealed class PlaceOnWaterBlockItem(string name, NacreCraft.Registry.Block placedBlock) : BlockItem(name, placedBlock);
 
 //WritableBookItem a book and quill, maps to vanilla net.minecraft.world.item.WritableBookItem
-//openItemGui is not ported, so Use only consumes the action server-side
+//The client opens the edit screen from its local copy; the server awards the use statistic
 public sealed class WritableBookItem(string name) : Item, IItemBehaviour
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
-        => InteractionResult.SuccessServer;
+    {
+        if (player is ServerPlayer serverPlayer)
+            serverPlayer.AwardStat(NacreCraft.Game.Stats.Stats.ItemUsed.Get(this));
+        return InteractionResult.Success;
+    }
 }
 
 //WrittenBookItem a written book, maps to vanilla net.minecraft.world.item.WrittenBookItem
+//Resolves content and sends the open-book packet to the reader
 public sealed class WrittenBookItem(string name) : Item, IItemBehaviour
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
-        => InteractionResult.SuccessServer;
+    {
+        if (player is ServerPlayer serverPlayer)
+        {
+            serverPlayer.OpenItemGui(stack, hand);
+            serverPlayer.AwardStat(NacreCraft.Game.Stats.Stats.ItemUsed.Get(this));
+        }
+        return InteractionResult.Success;
+    }
 }
 
 //KnowledgeBookItem a knowledge book, maps to vanilla net.minecraft.world.item.KnowledgeBookItem

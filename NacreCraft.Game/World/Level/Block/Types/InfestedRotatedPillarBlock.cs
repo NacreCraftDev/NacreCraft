@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -15,6 +16,21 @@ public class InfestedRotatedPillarBlock : InfestedBlock
 {
     //AxisProperty pillar axis, maps to vanilla RotatedPillarBlock.AXIS
     public static readonly EnumProperty<StateAxis> AxisProperty = BlockStateProperties.AxisProperty;
+
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the host block, maps to vanilla InfestedRotatedPillarBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<InfestedRotatedPillarBlock, RegBlock, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("host").ForGetter<InfestedRotatedPillarBlock, RegBlock>(b => b.GetHostBlock()),
+            BlockCodecs.PropertiesField<InfestedRotatedPillarBlock>(),
+            (host, _) => new InfestedRotatedPillarBlock("infested_rotated_pillar", host)));
 
     public InfestedRotatedPillarBlock(string name) : base(name) { }
 

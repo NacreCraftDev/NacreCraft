@@ -5,9 +5,11 @@ using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
+using NacreCraft.Registry.Codec;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Util.Random;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -18,6 +20,16 @@ public abstract class LiquidBlock : BlockBehaviour, BucketPickup
 {
     //LevelProperty block state fluid level 0-15, maps to vanilla LiquidBlock.LEVEL
     public static readonly IntegerProperty LevelProperty = new("level", 0, 15);
+
+    //FlowingFluidCodec restricts fluid references to flowing fluid instances, maps to vanilla LiquidBlock.FLOWING_FLUID
+    private static readonly Codec<FlowingFluid> FlowingFluidCodec = new FlowingFluidRegistryCodec();
+
+    //CODEC block type codec carrying the flowing fluid, maps to vanilla LiquidBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<LiquidBlock, FlowingFluid, BlockPropertiesUnit>(
+            FlowingFluidCodec.FieldOf("fluid").ForGetter<LiquidBlock, FlowingFluid>(b => b.Fluid),
+            BlockCodecs.PropertiesField<LiquidBlock>(),
+            (fluid, _) => new DecodedLiquidBlock(fluid)));
 
     //SpreadDirections direction order for lava checking for adjacent water, follows vanilla POSSIBLE_FLOW_DIRECTIONS
     private static readonly Direction[] SpreadDirections =
@@ -42,6 +54,15 @@ public abstract class LiquidBlock : BlockBehaviour, BucketPickup
 
     //Fluid the fluid this block carries
     public FlowingFluid Fluid => _fluid;
+
+    //DecodedLiquidBlock concrete fluid block instance constructed by the block type codec
+    //Its registry id follows the decoded flowing fluid so water and lava decode to their canonical names
+    private sealed class DecodedLiquidBlock : LiquidBlock
+    {
+        public DecodedLiquidBlock(FlowingFluid fluid) : base(fluid) { }
+
+        public override Identifier Id => Fluid.Id;
+    }
 
     public override IDictionary<string, PropertyBase> Properties
         => new Dictionary<string, PropertyBase> { ["level"] = LevelProperty };
@@ -147,5 +168,27 @@ public abstract class LiquidBlock : BlockBehaviour, BucketPickup
             return false;
         }
         return true;
+    }
+}
+
+//FlowingFluidRegistryCodec resolves flowing fluids by fluid registry name, maps to vanilla LiquidBlock.FLOWING_FLUID
+internal sealed class FlowingFluidRegistryCodec : ScalarCodec<FlowingFluid>
+{
+    public override DataResult<FlowingFluid> Parse<U>(DynamicOps<U> ops, U input)
+        => IdentifierCodec.Instance.Parse(ops, input).FlatMap(id =>
+        {
+            if (!BuiltInRegistries.FLUID.ContainsKey(id))
+                return DataResult<FlowingFluid>.Error(() => $"Unknown fluid: {id}");
+            return BuiltInRegistries.FLUID.GetValue(id) is FlowingFluid flowing
+                ? DataResult<FlowingFluid>.Success(flowing)
+                : DataResult<FlowingFluid>.Error(() => $"Not a flowing fluid: {id}");
+        });
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, FlowingFluid value)
+    {
+        var key = BuiltInRegistries.FLUID.GetKey(value);
+        return key is null
+            ? DataResult<U>.Error(() => "Fluid is not registered")
+            : IdentifierCodec.Instance.EncodeStart(ops, key.Value);
     }
 }

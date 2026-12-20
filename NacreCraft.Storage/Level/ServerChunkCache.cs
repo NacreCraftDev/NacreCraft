@@ -51,7 +51,7 @@ public sealed class ServerChunkCache : ChunkSource
     //The light thread yields between rounds and never queues behind the main thread, which is what keeps the flush able to get in
     private readonly SemaphoreSlim _lightGate = new(1, 1);
     private ServerLightChunkGetter? _lightChunkGetter;
-    private LevelLightEngine? _lightEngine;
+    private ThreadedLevelLightEngine? _lightEngine;
     //Light changes pending dispatch; collects affected light section indices per chunk and dispatches them together after propagation, maps to vanilla ChunkMap.onLightUpdate
     //Only ever touched by the main thread: tick flushing and the block-change paths both run there
     private readonly Dictionary<ChunkPos, HashSet<int>> _pendingSkySections = new();
@@ -204,7 +204,7 @@ public sealed class ServerChunkCache : ChunkSource
                 {
                     LightUpdateCallback = OnLightSectionUpdated,
                 };
-                _lightEngine ??= new LevelLightEngine(_lightChunkGetter, hasBlockLight: true, hasSkyLight: true);
+                _lightEngine ??= new ThreadedLevelLightEngine(_lightChunkGetter, _chunkMap, hasSkyLight: true);
                 return _lightEngine;
             }
         }
@@ -777,6 +777,8 @@ public sealed class ServerChunkCache : ChunkSource
             }
             for (var sectionY = MinSectionY; sectionY < MinSectionY + SectionsCount; sectionY++)
                 _lightEngine.UpdateSectionStatus(new SectionPos(pos.X, sectionY, pos.Z), true);
+            //The threaded engine queues section mutations; land them before dropping the chunk view
+            _lightEngine.FlushPendingTasks();
             //The light view holds the whole chunk; without dropping it, an unloaded chunk is pinned in memory
             _lightChunkGetter?.DropView(pos.X, pos.Z);
         }
@@ -850,6 +852,7 @@ public sealed class ServerChunkCache : ChunkSource
     //Tickets are refcount-managed; when two players' view distances overlap, the first to leave does not affect the other
     public void UpdatePlayerTickets(object owner, int chunkX, int chunkZ, int viewDistance)
     {
+        if (owner is NacreCraft.Registry.Entity player) _chunkMap.PlayerMap.AddPlayer(player, false);
         if (_ticketStorage is null) return;
         var radius = Math.Clamp(viewDistance, 2, 32);
         if (_playerCenters.TryGetValue(owner, out var previous)
@@ -901,6 +904,7 @@ public sealed class ServerChunkCache : ChunkSource
     //RemovePlayerTickets removes all of a player's tickets on leave, maps to vanilla ChunkMap.removePlayer
     public void RemovePlayerTickets(object owner)
     {
+        if (owner is NacreCraft.Registry.Entity player) _chunkMap.PlayerMap.RemovePlayer(player);
         if (_ticketStorage is null) return;
         if (!_playerCenters.Remove(owner, out var previous)) return;
         //Same ring count the loader issued; the outer AccessRadius band is part of it

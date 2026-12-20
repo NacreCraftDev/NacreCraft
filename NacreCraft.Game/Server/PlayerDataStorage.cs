@@ -1,4 +1,5 @@
 using NacreCraft.Config;
+using NacreCraft.Game.World.Crafting;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level;
@@ -112,6 +113,9 @@ public sealed class PlayerDataStorage
         tag.PutInt("XpTotal", player.XpTotal);
         if (player.GetRaidOmenPosition() is { } raidOmenPosition)
             tag.PutIntArray("RaidOmenPos", new[] { raidOmenPosition.X, raidOmenPosition.Y, raidOmenPosition.Z });
+        var recipeBook = new CompoundTag();
+        player.RecipeBook.WriteNbt(recipeBook);
+        tag.Put(ServerRecipeBook.RecipeBookTag, recipeBook);
         tag.Put("Inventory", InventoryToTag(player.Inventory));
         return tag;
     }
@@ -141,6 +145,8 @@ public sealed class PlayerDataStorage
             player.SetRaidOmenPosition(new BlockPos(raidOmenPos[0], raidOmenPos[1], raidOmenPos[2]));
         else
             player.ClearRaidOmenPosition();
+        if (tag.GetCompound(ServerRecipeBook.RecipeBookTag) is { } recipeBook)
+            player.RecipeBook.ReadNbt(recipeBook, id => RecipeManager.Active is null || RecipeManager.Active.GetRecipe(id) is not null);
         ApplyInventory(tag.GetList("Inventory"), player.Inventory);
     }
 

@@ -20,58 +20,21 @@ public static partial class Blocks
     }
 
     //FurnaceBlock furnace, maps to vanilla net.minecraft.world.level.block.FurnaceBlock
-    public class FurnaceBlock : NamedBlock
+    //Inherits the complete Types.AbstractFurnaceBlock behavior: placement facing, lit state, menu opening and comparator output
+    public class FurnaceBlock : AbstractFurnaceBlock
     {
         public FurnaceBlock(string name) : base(name) { }
-
-        public override BlockEntity? CreateBlockEntity(BlockPos pos, BlockState state) => new FurnaceBlockEntity(pos);
-
-        //HasBlockEntity furnace has a block entity, pistons cannot push it
-        public override bool HasBlockEntity => true;
-
-        //UseOn right-click opens the smelting screen, maps to vanilla useWithoutItem, using the block entity as the menu provider
-        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
-        {
-            if (level.GetBlockEntity<FurnaceBlockEntity>(pos) is not { } furnace) return false;
-            player.OpenMenu(furnace);
-            return true;
-        }
     }
 
     //BlastFurnaceBlock blast furnace, maps to vanilla net.minecraft.world.level.block.BlastFurnaceBlock
     public sealed class BlastFurnaceBlock : FurnaceBlock
     {
         public BlastFurnaceBlock(string name) : base(name) { }
-
-        public override BlockEntity? CreateBlockEntity(BlockPos pos, BlockState state)
-            => new BlastFurnaceBlockEntity(pos);
-
-        //HasBlockEntity blast furnace has a block entity, pistons cannot push it
-        public override bool HasBlockEntity => true;
-
-        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
-        {
-            if (level.GetBlockEntity<BlastFurnaceBlockEntity>(pos) is not { } furnace) return false;
-            player.OpenMenu(furnace);
-            return true;
-        }
     }
 
     //SmokerBlock smoker, maps to vanilla net.minecraft.world.level.block.SmokerBlock
     public sealed class SmokerBlock : FurnaceBlock
     {
         public SmokerBlock(string name) : base(name) { }
-
-        public override BlockEntity? CreateBlockEntity(BlockPos pos, BlockState state) => new SmokerBlockEntity(pos);
-
-        //HasBlockEntity smoker has a block entity, pistons cannot push it
-        public override bool HasBlockEntity => true;
-
-        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
-        {
-            if (level.GetBlockEntity<SmokerBlockEntity>(pos) is not { } furnace) return false;
-            player.OpenMenu(furnace);
-            return true;
-        }
     }
 }

@@ -11,6 +11,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Inherits the strike/power/direct-signal/waterlogging behavior from LightningRodBlock
 public class WeatheringLightningRodBlock : LightningRodBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringLightningRodBlock.CODEC
+    //Fields follow vanilla order: weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WeatheringLightningRodBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringLightningRodBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringLightningRodBlock>(),
+            (weatherState, _) => new WeatheringLightningRodBlock(CanonicalName(weatherState), weatherState)));
+
     private readonly WeatherState _weatherState;
 
     public WeatheringLightningRodBlock(string name) : base(name)
@@ -34,6 +43,15 @@ public class WeatheringLightningRodBlock : LightningRodBlock, WeatheringCopper
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_lightning_rod",
+        WeatherState.Weathered => "weathered_lightning_rod",
+        WeatherState.Oxidized => "oxidized_lightning_rod",
+        _ => "lightning_rod",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

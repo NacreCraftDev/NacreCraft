@@ -13,11 +13,11 @@ public sealed class ClientPackSource : BuiltInPackSource
 
     private static VanillaPackResources CreateVanillaResources(string gameRoot)
         //The built-in metadata covers a game root without a pack.mcmeta, declaring "this major, any minor" like vanilla does
-        => new(gameRoot, new PackMetadataSection("The default data for Minecraft",
+        => new(gameRoot, new PackMetadataSection("The default data for NacreCraft",
             PackCompatibilityRules.ClientPackFormat.MinorRange()));
 
     protected override Pack? CreateVanillaPack(PackResources resources)
-        => Pack.ReadMetaAndCreate(VanillaId, "Minecraft", true, resources, PackSource.BuiltIn, ResourceType, VanillaSelectionConfig);
+        => Pack.ReadMetaAndCreate(VanillaId, "NacreCraft", true, resources, PackSource.BuiltIn, ResourceType, VanillaSelectionConfig);
 
     protected override string GetPackTitle(string id) => id;
 }

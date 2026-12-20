@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.LevelGen;
@@ -9,6 +10,7 @@ using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Util;
+using RegBlock = NacreCraft.Registry.Block;
 using XpIntProvider = NacreCraft.Game.World.Level.LevelGen.IntProvider;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -21,6 +23,17 @@ public class DropExperienceBlock : BlockBehaviour
 
     //XpRange experience range sampled when the block is broken, maps to vanilla xpRange
     public XpIntProvider XpRange { get; }
+
+    //ExperienceCodec validates that the whole experience range lies in 0..10, maps to vanilla IntProviders.codec(0, 10)
+    private static readonly Codec<XpIntProvider> ExperienceCodec =
+        new RangeValidatedIntProviderCodec(IntProviders.Codec, 0, 10);
+
+    //CODEC block type codec carrying the experience provider, maps to vanilla DropExperienceBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<DropExperienceBlock, XpIntProvider, BlockPropertiesUnit>(
+            ExperienceCodec.FieldOf("experience").ForGetter<DropExperienceBlock, XpIntProvider>(b => b.XpRange),
+            BlockCodecs.PropertiesField<DropExperienceBlock>(),
+            (experience, _) => new DropExperienceBlock("drop_experience", experience)));
 
     public DropExperienceBlock(string name) : this(name, XpRangeFor(name)) { }
 

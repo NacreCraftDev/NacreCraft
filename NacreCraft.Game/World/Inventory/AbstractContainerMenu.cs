@@ -133,6 +133,19 @@ public abstract class AbstractContainerMenu
     //IsValidSlotIndex whether the index falls within the slot range
     public bool IsValidSlotIndex(int index) => (uint)index < _slots.Count;
 
+    //SetSelectedBundleItemIndex toggles a bundle's highlighted entry, maps to vanilla setSelectedBundleItemIndex
+    public virtual void SetSelectedBundleItemIndex(int slotIndex, int selectedItemIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= _slots.Count) return;
+        var slot = _slots[slotIndex];
+        var stack = slot.GetItem();
+        if (stack.IsEmpty() || stack.Get<object>(NacreCraft.Game.World.Items.DataComponents.BUNDLE_CONTENTS) is null)
+            return;
+        NacreCraft.Game.World.Items.BundleItem.ToggleSelectedItem(stack, selectedItemIndex);
+        slot.SetChanged();
+        BroadcastChanges();
+    }
+
     //FindSlot finds a menu slot by container and container index, returns null when not found
     protected Slot? FindSlot(Container container, int containerSlotIndex)
     {

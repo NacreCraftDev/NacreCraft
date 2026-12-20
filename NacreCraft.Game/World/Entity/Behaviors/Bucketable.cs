@@ -2,6 +2,7 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.Advancements.Triggers;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Nbt;
 using NacreCraft.Registry;
@@ -56,15 +57,29 @@ public interface Bucketable
         if (!pickupEntity.CanBePickedUpWithBucket(held) || !!pickupEntity.IsDeadOrDying) return null;
         var bucket = pickupEntity.GetBucketItemStack();
         pickupEntity.SaveToBucketTag(bucket);
-        if (held.Count <= 1)
-        {
-            player.SetItemInHand(hand, bucket);
-        }
-        else
-        {
-            held.Shrink(1);
-            if (player is ServerPlayer serverPlayer) serverPlayer.Inventory.Add(bucket);
-        }
+        pickupEntity.PlaySound(pickupEntity.GetPickupSound(), 1f, 1f);
+        var result = NacreCraft.Game.World.Items.ItemUtils.CreateFilledResult(held, player, bucket, false);
+        player.SetItemInHand(hand, result);
+        if (player is ServerPlayer serverPlayer) CriteriaTriggers.FilledBucket.Trigger(serverPlayer, bucket);
+        if (pickupEntity is Leashable leashable) leashable.DropLeash();
+        pickupEntity.Discard();
+        return InteractionResult.Success;
+    }
+
+    //Non-generic pickup entry used by the entity interaction dispatcher when only the base LivingEntity is known
+    //Maps to the same vanilla bucketMobPickup path
+    static InteractionResult? TryBucketMobPickup(Player player, InteractionHand hand, LivingEntity pickupEntity)
+    {
+        if (pickupEntity is not Bucketable bucketable) return null;
+        var held = player.GetItemInHand(hand);
+        if (!bucketable.CanBePickedUpWithBucket(held) || !!pickupEntity.IsDeadOrDying) return null;
+        var bucket = bucketable.GetBucketItemStack();
+        bucketable.SaveToBucketTag(bucket);
+        pickupEntity.PlaySound(bucketable.GetPickupSound(), 1f, 1f);
+        var result = NacreCraft.Game.World.Items.ItemUtils.CreateFilledResult(held, player, bucket, false);
+        player.SetItemInHand(hand, result);
+        if (player is ServerPlayer serverPlayer) CriteriaTriggers.FilledBucket.Trigger(serverPlayer, bucket);
+        if (pickupEntity is Leashable leashable) leashable.DropLeash();
         pickupEntity.Discard();
         return InteractionResult.Success;
     }

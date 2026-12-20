@@ -1,8 +1,11 @@
+using NacreCraft.Codec;
 using NacreCraft.Primitives;
+using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -13,6 +16,21 @@ public class CoralBlock : BlockBehaviour
     //DeadCheckDelayMin/Max scheduled conversion delay range, maps to vanilla 60 + random(40)
     private const int DeadCheckDelayMin = 60;
     private const int DeadCheckDelayRange = 40;
+
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the dead coral block, maps to vanilla CoralBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<CoralBlock, RegBlock, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("dead").ForGetter<CoralBlock, RegBlock>(b => b.DeadBlock),
+            BlockCodecs.PropertiesField<CoralBlock>(),
+            (dead, _) => new CoralBlock("coral", dead)));
 
     private readonly string _name;
     private readonly string _deadBlockPath;

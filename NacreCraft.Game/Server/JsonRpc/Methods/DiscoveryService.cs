@@ -19,7 +19,7 @@ public static class DiscoveryService
                 && outgoing.Attributes.Discoverable)
                 methods.Add(outgoing.Info().Named(id));
         var schemas = schemaRegistry.ToDictionary(component => component.Name, component => component.Schema);
-        return new DiscoverResponse("1.3.2", new DiscoverInfo("Minecraft Server JSON-RPC", "3.0.0"),
+        return new DiscoverResponse("1.3.2", new DiscoverInfo("NacreCraft Server JSON-RPC", "3.0.0"),
             methods, new DiscoverComponents(schemas));
     }
 

@@ -20,6 +20,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //Adds stalactite drip particles and cauldron/mud fluid transfer on random ticks on top of the speleothem growth and falling behavior
 public class PointedDripstoneBlock : SpeleothemBlock
 {
+    //CODEC pointed dripstone codec carrying the growth block state, maps to vanilla PointedDripstoneBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<PointedDripstoneBlock, BlockState, BlockPropertiesUnit>(
+            BlockStateCodec.Instance.FieldOf("block_to_grow_on")
+                .ForGetter((PointedDripstoneBlock block) => block.BlockToGrowOn),
+            BlockCodecs.PropertiesField<PointedDripstoneBlock>(),
+            (blockToGrowOn, _) => new PointedDripstoneBlock("pointed_dripstone", blockToGrowOn)));
+
     private const int MaxSearchLengthWhenCheckingDripType = 11;
     private const float WaterTransferProbabilityPerRandomTick = 0.17578125f;
     private const float LavaTransferProbabilityPerRandomTick = 0.05859375f;

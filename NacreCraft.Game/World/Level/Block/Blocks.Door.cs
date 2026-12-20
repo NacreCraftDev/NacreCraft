@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -53,12 +54,23 @@ public static partial class Blocks
 
     public sealed class DoorBlock : BlockBehaviour
     {
+        //CODEC block definition codec, maps to vanilla DoorBlock.CODEC
+        //Fields follow vanilla order: block_set_type then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<DoorBlock, string, BlockPropertiesUnit>(
+                BlockCodecs.BlockSetTypeCodec.FieldOf("block_set_type")
+                    .ForGetter<DoorBlock, string>(block => block.GetBlockSetType()),
+                BlockCodecs.PropertiesField<DoorBlock>(),
+                (blockSetType, _) => new DoorBlock(blockSetType + "_door",
+                    MaterialFromBlockSetType(blockSetType), blockSetType)));
+
         //DoorShapes door panel shapes, sixteen by sixteen by three, maps to vanilla SHAPES
         private static readonly Dictionary<Direction, VoxelShape> DoorShapes =
             NacreCraft.Primitives.Phys.Shapes.RotateHorizontal(NacreCraft.Registry.Block.BoxZ(16.0, 13.0, 16.0));
 
         private readonly string _name;
         private readonly BlockSet _material;
+        private readonly string _blockSetType;
         private readonly bool _canOpenByHand;
 
         //CanOpenByHand whether a bare hand opens it, maps to vanilla BlockSetType.canOpenByHand
@@ -67,13 +79,41 @@ public static partial class Blocks
         private readonly SoundEvent _closeSound;
 
         public DoorBlock(string name, BlockSet material)
+            : this(name, material, BlockSetTypeFromName(name)) { }
+
+        public DoorBlock(string name, BlockSet material, string blockSetType)
         {
             _name = name;
             _material = material;
+            _blockSetType = blockSetType;
             //Iron doors cannot be opened bare-handed while the other tiers can, maps to vanilla BlockSetType.canOpenByHand
             _canOpenByHand = material != BlockSet.Iron;
             (_openSound, _closeSound) = SoundsOf(material);
         }
+
+        //GetBlockSetType the block set type deciding door sounds and opening behavior, maps to vanilla DoorBlock.type
+        public string GetBlockSetType() => _blockSetType;
+
+        //BlockSetTypeFromName infers the vanilla block set type from the registry name, copper variants all use copper
+        private static string BlockSetTypeFromName(string name)
+        {
+            if (name.Contains("copper_door", StringComparison.Ordinal)) return "copper";
+            const string suffix = "_door";
+            return name.EndsWith(suffix, StringComparison.Ordinal)
+                ? name[..^suffix.Length]
+                : "oak";
+        }
+
+        //MaterialFromBlockSetType maps a vanilla block set type to the coarse material tier used by behavior
+        private static BlockSet MaterialFromBlockSetType(string blockSetType) => blockSetType switch
+        {
+            "iron" => BlockSet.Iron,
+            "copper" => BlockSet.Copper,
+            "cherry" => BlockSet.Cherry,
+            "bamboo" => BlockSet.Bamboo,
+            "crimson" or "warped" => BlockSet.NetherWood,
+            _ => BlockSet.Wood,
+        };
 
         public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -27,6 +28,44 @@ public class SkullBlock : AbstractSkullBlock
         piglin,
         dragon,
     }
+
+    //TypeCodec skull kind codec by serialized name, maps to vanilla SkullBlock.Type.CODEC
+    public static readonly Codec<Types> TypeCodec = new StringEnumCodec<Types>(
+        (Types.skeleton, "skeleton"),
+        (Types.wither_skeleton, "wither_skeleton"),
+        (Types.player, "player"),
+        (Types.zombie, "zombie"),
+        (Types.creeper, "creeper"),
+        (Types.piglin, "piglin"),
+        (Types.dragon, "dragon"));
+
+    //CODEC block definition codec, maps to vanilla SkullBlock.CODEC
+    //Fields follow vanilla order: kind then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<SkullBlock, Types, BlockPropertiesUnit>(
+            TypeCodec.FieldOf("kind")
+                .ForGetter<SkullBlock, Types>(block => block.GetType()),
+            BlockCodecs.PropertiesField<SkullBlock>(),
+            (type, _) => new SkullBlock(BlockPath(type, false), type)));
+
+    //BlockPath vanilla registry path for a skull kind on the floor or wall
+    internal static string BlockPath(Types type, bool wall) => (type, wall) switch
+    {
+        (Types.skeleton, false) => "skeleton_skull",
+        (Types.skeleton, true) => "skeleton_wall_skull",
+        (Types.wither_skeleton, false) => "wither_skeleton_skull",
+        (Types.wither_skeleton, true) => "wither_skeleton_wall_skull",
+        (Types.player, false) => "player_head",
+        (Types.player, true) => "player_wall_head",
+        (Types.zombie, false) => "zombie_head",
+        (Types.zombie, true) => "zombie_wall_head",
+        (Types.creeper, false) => "creeper_head",
+        (Types.creeper, true) => "creeper_wall_head",
+        (Types.piglin, false) => "piglin_head",
+        (Types.piglin, true) => "piglin_wall_head",
+        (Types.dragon, false) => "dragon_head",
+        _ => "dragon_wall_head",
+    };
 
     //RotationProperty sixteen-way rotation, maps to vanilla BlockStateProperties.ROTATION_16
     public static readonly IntegerProperty RotationProperty = new("rotation", 0, 15);

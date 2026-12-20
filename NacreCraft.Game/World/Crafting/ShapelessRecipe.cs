@@ -23,7 +23,13 @@ public sealed class ShapelessRecipe : CraftingRecipe
     //Ingredients ingredient list
     public IReadOnlyList<Ingredient> Ingredients => _ingredients;
 
+    //Result result stack template
+    public ItemStack Result => _result;
+
     public override string Type => SerializerId;
+
+    //Placement every ingredient occupies one slot in order, maps to vanilla createPlacementInfo
+    public override PlacementInfo Placement => PlacementInfo.Create(_ingredients);
 
     public override bool Matches(CraftingInput input)
     {

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -18,6 +19,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Facing points away from the supporting block; the outline is a thin cloth plate on the support side
 public class WallBannerBlock : AbstractBannerBlock
 {
+    //CODEC block definition codec, maps to vanilla WallBannerBlock.CODEC
+    //Fields follow vanilla order: color then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WallBannerBlock, DyeColor, BlockPropertiesUnit>(
+            BlockCodecs.DyeColorCodec.FieldOf("color")
+                .ForGetter<WallBannerBlock, DyeColor>(block => block.GetColor()),
+            BlockCodecs.PropertiesField<WallBannerBlock>(),
+            (color, _) => new WallBannerBlock(color.Name + "_wall_banner", color)));
+
     //FacingProperty horizontal facing, maps to vanilla HorizontalDirectionalBlock.FACING
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
 

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -12,6 +13,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //A colored falling block (sand and red sand) that additionally plays ambient desert sand sounds
 public class SandBlock : ColoredFallingBlock
 {
+    //CODEC sand codec carrying the falling dust color, maps to vanilla SandBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<SandBlock, int, BlockPropertiesUnit>(
+            BlockCodecs.ColorRgbaCodec.FieldOf("falling_dust_color")
+                .ForGetter((SandBlock block) => block.DustColor),
+            BlockCodecs.PropertiesField<SandBlock>(),
+            (fallingDustColor, _) => new SandBlock("sand", fallingDustColor)));
+
     //Vanilla ambient idle sound id, maps to SoundEvents.SAND_IDLE
     private static readonly SoundEvent SandIdleSound = new(Identifier.WithDefaultNamespace("block.sand.idle"));
 

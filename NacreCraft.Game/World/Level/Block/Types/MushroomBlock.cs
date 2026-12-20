@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Data.WorldGen.Features;
 using NacreCraft.Game.World.Level.LevelGen.Features.Impl.Vegetation;
 using NacreCraft.Game.World.Level.LevelGen.Features.Impl.Trees;
@@ -18,6 +19,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //Grows on solid blocks in dim light, spreads slowly on random ticks, and bone meal grows the matching huge mushroom feature
 public class MushroomBlock : Blocks.VegetationBlock, BonemealableBlock
 {
+    //CODEC mushroom codec carrying the huge mushroom feature, maps to vanilla MushroomBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<MushroomBlock, ResourceKey<RegistryConfiguredFeature>, BlockPropertiesUnit>(
+            BlockCodecs.ConfiguredFeatureKeyCodec.FieldOf("feature")
+                .ForGetter((MushroomBlock block) => block.FeatureKey),
+            BlockCodecs.PropertiesField<MushroomBlock>(),
+            (feature, _) => new MushroomBlock("mushroom", feature)));
+
     //Shape small six pixel column, maps to vanilla SHAPE
     private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(6.0, 0.0, 6.0);
 
@@ -29,6 +38,7 @@ public class MushroomBlock : Blocks.VegetationBlock, BonemealableBlock
 
     private readonly string _name;
     private readonly bool _brown;
+    private readonly ResourceKey<RegistryConfiguredFeature>? _feature;
 
     public MushroomBlock(string name) : base(name)
     {
@@ -36,11 +46,19 @@ public class MushroomBlock : Blocks.VegetationBlock, BonemealableBlock
         _brown = name == "brown_mushroom";
     }
 
+    //MushroomBlock explicit feature constructor used by codec decoding, preserving arbitrary configured feature values
+    public MushroomBlock(string name, ResourceKey<RegistryConfiguredFeature> feature) : base(name)
+    {
+        _name = name;
+        _brown = name == "brown_mushroom" || feature == TreeFeatures.HugeBrownMushroom;
+        _feature = feature;
+    }
+
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 
     //FeatureKey huge mushroom configured feature grown by bone meal, maps to the vanilla feature passed at registration
-    private ResourceKey<RegistryConfiguredFeature> FeatureKey
-        => _brown ? TreeFeatures.HugeBrownMushroom : TreeFeatures.HugeRedMushroom;
+    public ResourceKey<RegistryConfiguredFeature> FeatureKey
+        => _feature ?? (_brown ? TreeFeatures.HugeBrownMushroom : TreeFeatures.HugeRedMushroom);
 
     //Mushrooms have no collision, take part in random ticks and are destroyed by pistons, maps to vanilla Properties
     public override bool HasCollision => false;

@@ -26,6 +26,19 @@ namespace NacreCraft.Game.World.Level.Block;
 //interaction rules are implemented here directly alongside the age-driven random tick weathering
 public class WeatheringCopperTrapDoorBlock : BlockBehaviour, SimpleWaterloggedBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperTrapDoorBlock.CODEC
+    //Fields follow vanilla order: block_set_type, weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of3<WeatheringCopperTrapDoorBlock, string, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.BlockSetTypeCodec.FieldOf("block_set_type")
+                .ForGetter<WeatheringCopperTrapDoorBlock, string>(block => block.GetBlockSetType()),
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperTrapDoorBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringCopperTrapDoorBlock>(),
+            (blockSetType, weatherState, _) =>
+                new WeatheringCopperTrapDoorBlock(CanonicalName(blockSetType, weatherState), blockSetType,
+                    weatherState)));
+
     public static readonly EnumProperty<NacreCraft.Registry.Enums.Direction> FacingProperty =
         BlockStateProperties.HorizontalFacing;
     public static readonly EnumProperty<Half> HalfProperty = BlockStateProperties.HalfProperty;
@@ -40,17 +53,25 @@ public class WeatheringCopperTrapDoorBlock : BlockBehaviour, SimpleWaterloggedBl
     private static readonly Vec3 CenterOfBlock = new(0.5, 0.5, 0.5);
 
     private readonly string _name;
+    private readonly string _blockSetType;
     private readonly WeatherState _weatherState;
 
     public WeatheringCopperTrapDoorBlock(string name) : this(name, WeatheringCopper.StateFromName(name)) { }
 
     public WeatheringCopperTrapDoorBlock(string name, WeatherState weatherState)
+        : this(name, BlockSetTypeFromName(name), weatherState) { }
+
+    public WeatheringCopperTrapDoorBlock(string name, string blockSetType, WeatherState weatherState)
     {
         _name = name;
+        _blockSetType = blockSetType;
         _weatherState = weatherState;
     }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //GetBlockSetType the block set type deciding trapdoor sounds and opening behavior, maps to vanilla TrapDoorBlock.getType
+    public string GetBlockSetType() => _blockSetType;
 
     //Copper trapdoors open by hand and need the correct tool to drop, maps to vanilla BlockSetType.COPPER
     public bool CanOpenByHand => true;
@@ -205,6 +226,26 @@ public class WeatheringCopperTrapDoorBlock : BlockBehaviour, SimpleWaterloggedBl
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //BlockSetTypeFromName infers the vanilla block set type from the registry name, copper trapdoors always use copper
+    private static string BlockSetTypeFromName(string name)
+    {
+        if (name.Contains("copper_trapdoor", StringComparison.Ordinal)) return "copper";
+        const string suffix = "_trapdoor";
+        return name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : "copper";
+    }
+
+    //CanonicalName recovers a registry path from the decoded block set type and oxidation stage
+    private static string CanonicalName(string blockSetType, WeatherState state)
+        => blockSetType != "copper"
+            ? blockSetType + "_trapdoor"
+            : state switch
+            {
+                WeatherState.Exposed => "exposed_copper_trapdoor",
+                WeatherState.Weathered => "weathered_copper_trapdoor",
+                WeatherState.Oxidized => "oxidized_copper_trapdoor",
+                _ => "copper_trapdoor",
+            };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

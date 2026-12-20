@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Items;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -6,6 +7,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Transparent glass carrying a dye color that tints beacon beams and hides faces against the same stained glass
 public class StainedGlassBlock : TransparentBlock, BeaconBeamBlock
 {
+    //CODEC block definition codec, maps to vanilla StainedGlassBlock.CODEC
+    //Fields follow vanilla order: color then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<StainedGlassBlock, DyeColor, BlockPropertiesUnit>(
+            BlockCodecs.DyeColorCodec.FieldOf("color")
+                .ForGetter<StainedGlassBlock, DyeColor>(block => block.GetColor()),
+            BlockCodecs.PropertiesField<StainedGlassBlock>(),
+            (color, _) => new StainedGlassBlock(color.Name + "_stained_glass", color)));
+
     private readonly DyeColor _color;
 
     public StainedGlassBlock(string name) : this(name, ColorFromName(name)) { }

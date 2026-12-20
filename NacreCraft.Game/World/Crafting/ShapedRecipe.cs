@@ -23,7 +23,24 @@ public sealed class ShapedRecipe : CraftingRecipe
     //Pattern the pattern
     public ShapedRecipePattern Pattern => _pattern;
 
+    //Result result stack template
+    public ItemStack Result => _result;
+
     public override string Type => SerializerId;
+
+    //Placement grid layout derived from the pattern, empty slots stay unfilled, maps to vanilla createPlacementInfo
+    public override PlacementInfo Placement
+    {
+        get
+        {
+            var optionals = new List<NacreCraft.Codec.Optional<Ingredient>>(_pattern.Ingredients.Count);
+            foreach (var ingredient in _pattern.Ingredients)
+                optionals.Add(ingredient is null
+                    ? NacreCraft.Codec.Optional<Ingredient>.Empty()
+                    : NacreCraft.Codec.Optional<Ingredient>.Of(ingredient));
+            return PlacementInfo.CreateFromOptionals(optionals);
+        }
+    }
 
     public override bool Matches(CraftingInput input) => _pattern.Matches(input);
 

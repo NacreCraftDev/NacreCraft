@@ -1,16 +1,20 @@
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Primitives;
 using NacreCraft.Registry;
-using MobEffect = NacreCraft.Game.World.Effect.MobEffect;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Inventory;
 
 //BeaconMenu beacon menu, maps to vanilla net.minecraft.world.inventory.BeaconMenu
 //One payment slot and three data slots (level, primary effect, secondary effect)
-//The effect registry lookup and the beacon effect validation are not ported, so effect selection stays disabled
 public sealed class BeaconMenu : AbstractContainerMenu
 {
     public const int PaymentSlotIndex = 0;
+    public const int DataLevels = 0;
+    public const int DataPrimary = 1;
+    public const int DataSecondary = 2;
 
     private readonly Container _beacon;
     private readonly ContainerData _beaconData;
@@ -38,15 +42,64 @@ public sealed class BeaconMenu : AbstractContainerMenu
 
     public ContainerLevelAccess Access { get; }
 
-    public int Levels => _beaconData.Get(0);
+    public int Levels => _beaconData.Get(DataLevels);
 
     public bool HasPayment => !_beacon.GetItem(0).IsEmpty();
 
-    public override bool StillValid(ServerPlayer player) => true;
+    public Holder<NacreCraft.Registry.MobEffect>? GetPrimaryEffect() => DecodeEffect(_beaconData.Get(DataPrimary));
 
-    //UpdateEffects effect selection, maps to vanilla updateEffects; the effect registry is not ported
-    public bool UpdateEffects(Holder<NacreCraft.Game.World.Effect.MobEffect>? primary,
-        Holder<NacreCraft.Game.World.Effect.MobEffect>? secondary) => false;
+    public Holder<NacreCraft.Registry.MobEffect>? GetSecondaryEffect() => DecodeEffect(_beaconData.Get(DataSecondary));
+
+    public override bool StillValid(ServerPlayer player)
+    {
+        if (Access == ContainerLevelAccess.Null) return true;
+        return Access.Evaluate((level, pos) =>
+        {
+            if (level.GetBlockEntity<BeaconBlockEntity>(pos) is not { } beacon) return false;
+            return beacon.StillValid(player);
+        }, true);
+    }
+
+    //EncodeEffect encodes an optional effect to the menu data slot, 0 means none, maps to vanilla encodeEffect
+    public static int EncodeEffect(Holder<NacreCraft.Registry.MobEffect>? effect)
+    {
+        if (effect is null) return 0;
+        var id = BuiltInRegistries.MOB_EFFECT.GetId(effect.Value);
+        return id < 0 ? 0 : id + 1;
+    }
+
+    //DecodeEffect decodes a menu data slot value back to an effect holder, maps to vanilla decodeEffect
+    public static Holder<NacreCraft.Registry.MobEffect>? DecodeEffect(int? id)
+    {
+        if (id is null) return null;
+        if (id.Value == 0) return null;
+        return BuiltInRegistries.MOB_EFFECT.Get(id.Value - 1);
+    }
+
+    //DecodePacketEffect decodes the raw registry id carried by ServerboundSetBeaconPacket
+    public static Holder<NacreCraft.Registry.MobEffect>? DecodePacketEffect(int? id)
+        => id is { } value && value >= 0 ? BuiltInRegistries.MOB_EFFECT.Get(value) : null;
+
+    //UpdateEffects validates and stores the chosen effects while consuming the payment, maps to vanilla updateEffects
+    public bool UpdateEffects(Holder<NacreCraft.Registry.MobEffect>? primary,
+        Holder<NacreCraft.Registry.MobEffect>? secondary)
+    {
+        if (!HasPayment) return false;
+        var levels = Levels;
+        if (!BeaconBlockEntity.ValidateEffects(primary, secondary, levels)) return false;
+        _beaconData.Set(DataPrimary, EncodeEffect(primary));
+        _beaconData.Set(DataSecondary, EncodeEffect(secondary));
+        _beacon.RemoveItem(0, 1);
+        Access.Execute((level, pos) => level.BlockEntityChanged(pos));
+        return true;
+    }
+
+    public override void Removed(ServerPlayer player)
+    {
+        base.Removed(player);
+        var stack = _beacon.RemoveItemNoUpdate(0);
+        if (!stack.IsEmpty()) player.Drop(stack, randomly: false, thrownFromHand: false);
+    }
 
     public override ItemStack QuickMoveStack(ServerPlayer player, int slotIndex)
     {
@@ -57,6 +110,19 @@ public sealed class BeaconMenu : AbstractContainerMenu
         if (slotIndex == PaymentSlotIndex)
         {
             if (!MoveItemStackTo(stack, 1, Slots.Count, true)) return ItemStack.Empty;
+        }
+        else if (!GetSlot(PaymentSlotIndex).HasItem() && GetSlot(PaymentSlotIndex).MayPlace(stack)
+                 && stack.GetCount() == 1)
+        {
+            if (!MoveItemStackTo(stack, 0, 1, false)) return ItemStack.Empty;
+        }
+        else if (slotIndex is >= 1 and < 28)
+        {
+            if (!MoveItemStackTo(stack, 28, Slots.Count, false)) return ItemStack.Empty;
+        }
+        else if (slotIndex >= 28 && slotIndex < Slots.Count)
+        {
+            if (!MoveItemStackTo(stack, 1, 28, false)) return ItemStack.Empty;
         }
         else if (!MoveItemStackTo(stack, 1, Slots.Count, false))
         {
@@ -98,7 +164,7 @@ public sealed class BeaconMenu : AbstractContainerMenu
 
         public void ClearContent() => _item = ItemStack.Empty;
 
-        public bool CanPlaceItem(int slot, ItemStack stack) => true;
+        public bool CanPlaceItem(int slot, ItemStack stack) => PaymentSlot.IsPaymentItem(stack);
 
         public void SetChanged() { }
     }
@@ -111,5 +177,16 @@ public sealed class BeaconMenu : AbstractContainerMenu
         }
 
         public override int GetMaxStackSize() => 1;
+
+        public override bool MayPlace(ItemStack stack) => IsPaymentItem(stack);
+
+        public static bool IsPaymentItem(ItemStack stack)
+        {
+            if (stack.IsEmpty()) return false;
+            if (stack.Is(ItemTags.BeaconPaymentItems)) return true;
+            //Fallback for environments where the datapack tags were not bound
+            var path = stack.GetItem().Id.Path;
+            return path is "netherite_ingot" or "emerald" or "diamond" or "gold_ingot" or "iron_ingot";
+        }
     }
 }

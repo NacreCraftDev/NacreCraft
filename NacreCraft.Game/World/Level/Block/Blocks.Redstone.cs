@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Phys.Collision;
@@ -24,22 +25,8 @@ namespace NacreCraft.Game.World.Level.Block;
 //Property names and value order always follow blocks.txt; a misplaced property shifts the global BlockState ids with it
 public static partial class Blocks
 {
-    //RedstoneBlock redstone block, a constant strength 15 signal source with no properties
-    public sealed class RedstoneBlock : BlockBehaviour
-    {
-        public override Identifier Id => Identifier.WithDefaultNamespace("redstone_block");
-        //Vanilla redstone block hardness 5 needs a pickaxe
-        public override float DestroySpeed => 5f;
-        public override bool RequiresCorrectToolForDrops => true;
-        public override bool IsSignalSource => true;
-
-        //A redstone block gives a full 15 in every direction, maps to vanilla getSignal
-        public override int GetSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction) => 15;
-
-        //A redstone block does not act as a direct signal source; the block's direct signal comes from the base, maps to vanilla not overriding getDirectSignal
-        public override int GetDirectSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
-            => 0;
-    }
+    //RedstoneBlock legacy nested redstone block shape was replaced by the full Types.PoweredBlock implementation
+    public static readonly PoweredBlock REDSTONE_BLOCK = new("redstone_block");
 
     //FaceAttachedHorizontalDirectionalBlock face-attached block base class shared by levers and buttons, maps to the vanilla class of the same name
     //FACE decides floor, ceiling or wall attachment; FACING is the horizontal facing and points away from the support when on a wall
@@ -187,13 +174,47 @@ public static partial class Blocks
     //ticksToStayPressed 20 ticks for stone and 30 for wood, given at registration
     public sealed class ButtonBlock : FaceAttachedHorizontalDirectionalBlock
     {
+        //CODEC block definition codec, maps to vanilla ButtonBlock.CODEC
+        //Fields follow vanilla order: block_set_type, ticks_to_stay_pressed then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of3<ButtonBlock, string, int, BlockPropertiesUnit>(
+                BlockCodecs.BlockSetTypeCodec.FieldOf("block_set_type")
+                    .ForGetter<ButtonBlock, string>(block => block.GetBlockSetType()),
+                BlockCodecs.IntRange(1, 1024).FieldOf("ticks_to_stay_pressed")
+                    .ForGetter<ButtonBlock, int>(block => block.TicksToStayPressed),
+                BlockCodecs.PropertiesField<ButtonBlock>(),
+                (blockSetType, ticksToStayPressed, _) =>
+                    new ButtonBlock(blockSetType + "_button", ticksToStayPressed, blockSetType)));
+
         private readonly string _name;
         private readonly int _ticksToStayPressed;
+        private readonly string _blockSetType;
 
         public ButtonBlock(string name, int ticksToStayPressed)
+            : this(name, ticksToStayPressed, BlockSetTypeFromName(name)) { }
+
+        public ButtonBlock(string name, int ticksToStayPressed, string blockSetType)
         {
             _name = name;
             _ticksToStayPressed = ticksToStayPressed;
+            _blockSetType = blockSetType;
+        }
+
+        //GetBlockSetType the block set type deciding button sounds and behavior, maps to vanilla ButtonBlock.type
+        public string GetBlockSetType() => _blockSetType;
+
+        //TicksToStayPressed how long the button stays pressed after triggering, maps to vanilla ButtonBlock.ticksToStayPressed
+        public int TicksToStayPressed => _ticksToStayPressed;
+
+        //BlockSetTypeFromName infers the vanilla block set type from the registry name
+        //Polished blackstone buttons reuse the stone set type in vanilla Blocks.java
+        private static string BlockSetTypeFromName(string name)
+        {
+            if (name == "polished_blackstone_button") return "stone";
+            const string suffix = "_button";
+            return name.EndsWith(suffix, StringComparison.Ordinal)
+                ? name[..^suffix.Length]
+                : "stone";
         }
 
         //Face-attached base plate, north is a thin block along Z from center to 16, maps to attachFace in vanilla makeShapes
@@ -580,9 +601,38 @@ public static partial class Blocks
     //PressurePlateBlock simple pressure plate, gives full output when stepped on, maps to vanilla PressurePlateBlock
     public sealed class PressurePlateBlock : BasePressurePlateBlock
     {
-        private readonly string _name;
+        //CODEC block definition codec, maps to vanilla PressurePlateBlock.CODEC
+        //Fields follow vanilla order: block_set_type then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<PressurePlateBlock, string, BlockPropertiesUnit>(
+                BlockCodecs.BlockSetTypeCodec.FieldOf("block_set_type")
+                    .ForGetter<PressurePlateBlock, string>(block => block.GetBlockSetType()),
+                BlockCodecs.PropertiesField<PressurePlateBlock>(),
+                (blockSetType, _) =>
+                    new PressurePlateBlock(blockSetType + "_pressure_plate", blockSetType)));
 
-        public PressurePlateBlock(string name) => _name = name;
+        private readonly string _name;
+        private readonly string _blockSetType;
+
+        public PressurePlateBlock(string name) : this(name, BlockSetTypeFromName(name)) { }
+
+        public PressurePlateBlock(string name, string blockSetType)
+        {
+            _name = name;
+            _blockSetType = blockSetType;
+        }
+
+        //GetBlockSetType the block set type deciding pressure plate sounds and sensitivity, maps to vanilla PressurePlateBlock.type
+        public string GetBlockSetType() => _blockSetType;
+
+        //BlockSetTypeFromName infers the vanilla block set type from the registry name
+        private static string BlockSetTypeFromName(string name)
+        {
+            const string suffix = "_pressure_plate";
+            return name.EndsWith(suffix, StringComparison.Ordinal)
+                ? name[..^suffix.Length]
+                : "stone";
+        }
 
         public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 
@@ -610,14 +660,47 @@ public static partial class Blocks
     //WeightedPressurePlateBlock weighted pressure plate, the signal rises linearly with entity count, maps to the vanilla class of the same name
     public sealed class WeightedPressurePlateBlock : BasePressurePlateBlock
     {
+        //CODEC block definition codec, maps to vanilla WeightedPressurePlateBlock.CODEC
+        //Fields follow vanilla order: max_weight, block_set_type then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of3<WeightedPressurePlateBlock, int, string, BlockPropertiesUnit>(
+                BlockCodecs.IntRange(1, 1024).FieldOf("max_weight")
+                    .ForGetter<WeightedPressurePlateBlock, int>(block => block.MaxWeight),
+                BlockCodecs.BlockSetTypeCodec.FieldOf("block_set_type")
+                    .ForGetter<WeightedPressurePlateBlock, string>(block => block.GetBlockSetType()),
+                BlockCodecs.PropertiesField<WeightedPressurePlateBlock>(),
+                (maxWeight, blockSetType, _) => new WeightedPressurePlateBlock(
+                    CanonicalName(maxWeight, blockSetType), maxWeight, blockSetType)));
+
         private readonly string _name;
         private readonly int _maxWeight;
+        private readonly string _blockSetType;
 
         public WeightedPressurePlateBlock(string name, int maxWeight)
+            : this(name, maxWeight, BlockSetTypeFromName(name)) { }
+
+        public WeightedPressurePlateBlock(string name, int maxWeight, string blockSetType)
         {
             _name = name;
             _maxWeight = maxWeight;
+            _blockSetType = blockSetType;
         }
+
+        //MaxWeight entity count giving full output, maps to vanilla WeightedPressurePlateBlock.maxWeight
+        public int MaxWeight => _maxWeight;
+
+        //GetBlockSetType the block set type deciding weighted plate sounds and sensitivity, maps to vanilla WeightedPressurePlateBlock.type
+        public string GetBlockSetType() => _blockSetType;
+
+        //BlockSetTypeFromName infers the vanilla block set type from the registry name
+        private static string BlockSetTypeFromName(string name)
+            => name.StartsWith("heavy_weighted", StringComparison.Ordinal) ? "iron" : "gold";
+
+        //CanonicalName recovers a registry path from the decoded weight and block set type
+        private static string CanonicalName(int maxWeight, string blockSetType)
+            => blockSetType == "gold" || (blockSetType != "iron" && maxWeight <= 15)
+                ? "light_weighted_pressure_plate"
+                : "heavy_weighted_pressure_plate";
 
         public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 
@@ -1087,7 +1170,6 @@ public static partial class Blocks
         }
     }
 
-    public static readonly RedstoneBlock REDSTONE_BLOCK = new();
     public static readonly RepeaterBlock REPEATER = new();
     public static readonly ComparatorBlock COMPARATOR = new();
     public static readonly LeverBlock LEVER = new();

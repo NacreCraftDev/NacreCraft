@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Phys.Collision;
@@ -6,6 +7,7 @@ using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -14,6 +16,14 @@ namespace NacreCraft.Game.World.Level.Block;
 public class FlowerBlock : Blocks.VegetationBlock, SuspiciousEffectHolder
 {
     private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(6.0, 0.0, 10.0);
+
+    //CODEC block type codec carrying the suspicious stew effects, maps to vanilla FlowerBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<FlowerBlock, SuspiciousStewEffects, BlockPropertiesUnit>(
+            SuspiciousStewEffects.Codec.FieldOf("suspicious_stew_effects")
+                .ForGetter<FlowerBlock, SuspiciousStewEffects>(b => b.GetSuspiciousEffects()),
+            BlockCodecs.PropertiesField<FlowerBlock>(),
+            (effects, _) => new FlowerBlock("flower", effects)));
 
     private readonly string _name;
     private readonly SuspiciousStewEffects? _explicitEffects;

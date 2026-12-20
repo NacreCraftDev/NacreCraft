@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Data.WorldGen.Features;
 using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.LevelGen.Features;
@@ -24,6 +25,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //bone meal advances it immediately. The tree grower mapping mirrors the vanilla TreeGrower definitions by sapling name
 public class SaplingBlock : Blocks.VegetationBlock, BonemealableBlock
 {
+    //CODEC sapling codec carrying the tree grower, maps to vanilla SaplingBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<SaplingBlock, string, BlockPropertiesUnit>(
+            BlockCodecs.TreeGrowerCodec.FieldOf("tree")
+                .ForGetter((SaplingBlock block) => block.TreeGrowerName),
+            BlockCodecs.PropertiesField<SaplingBlock>(),
+            (tree, _) => new SaplingBlock(tree + "_sapling")));
+
     //StageProperty sapling stage 0-1, maps to vanilla STAGE (BlockStateProperties.STAGE)
     public static readonly IntegerProperty StageProperty = BlockStateProperties.Stage;
 
@@ -43,6 +52,20 @@ public class SaplingBlock : Blocks.VegetationBlock, BonemealableBlock
     }
 
     public override Identifier Id => Identifier.WithDefaultNamespace(Name);
+
+    //TreeGrowerName the tree grower resolver name derived from the sapling registry path, maps to vanilla treeGrower field
+    public string TreeGrowerName
+    {
+        get
+        {
+            if (Name == "mangrove_propagule") return "mangrove";
+            if (Name.EndsWith("_sapling", StringComparison.Ordinal))
+                return Name[..^"_sapling".Length];
+            if (Name.EndsWith("_propagule", StringComparison.Ordinal))
+                return Name[..^"_propagule".Length];
+            return Name;
+        }
+    }
 
     //Properties states follow stage in blocks.txt
     public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>

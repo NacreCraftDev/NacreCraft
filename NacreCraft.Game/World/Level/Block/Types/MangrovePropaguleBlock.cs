@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -16,6 +17,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //grounded propagules grow a mangrove tree like a sapling
 public class MangrovePropaguleBlock : SaplingBlock, SimpleWaterloggedBlock
 {
+    //CODEC mangrove propagule codec carrying the tree grower, maps to vanilla MangrovePropaguleBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<MangrovePropaguleBlock, string, BlockPropertiesUnit>(
+            BlockCodecs.TreeGrowerCodec.FieldOf("tree")
+                .ForGetter((MangrovePropaguleBlock block) => block.TreeGrowerName),
+            BlockCodecs.PropertiesField<MangrovePropaguleBlock>(),
+            (tree, _) => new MangrovePropaguleBlock(tree == "mangrove" ? "mangrove_propagule" : tree + "_propagule")));
+
     //MaxAge fully grown hanging propagule age, maps to vanilla MAX_AGE
     public const int MaxAge = 4;
 

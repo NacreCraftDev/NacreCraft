@@ -121,7 +121,7 @@ public class TraderLlama : Animal, Leashable
         else
             _despawnDelay--;
         if (_despawnDelay > 0) return;
-        DropLeash();
+        ((Leashable)this).DropLeash();
         Discard();
     }
 

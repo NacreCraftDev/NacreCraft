@@ -26,4 +26,7 @@ public interface IItemBehaviour
 
     //ReleaseUsing handles an early release, returns whether the use action was consumed, maps to vanilla releaseUsing
     bool ReleaseUsing(ServerLevel level, Player player, ItemStack stack, int remainingTicks) => false;
+
+    //OnUseTick runs while the use action is held, maps to vanilla Item.onUseTick
+    void OnUseTick(ServerLevel level, LivingEntity user, ItemStack stack, int remainingTicks) { }
 }

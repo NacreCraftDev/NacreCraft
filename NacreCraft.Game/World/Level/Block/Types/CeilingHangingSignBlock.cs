@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Material;
@@ -20,6 +21,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Attached means it joins the middle of another hanging sign above; rotation is a sixteen-way segment value
 public class CeilingHangingSignBlock : SignBlock, HangingSignBlock
 {
+    //CODEC block definition codec, maps to vanilla CeilingHangingSignBlock.CODEC
+    //Fields follow vanilla order: wood_type then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<CeilingHangingSignBlock, WoodType, BlockPropertiesUnit>(
+            BlockCodecs.WoodTypeCodec.FieldOf("wood_type")
+                .ForGetter<CeilingHangingSignBlock, WoodType>(block => block.Type()),
+            BlockCodecs.PropertiesField<CeilingHangingSignBlock>(),
+            (woodType, _) => new CeilingHangingSignBlock(woodType.Name + "_hanging_sign", woodType)));
+
     //RotationProperty sixteen-way rotation, maps to vanilla CeilingHangingSignBlock.ROTATION
     public static readonly IntegerProperty RotationProperty = SignBlock.Rotation16;
     public static readonly BooleanProperty AttachedProperty = BlockStateProperties.Attached;

@@ -1,5 +1,7 @@
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Inventory;
+using NacreCraft.Game.World.Crafting;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -61,9 +63,8 @@ public class CrafterBlock : BaseEntityBlock
     public override bool HasAnalogOutputSignal => true;
 
     //GetAnalogOutputSignal comparator reads the crafter's stored signal, maps to vanilla getAnalogOutputSignal
-    //NC has no CrafterBlockEntity yet, so no signal is stored and zero is returned
     public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
-        => 0;
+        => level.GetBlockEntity<CrafterBlockEntity>(pos)?.GetRedstoneSignal() ?? 0;
 
     //NeighborChanged schedules a craft on the rising edge and clears triggered/crafting on the falling edge, maps to vanilla neighborChanged
     public override void NeighborChanged(ServerLevel level, BlockPos pos, BlockState state,
@@ -75,11 +76,13 @@ public class CrafterBlock : BaseEntityBlock
         {
             level.ScheduleTick(pos, this, CraftingTickDelay);
             level.SetBlock(pos, state.SetValue(TriggeredProperty, true), 2);
+            level.GetBlockEntity<CrafterBlockEntity>(pos)?.SetTriggered(true);
         }
         else if (!shouldTrigger && isTriggered)
         {
             level.SetBlock(pos,
                 state.SetValue(TriggeredProperty, false).SetValue(CraftingProperty, false), 2);
+            level.GetBlockEntity<CrafterBlockEntity>(pos)?.SetTriggered(false);
         }
     }
 
@@ -87,8 +90,8 @@ public class CrafterBlock : BaseEntityBlock
     public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
         => DispenseFrom(state, level, pos);
 
-    //NewBlockEntity NC has no CrafterBlockEntity yet; the 3x3 container, recipe matching and slot disabling are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the crafter block entity holding the 3x3 grid and slot states, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new CrafterBlockEntity(pos);
 
     //GetStateForPlacement computes orientation from the player's looking and horizontal directions, maps to vanilla getStateForPlacement
     public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
@@ -130,8 +133,67 @@ public class CrafterBlock : BaseEntityBlock
     }
 
     //DispenseFrom crafts the current 3x3 grid and dispenses the result, maps to vanilla dispenseFrom
-    //NC has no CrafterBlockEntity yet, so there is no grid or recipe lookup to run here
-    protected virtual void DispenseFrom(BlockState state, ServerLevel level, BlockPos pos) { }
+    protected virtual void DispenseFrom(BlockState state, ServerLevel level, BlockPos pos)
+    {
+        if (level.GetBlockEntity<CrafterBlockEntity>(pos) is not { } crafter) return;
+        var input = ((CraftingContainer)crafter).AsCraftInput();
+        var recipe = RecipeManager.Active?.FindCraftingRecipe(input);
+        if (recipe?.Value is not CraftingRecipe crafting)
+        {
+            level.LevelEvent(1050, pos, 0);
+            return;
+        }
+        var result = crafting.Assemble(input);
+        if (result.IsEmpty())
+        {
+            level.LevelEvent(1050, pos, 0);
+            return;
+        }
+        crafter.SetCraftingTicksRemaining(6);
+        level.SetBlock(pos, state.SetValue(CraftingProperty, true), 2);
+        var front = StructureJigsaw.FrontOf(state.GetValue(OrientationProperty));
+        DispenseItem(level, pos, result, front);
+        for (var i = 0; i < CrafterBlockEntity.ContainerSize; i++)
+            if (!crafter.GetItem(i).IsEmpty())
+                crafter.RemoveItem(i, 1);
+        crafter.SetChanged();
+        level.LevelEvent(1049, pos, 0);
+        level.LevelEvent(2010, pos, front.Id3D);
+    }
+
+    //DispenseItem inserts the crafted stack into the container in front, dropping any remainder as an item entity
+    private static void DispenseItem(ServerLevel level, BlockPos pos, ItemStack result, Direction direction)
+    {
+        var remaining = result.Copy();
+        var targetPos = pos.Offset(direction);
+        if (level.GetBlockEntity<BlockEntity>(targetPos) is Container target)
+        {
+            for (var i = 0; i < target.Size && !remaining.IsEmpty(); i++)
+            {
+                var existing = target.GetItem(i);
+                if (!existing.IsEmpty() && existing.IsSameItemAndComponentsAs(remaining)
+                    && existing.GetCount() < existing.GetMaxStackSize())
+                {
+                    var add = Math.Min(existing.GetMaxStackSize() - existing.GetCount(), remaining.GetCount());
+                    target.SetItem(i, existing.CopyWithCount(existing.GetCount() + add));
+                    remaining.Shrink(add);
+                }
+            }
+            for (var i = 0; i < target.Size && !remaining.IsEmpty(); i++)
+            {
+                if (!target.GetItem(i).IsEmpty() || !target.CanPlaceItem(i, remaining)) continue;
+                var add = Math.Min(remaining.GetMaxStackSize(), remaining.GetCount());
+                target.SetItem(i, remaining.CopyWithCount(add));
+                remaining.Shrink(add);
+            }
+        }
+        if (remaining.IsEmpty()) return;
+        var center = new Vec3(pos.X + 0.5 + direction.StepX * 0.7, pos.Y + 0.5, pos.Z + 0.5 + direction.StepZ * 0.7);
+        var drop = new ItemEntity(EntityTypes.ITEM, center.X, center.Y, center.Z, remaining);
+        drop.SetPickUpDelay(6);
+        drop.Velocity = new Vec3(direction.StepX * 0.2, 0.1, direction.StepZ * 0.2);
+        level.AddEntity(drop);
+    }
 
     //Rotate turns the orientation with the structure rotation, maps to vanilla rotate
     public virtual BlockState Rotate(BlockState state, StructureRotation rotation)

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -10,6 +11,7 @@ using NacreCraft.Storage.Ticks;
 using NacreCraft.Storage.Updates;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -218,6 +220,22 @@ public static partial class Blocks
     //It counts as taut (attached) only when both ends connect to hooks; an entity stepping on the line sets powered and notifies the hooks
     public sealed class TripWireBlock : BlockBehaviour
     {
+        //HookCodec block reference codec for the hook field, maps to vanilla BuiltInRegistries.BLOCK.byNameCodec
+        private static readonly Codec<RegBlock> HookCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap<RegBlock>(
+            key => BuiltInRegistries.BLOCK.ContainsKey(key.Identifier)
+                ? DataResult<RegBlock>.Success(BuiltInRegistries.BLOCK.GetValue(key.Identifier)!)
+                : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+            block => ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+        //CODEC block definition codec, maps to vanilla TripWireBlock.CODEC
+        //Fields follow vanilla order: hook then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<TripWireBlock, RegBlock, BlockPropertiesUnit>(
+                HookCodec.FieldOf("hook")
+                    .ForGetter<TripWireBlock, RegBlock>(block => block.Hook),
+                BlockCodecs.PropertiesField<TripWireBlock>(),
+                (hook, _) => new TripWireBlock(hook)));
+
         //Recheck interval while stepped on, maps to vanilla RECHECK_PERIOD
         private const int RecheckPeriod = 10;
 
@@ -228,6 +246,15 @@ public static partial class Blocks
         //Entity detection boxes corresponding one to one with the two shapes, pixels converted to blocks, maps to the shape bounding boxes used in vanilla checkPressed
         private static readonly AABB AttachedBox = new(0.0, 1 / 16.0, 0.0, 1.0, 2.5 / 16.0, 1.0);
         private static readonly AABB DroppedBox = new(0.0, 0.0, 0.0, 1.0, 0.5, 1.0);
+
+        private readonly RegBlock? _hook;
+
+        public TripWireBlock() { }
+
+        public TripWireBlock(RegBlock hook) => _hook = hook;
+
+        //Hook block paired with this wire, defaults to the registered tripwire hook block, maps to vanilla TripWireBlock.hook
+        public RegBlock Hook => _hook ?? (RegBlock)Blocks.GetBlock("tripwire_hook");
 
         public override Identifier Id => Identifier.WithDefaultNamespace("tripwire");
 

@@ -84,6 +84,11 @@ public abstract class LayerLightSectionStorage<TSelf> where TSelf : DataLayerSto
     public DataLayer? GetDataLayerData(long sectionNode)
         => QueuedSections.TryGetValue(sectionNode, out var layer) ? layer : GetDataLayer(sectionNode, false);
 
+    //FindDataLayerBySectionY locates a visible layer with the requested Y coordinate for the compact debug accessor
+    public DataLayer? FindDataLayerBySectionY(int sectionY)
+        => VisibleSectionData.FindLayer(node => SectionPos.GetY(node) == sectionY)
+           ?? UpdatingSectionData.FindLayer(node => SectionPos.GetY(node) == sectionY);
+
     protected internal int GetStoredLevel(long blockNode)
     {
         var sectionNode = SectionPos.BlockToSection(blockNode);

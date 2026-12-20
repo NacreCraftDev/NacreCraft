@@ -15,8 +15,11 @@ public abstract class AbstractCookingRecipe : SingleItemRecipe
         CookingTime = cookingTime;
     }
 
-    //Category recipe book category, values food/blocks/misc, only used at the recipe book stage, stored as a raw string for now
+    //Category recipe book category, values food/blocks/misc, maps to CraftingBookCategory
     public string Category { get; }
+
+    //RecipeBookCategory recipe book tab for this cooking recipe
+    public override RecipeBookCategory RecipeBookCategory => RecipeBookCategories.ForCooking(Type, Category);
 
     //Experience experience granted per output
     public float Experience { get; }

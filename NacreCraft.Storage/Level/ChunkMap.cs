@@ -25,6 +25,9 @@ public sealed class ChunkMap
     //Distance, the distance manager; the 3.3 BFS propagation lands ticket levels on holders through it
     public DistanceManager Distance { get; }
 
+    //PlayerMap, per-player state of this chunk map, maps to vanilla ChunkMap.playerMap
+    public PlayerMap PlayerMap { get; } = new();
+
     public ChunkMap(int viewDistance)
     {
         //View distance lower bound 3, upper bound 32, aligning with vanilla server-view-distance
@@ -44,6 +47,10 @@ public sealed class ChunkMap
 
     //GetHolder gets a holder without creating one, maps to vanilla getUpdatingChunkIfPresent
     public ChunkHolder? GetHolder(long packedPos) => _chunks.GetValueOrDefault(packedPos);
+
+    //GetChunkQueueLevel returns the holder's ticket level, or MAX_LEVEL when absent, maps to vanilla getChunkQueueLevel
+    public int GetChunkQueueLevel(long packedPos)
+        => GetHolder(packedPos)?.TicketLevel ?? ChunkHolder.MaxLevel;
 
     //GetOrCreateHolder gets or creates a holder, maps to vanilla getOrCreateHolder
     public ChunkHolder GetOrCreateHolder(ChunkPos pos)

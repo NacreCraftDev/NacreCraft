@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -5,6 +6,7 @@ using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -12,6 +14,21 @@ namespace NacreCraft.Game.World.Level.Block;
 //A waterloggable fan attached to a sturdy side face that dies into its dead wall fan variant keeping its facing
 public class CoralWallFanBlock : BaseCoralWallFanBlock
 {
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the dead coral wall fan block, maps to vanilla CoralWallFanBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<CoralWallFanBlock, RegBlock, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("dead").ForGetter<CoralWallFanBlock, RegBlock>(b => b.DeadBlock),
+            BlockCodecs.PropertiesField<CoralWallFanBlock>(),
+            (dead, _) => new CoralWallFanBlock("coral_wall_fan", dead)));
+
     private readonly string _deadBlockPath;
     private readonly NacreCraft.Registry.Block? _deadBlock;
 

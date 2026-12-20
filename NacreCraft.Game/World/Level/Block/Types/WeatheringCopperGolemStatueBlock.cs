@@ -15,6 +15,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Inherits the pose, waterlogging, comparator output and rotation behavior from CopperGolemStatueBlock
 public class WeatheringCopperGolemStatueBlock : CopperGolemStatueBlock, WeatheringCopper
 {
+    //CODEC block definition codec, maps to vanilla WeatheringCopperGolemStatueBlock.CODEC
+    //Fields follow vanilla order: weathering_state then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WeatheringCopperGolemStatueBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<WeatheringCopperGolemStatueBlock, WeatherState>(block => block.GetAge()),
+            BlockCodecs.PropertiesField<WeatheringCopperGolemStatueBlock>(),
+            (weatherState, _) => new WeatheringCopperGolemStatueBlock(CanonicalName(weatherState), weatherState)));
+
     private readonly WeatherState _weatherState;
 
     public WeatheringCopperGolemStatueBlock(string name) : base(name)
@@ -61,6 +70,15 @@ public class WeatheringCopperGolemStatueBlock : CopperGolemStatueBlock, Weatheri
 
     //GetAge the configured oxidation stage, maps to vanilla getAge
     public WeatherState GetAge() => _weatherState;
+
+    //CanonicalName recovers the vanilla registry path implied by the oxidation stage for decode
+    private static string CanonicalName(WeatherState state) => state switch
+    {
+        WeatherState.Exposed => "exposed_copper_golem_statue",
+        WeatherState.Weathered => "weathered_copper_golem_statue",
+        WeatherState.Oxidized => "oxidized_copper_golem_statue",
+        _ => "copper_golem_statue",
+    };
 
     //GetNext the next oxidation state with copied properties, maps to vanilla getNext
     public Optional<BlockState> GetNext(BlockState state) => WeatheringCopper.NextState(state);

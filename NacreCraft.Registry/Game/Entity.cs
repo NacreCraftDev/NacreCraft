@@ -292,8 +292,8 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     //SetLeashedTo attaches a leash holder, maps to vanilla setLeashedTo
     public void SetLeashedTo(Entity holder, bool synchronize = true) => _leashHolder = holder;
 
-    //DropLeash removes the leash holder, maps to vanilla dropLeash
-    public void DropLeash() => _leashHolder = null;
+    //ClearLeashHolder clears the raw leash holder field; the Game layer Leashable.DropLeash owns item drops and hooks
+    public void ClearLeashHolder() => _leashHolder = null;
 
     //AddDeltaMovement adds to the velocity, maps to vanilla addDeltaMovement
     public void AddDeltaMovement(Vec3 delta) => Velocity = Velocity.Add(delta);
@@ -474,6 +474,22 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     //Vanilla reads it from the entity type tag set, which is not loaded yet, so subclasses override as needed
     public virtual bool DampensVibrations() => false;
 
+    //CustomName player/name-tag assigned display name, null means the default type name, maps to vanilla Entity.customName
+    //Stored as a plain string because the Registry layer cannot reference the Chat component types
+    public string? CustomName { get; private set; }
+
+    //CustomNameVisible whether the custom name renders above the entity, maps to vanilla Entity.customNameVisible
+    public bool CustomNameVisible { get; set; }
+
+    //HasCustomName whether a custom name is assigned, maps to vanilla Entity.hasCustomName
+    public bool HasCustomName => CustomName is not null;
+
+    //SetCustomName assigns the custom name, maps to vanilla Entity.setCustomName
+    public void SetCustomName(string? name) => CustomName = string.IsNullOrEmpty(name) ? null : name;
+
+    //GetDisplayName returns the custom name when present, falling back to the type id path, maps to vanilla Entity.getDisplayName
+    public string GetDisplayName() => CustomName ?? (Type?.Id.Path ?? Id.Path);
+
     //Died death event, hooked up by the level when the entity joins, for the server to broadcast the death effect and remove the entity
     //Raised by LivingEntity once its health reaches zero
     public event Action<Entity>? Died;
@@ -499,6 +515,8 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
         tag.PutBoolean("OnGround", OnGround);
         //Tags are base behavior and are written only when non-empty, matching vanilla saveWithoutId's handling of Tags
         if (_tags.Count > 0) tag.Put(TagsTag, StringList(_tags));
+        if (CustomName is not null) tag.PutString("CustomName", CustomName);
+        if (CustomNameVisible) tag.PutBoolean("CustomNameVisible", true);
         AddAdditionalSaveData(tag);
     }
 
@@ -521,6 +539,8 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
         if (tag.GetList(TagsTag) is { } tagList)
             for (var i = 0; i < tagList.Count; i++)
                 if (tagList.GetString(i) is { } entry) _tags.Add(entry.Value);
+        SetCustomName(tag.GetString("CustomName")?.Value);
+        CustomNameVisible = tag.GetBooleanOr("CustomNameVisible", false);
         ReadAdditionalSaveData(tag);
     }
 

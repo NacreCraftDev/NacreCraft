@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
@@ -18,6 +19,20 @@ namespace NacreCraft.Game.World.Level.Block;
 //A directional container block; opening it shows the shulker box menu and its lid animation moves entities in the way
 public class ShulkerBoxBlock : BaseEntityBlock
 {
+    //CODEC block definition codec, maps to vanilla ShulkerBoxBlock.CODEC
+    //Fields follow vanilla order: optional color then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<ShulkerBoxBlock, Optional<DyeColor>, BlockPropertiesUnit>(
+            BlockCodecs.DyeColorCodec.OptionalFieldOf("color")
+                .ForGetter<ShulkerBoxBlock, Optional<DyeColor>>(block =>
+                    Optional<DyeColor>.OfNullable(block.GetColor())),
+            BlockCodecs.PropertiesField<ShulkerBoxBlock>(),
+            (color, _) =>
+            {
+                DyeColor? dye = color.IsPresent ? color.Get() : null;
+                return new ShulkerBoxBlock(dye is null ? "shulker_box" : dye.Name + "_shulker_box", dye);
+            }));
+
     private readonly string _name;
     private readonly DyeColor? _color;
 

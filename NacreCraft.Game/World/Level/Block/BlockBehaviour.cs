@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
@@ -494,6 +495,10 @@ public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBe
 
     //RandomTick random tick callback, only called for blocks with RandomTicks true, sampled by randomTickSpeed
     public virtual void RandomTick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random) { }
+
+    //Codec block definition codec for this block class, maps to vanilla BlockBehaviour.codec
+    //Stock classes use the generated simple codec; custom classes resolve the static CODEC they declare
+    public virtual MapCodec<NacreCraft.Registry.Block> Codec() => BlockTypes.CodecFor(this);
 
     //BuildStateDefinition builds the state definition from Properties
     private BlockStateDefinition BuildStateDefinition()

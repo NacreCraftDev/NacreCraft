@@ -696,7 +696,7 @@ public static class DebugCommand
         return 1;
     }
 
-    //InteractEntity triggers a right-click on an entity; this project has no interact behavior, so it plays the swing animation like vanilla
+    //InteractEntity triggers a right-click on an entity through the full interaction dispatch and animation path
     private static int InteractEntity(CommandContext<CommandSourceStack> context)
     {
         var (source, fake) = RequireFakePlayer(context);

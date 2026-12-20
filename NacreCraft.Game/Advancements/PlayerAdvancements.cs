@@ -14,6 +14,12 @@ public sealed class PlayerAdvancements
     //Completed fires once when an advancement first becomes done
     public event Action<Advancement>? Completed;
 
+    //SelectedTab last opened advancement tab reported by the client
+    public Identifier? SelectedTab { get; private set; }
+
+    //SetSelectedTab records the opened advancement tab, maps to vanilla PlayerAdvancements.setSelectedTab
+    public void SetSelectedTab(Identifier tab) => SelectedTab = tab;
+
     //Register starts listening for an advancement's criteria, maps to PlayerAdvancements.registerListeners
     public void Register(Advancement advancement)
     {

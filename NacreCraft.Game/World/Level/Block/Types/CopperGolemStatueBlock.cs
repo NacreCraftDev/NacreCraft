@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
@@ -42,6 +43,14 @@ public class CopperGolemStatueBlock : BlockBehaviour, SimpleWaterloggedBlock
 
     //StatueShape a ten-pixel square column fourteen pixels tall, maps to vanilla Block.column(10, 0, 14)
     private static readonly VoxelShape StatueShape = NacreCraft.Registry.Block.Column(10.0, 0.0, 14.0);
+
+    //CODEC block type codec carrying the oxidation stage, maps to vanilla CopperGolemStatueBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<CopperGolemStatueBlock, WeatherState, BlockPropertiesUnit>(
+            BlockCodecs.WeatherStateCodec.FieldOf("weathering_state")
+                .ForGetter<CopperGolemStatueBlock, WeatherState>(b => b.GetWeatheringState()),
+            BlockCodecs.PropertiesField<CopperGolemStatueBlock>(),
+            (weatherState, _) => new CopperGolemStatueBlock("copper_golem_statue", weatherState)));
 
     private readonly string _name;
     private readonly WeatherState _weatherState;

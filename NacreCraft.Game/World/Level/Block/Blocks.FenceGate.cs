@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -42,6 +43,16 @@ public static partial class Blocks
 
     public sealed class FenceGateBlock : BlockBehaviour
     {
+        //CODEC block definition codec, maps to vanilla FenceGateBlock.CODEC
+        //Fields follow vanilla order: wood_type then properties
+        public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+            RecordCodecBuilder.Of2<FenceGateBlock, WoodType, BlockPropertiesUnit>(
+                BlockCodecs.WoodTypeCodec.FieldOf("wood_type")
+                    .ForGetter<FenceGateBlock, WoodType>(block => block.GetWoodType()),
+                BlockCodecs.PropertiesField<FenceGateBlock>(),
+                (woodType, _) => new FenceGateBlock(woodType.Name + "_fence_gate",
+                    BlockSetFromWoodType(woodType), woodType)));
+
         //GateShapes gate panel shapes, sixteen by sixteen by four, maps to vanilla SHAPES
         private static readonly Dictionary<Direction.Axis, VoxelShape> GateShapes =
             NacreCraft.Primitives.Phys.Shapes.RotateHorizontalAxis(NacreCraft.Registry.Block.Cube(16.0, 16.0, 4.0));
@@ -70,14 +81,39 @@ public static partial class Blocks
             MapValues(GateOcclusion, shape => shape.Move(0.0, -0.1875, 0.0).Optimize());
 
         private readonly string _name;
+        private readonly WoodType _woodType;
         private readonly SoundEvent _openSound;
         private readonly SoundEvent _closeSound;
 
         public FenceGateBlock(string name, BlockSet wood)
+            : this(name, wood, WoodTypeFromName(name)) { }
+
+        public FenceGateBlock(string name, BlockSet wood, WoodType woodType)
         {
             _name = name;
+            _woodType = woodType;
             (_openSound, _closeSound) = SoundsOf(wood);
         }
+
+        //GetWoodType the wood type deciding fence gate sounds, maps to vanilla FenceGateBlock.type
+        public WoodType GetWoodType() => _woodType;
+
+        //WoodTypeFromName infers the vanilla wood type from the registry name
+        private static WoodType WoodTypeFromName(string name)
+        {
+            const string suffix = "_fence_gate";
+            var prefix = name.EndsWith(suffix, StringComparison.Ordinal) ? name[..^suffix.Length] : name;
+            return WoodType.ByNameOrNull(prefix) ?? WoodType.OAK;
+        }
+
+        //BlockSetFromWoodType maps a vanilla wood type to the coarse NC sound tier
+        private static BlockSet BlockSetFromWoodType(WoodType woodType) => woodType.Name switch
+        {
+            "cherry" => BlockSet.Cherry,
+            "bamboo" => BlockSet.Bamboo,
+            "crimson" or "warped" => BlockSet.NetherWood,
+            _ => BlockSet.Wood,
+        };
 
         public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 

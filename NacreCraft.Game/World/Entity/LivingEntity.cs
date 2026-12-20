@@ -4,6 +4,8 @@ using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Game.World.Items.Equipment;
 using NacreCraft.Game.World.Loot;
 using NacreCraft.Game.World.Waypoints;
 using NacreCraft.Nbt;
@@ -17,6 +19,7 @@ using LootTable = NacreCraft.Game.World.Loot.LootTable;
 using AttributeMap = NacreCraft.Registry.EntityAttribute.AttributeMap;
 using AttributeSupplier = NacreCraft.Registry.EntityAttribute.AttributeSupplier;
 using AttributeDef = NacreCraft.Registry.EntityAttribute.Attribute;
+using AttributeModifier = NacreCraft.Registry.EntityAttribute.AttributeModifier;
 using EntityAttributes = NacreCraft.Registry.EntityAttribute.Attributes;
 using GameMobEffect = NacreCraft.Game.World.Effect.MobEffect;
 
@@ -44,7 +47,19 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     public override AttributeMap? Attributes => _attributes;
 
     //SetAttributes installs the attribute map for this type, maps to vanilla createAttributes
-    protected void SetAttributes(AttributeMap map) => _attributes = map;
+    protected void SetAttributes(AttributeMap map)
+    {
+        _attributes = map;
+        //Equipment installed before the attribute table was swapped still has to contribute its modifiers
+        if (_equipment is null) return;
+        foreach (var slot in EquipmentModifierSlots)
+        {
+            var stack = _equipment.Get(slot);
+            if (!stack.IsEmpty()) ApplyItemModifiers(slot, stack);
+        }
+    }
+
+    private static readonly EquipmentSlot[] EquipmentModifierSlots = Enum.GetValues<EquipmentSlot>();
 
     //GetAttributeValue gets the attribute's final value, maps to vanilla getAttributeValue
     public double GetAttributeValue(AttributeDef attribute) => _attributes.GetValue(attribute);
@@ -322,7 +337,55 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     public ItemStack GetItemBySlot(EquipmentSlot slot) => Equipment.Get(slot);
 
     //SetItemSlot writes the slot, maps to vanilla setItemSlot
-    public void SetItemSlot(EquipmentSlot slot, ItemStack stack) => Equipment.Set(slot, stack);
+    public void SetItemSlot(EquipmentSlot slot, ItemStack stack)
+    {
+        var previous = Equipment.Get(slot);
+        if (ReferenceEquals(previous, stack)
+            && (previous.IsEmpty() == stack.IsEmpty()
+                && (previous.IsEmpty() || previous.IsSameItemAndComponentsAs(stack)))) return;
+        Equipment.Set(slot, stack);
+        OnEquipmentSlotChanged(slot, previous, stack);
+    }
+
+    //OnEquipmentSlotChanged refreshes the item attribute modifiers when a slot's stack changes, maps to vanilla equipment update
+    protected internal virtual void OnEquipmentSlotChanged(EquipmentSlot slot, ItemStack oldStack, ItemStack newStack)
+    {
+        if (Attributes is null) return;
+        RemoveItemModifiers(slot, oldStack);
+        if (!newStack.IsEmpty()) ApplyItemModifiers(slot, newStack);
+    }
+
+    private void RemoveItemModifiers(EquipmentSlot slot, ItemStack stack)
+    {
+        if (stack.IsEmpty() || _attributes is null) return;
+        ForEachItemModifier(stack, slot, (attribute, modifier) =>
+            _attributes.GetInstance(attribute)?.RemoveModifier(modifier.Id));
+    }
+
+    private void ApplyItemModifiers(EquipmentSlot slot, ItemStack stack)
+    {
+        if (stack.IsEmpty() || _attributes is null) return;
+        ForEachItemModifier(stack, slot, (attribute, modifier) =>
+        {
+            var instance = _attributes.GetInstance(attribute);
+            if (instance is null) return;
+            instance.RemoveModifier(modifier.Id);
+            instance.AddTransientModifier(modifier);
+        });
+    }
+
+    //ForEachItemModifier visits the item attribute modifiers active in the given slot, maps to ItemStack.forEachModifier
+    protected static void ForEachItemModifier(ItemStack stack, EquipmentSlot slot,
+        Action<AttributeDef, AttributeModifier> consumer)
+    {
+        if (stack.IsEmpty()) return;
+        if (stack.Get<object>(DataComponents.ATTRIBUTE_MODIFIERS) is not ItemAttributeModifiers modifiers) return;
+        foreach (var entry in modifiers.Modifiers)
+        {
+            if (!entry.Slot.Test(slot)) continue;
+            consumer(entry.Attribute.Value, entry.Modifier);
+        }
+    }
 
     //MainHandItem/OffhandItem the two hand slots, maps to vanilla getMainHandItem/getOffhandItem
     public ItemStack MainHandItem => GetItemBySlot(EquipmentSlot.MAINHAND);
@@ -331,15 +394,24 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //HasItemInSlot whether the slot holds anything, maps to vanilla hasItemInSlot
     public bool HasItemInSlot(EquipmentSlot slot) => !Equipment.Get(slot).IsEmpty();
 
-    //GetEquipmentSlotForItem the slot a dispenser puts the item into, maps to vanilla getEquipmentSlotForItem
-    //Vanilla reads the equippable data component; that component is not ported, so armor cannot be recognized and everything goes to the main hand
-    public virtual EquipmentSlot GetEquipmentSlotForItem(ItemStack itemStack) => EquipmentSlot.MAINHAND;
+    //GetEquipmentSlotForItem the slot the item equips into, maps to vanilla getEquipmentSlotForItem
+    //Reads the equippable component; items without it are held in the main hand
+    public virtual EquipmentSlot GetEquipmentSlotForItem(ItemStack itemStack)
+    {
+        if (itemStack.IsEmpty()) return EquipmentSlot.MAINHAND;
+        return itemStack.Get<object>(DataComponents.EQUIPPABLE) is Equippable equippable
+            ? equippable.Slot
+            : EquipmentSlot.MAINHAND;
+    }
 
     //CanEquipWithDispenser whether a dispenser may equip this item onto the entity, maps to vanilla canEquipWithDispenser
-    //Degraded without the equippable component: any non-empty item counts as main hand gear and needs that slot to be empty
     public virtual bool CanEquipWithDispenser(ItemStack itemStack)
-        => !itemStack.IsEmpty() && !IsDeadOrDying && !IsSpectator()
-           && GetItemBySlot(GetEquipmentSlotForItem(itemStack)).IsEmpty();
+    {
+        if (itemStack.IsEmpty() || IsDeadOrDying || IsSpectator()) return false;
+        if (itemStack.Get<object>(DataComponents.EQUIPPABLE) is Equippable equippable && !equippable.Dispensable)
+            return false;
+        return GetItemBySlot(GetEquipmentSlotForItem(itemStack)).IsEmpty();
+    }
 
     //Effects the active potion effects, maps to vanilla LivingEntity's effect map
     public EntityEffects Effects { get; } = new();
@@ -591,6 +663,8 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     //IsAlive whether the entity is not removed and still has health, maps to vanilla LivingEntity.isAlive
     public override bool IsAlive() => !IsRemoved && Health > 0f;
+
+    public override bool IsPickable => true;
 
     public bool CanBeSeenByAnyone() => !IsSpectator() && IsAlive();
 

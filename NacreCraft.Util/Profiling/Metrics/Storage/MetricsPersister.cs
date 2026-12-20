@@ -23,7 +23,7 @@ public sealed class MetricsPersister
         try
         {
             Directory.CreateDirectory(ProfilingResultsDir);
-            var tempDir = Path.Combine(Path.GetTempPath(), "minecraft-profiling-" + ProfilingUtil.GetFilenameFormattedDateTime());
+            var tempDir = Path.Combine(Path.GetTempPath(), "nacrecraft-profiling-" + ProfilingUtil.GetFilenameFormattedDateTime());
             Directory.CreateDirectory(tempDir);
             var workingDir = Path.Combine(tempDir, _rootFolderName);
             var metricsDir = Path.Combine(workingDir, MetricsDirName);

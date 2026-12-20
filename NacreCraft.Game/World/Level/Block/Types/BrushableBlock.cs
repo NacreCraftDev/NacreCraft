@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Phys.Collision;
@@ -8,6 +9,7 @@ using NacreCraft.Storage;
 using NacreCraft.Util;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -20,6 +22,26 @@ public class BrushableBlock : BaseEntityBlock, Fallable
 
     //FallTickDelay ticks between placement and the first support check, maps to vanilla TICK_DELAY
     public const int TickDelay = 2;
+
+    //BlockRefCodec resolves blocks by registry key, maps to BuiltInRegistries.BLOCK.byNameCodec
+    private static readonly Codec<RegBlock> BlockRefCodec = BlockCodecs.BlockKeyCodec.ComapFlatMap(
+        key => BuiltInRegistries.BLOCK.GetValue(key) is { } block
+            ? DataResult<RegBlock>.Success(block)
+            : DataResult<RegBlock>.Error(() => $"Unknown block: {key.Identifier}"),
+        block => BuiltInRegistries.BLOCK.GetResourceKey(block)
+            ?? ResourceKey<RegBlock>.Create(Registries.BLOCK, block.Id));
+
+    //CODEC block type codec carrying the revealed block and brush sounds, maps to vanilla BrushableBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of4<BrushableBlock, RegBlock, SoundEvent, SoundEvent, BlockPropertiesUnit>(
+            BlockRefCodec.FieldOf("turns_into").ForGetter<BrushableBlock, RegBlock>(b => b._turnsInto),
+            BlockCodecs.SoundEventCodec.FieldOf("brush_sound")
+                .ForGetter<BrushableBlock, SoundEvent>(b => b._brushSound),
+            BlockCodecs.SoundEventCodec.FieldOf("brush_completed_sound")
+                .ForGetter<BrushableBlock, SoundEvent>(b => b._brushCompletedSound),
+            BlockCodecs.PropertiesField<BrushableBlock>(),
+            (turnsInto, brushSound, brushCompletedSound, _) =>
+                new BrushableBlock("brushable", turnsInto, brushSound, brushCompletedSound)));
 
     private readonly string _name;
     private readonly NacreCraft.Registry.Block _turnsInto;

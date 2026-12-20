@@ -7,10 +7,13 @@ using NacreCraft.Network.Protocol.Login;
 using NacreCraft.Game.Util.Debug;
 using NacreCraft.Game.Server.Waypoints;
 using NacreCraft.Game.World.Effect;
+using NacreCraft.Game.World.Crafting;
+using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Food;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Items.Trading;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Logging;
@@ -90,11 +93,31 @@ public sealed class ServerPlayer : Player
     private void TickUsingItem()
     {
         if (_usingItemHand is not { } hand) return;
-        if (--_useItemRemainingTicks > 0) return;
-        var stack = GetItemInHand(hand);
-        if (stack.GetItem() is IItemBehaviour behaviour && Level is PersistentServerLevel level)
-            SetItemInHand(hand, behaviour.FinishUsing(level, this, stack));
+        if (--_useItemRemainingTicks > 0)
+        {
+            var stack = GetItemInHand(hand);
+            if (stack.GetItem() is IItemBehaviour behaviour && Level is PersistentServerLevel level)
+                behaviour.OnUseTick(level, this, stack, _useItemRemainingTicks);
+            return;
+        }
+        var used = GetItemInHand(hand);
+        if (used.GetItem() is IItemBehaviour finish && Level is PersistentServerLevel serverLevel)
+            SetItemInHand(hand, finish.FinishUsing(serverLevel, this, used));
         StopUsingItem();
+    }
+
+    //OpenItemGui opens the written-book viewer and resolves unresolved pages, maps to vanilla ServerPlayer.openItemGui
+    public void OpenItemGui(ItemStack stack, InteractionHand hand)
+    {
+        if (stack.Get<object>(DataComponents.WRITTEN_BOOK_CONTENT) is WrittenBookContent content)
+        {
+            if (!content.Resolved)
+            {
+                stack.Set<object>(DataComponents.WRITTEN_BOOK_CONTENT, content.MarkResolved());
+                ContainerMenu?.BroadcastChanges();
+            }
+            Connection.Send(new ClientboundOpenBookPacket(hand));
+        }
     }
 
     //Server the owning server, assigned when the player enters the world
@@ -278,8 +301,64 @@ public sealed class ServerPlayer : Player
     //Inventory player inventory, created with the player object; menu slots ultimately land here
     public PlayerInventory Inventory { get; } = new();
 
+    //ClientInformation client options reported by the client information packet, maps to vanilla ServerPlayer.clientInformation
+    public ClientInformation ClientInformation { get; internal set; } = ClientInformation.Default;
+
+    //_resourcePackStatus per-pack client status, maps to vanilla ServerCommonPacketListenerImpl resource pack tracking
+    private readonly Dictionary<Guid, ResourcePackAction> _resourcePackStatus = new();
+
+    //HandleResourcePackStatus records the latest status reported for a pack
+    public void HandleResourcePackStatus(Guid id, ResourcePackAction action)
+    {
+        _resourcePackStatus[id] = action;
+        if (action.IsTerminal()) _resourcePackStatus.Remove(id);
+    }
+
+    //UpdateOptions replaces the client options, maps to vanilla ServerPlayer.updateOptions
+    public void UpdateOptions(ClientInformation information)
+    {
+        ClientInformation = information;
+        IsTextFilteringEnabledValue = information.TextFiltering;
+    }
+
+    //_textFiltering cached flag mirrored from ClientInformation for Player.IsTextFilteringEnabled
+    private bool IsTextFilteringEnabledValue;
+
+    //IsTextFilteringEnabled whether the client requested filtered chat text, maps to vanilla isTextFilteringEnabled
+    public override bool IsTextFilteringEnabled() => IsTextFilteringEnabledValue;
+
     //Advancements per-player advancement progress and trigger listeners, maps to vanilla ServerPlayer.advancements
     public PlayerAdvancements Advancements { get; } = new();
+
+    //RecipeBook per-player recipe book state, maps to vanilla ServerPlayer.recipeBook
+    public ServerRecipeBook RecipeBook { get; } = new();
+
+    //GetRecipeBook vanilla-named accessor for the recipe book
+    public ServerRecipeBook GetRecipeBook() => RecipeBook;
+
+    //AwardRecipes unlocks recipes in the player's recipe book, maps to vanilla ServerPlayer.awardRecipes
+    public int AwardRecipes(IEnumerable<RecipeHolder> recipes) => RecipeBook.AddRecipes(recipes, this);
+
+    //AwardRecipesByKey unlocks recipes by id through the active recipe manager, maps to vanilla awardRecipesByKey
+    public void AwardRecipesByKey(IEnumerable<Identifier> recipeIds)
+    {
+        var manager = RecipeManager.Active;
+        if (manager is null) return;
+        var recipes = new List<RecipeHolder>();
+        foreach (var id in recipeIds)
+            if (manager.GetRecipe(id) is { } holder) recipes.Add(holder);
+        AwardRecipes(recipes);
+    }
+
+    //ResetRecipes removes recipes from the player's recipe book, maps to vanilla ServerPlayer.resetRecipes
+    public int ResetRecipes(IEnumerable<RecipeHolder> recipes) => RecipeBook.RemoveRecipes(recipes, this);
+
+    //TriggerRecipeCrafted fires the recipe_crafted criterion, maps to vanilla Player.triggerRecipeCrafted
+    public void TriggerRecipeCrafted(RecipeHolder recipe, IReadOnlyList<ItemStack> stacks)
+        => CriteriaTriggers.RecipeCrafted.Trigger(this, recipe.Id, stacks);
+
+    //SendInitialRecipeBook sends the recipe book settings and known displays, maps to vanilla ServerRecipeBook.sendInitialRecipeBook
+    public void SendInitialRecipeBook() => RecipeBook.SendInitialRecipeBook(this);
 
     //Stats per-player statistic counters, maps to vanilla ServerPlayer.stats
     //PlayerList swaps in a file-backed counter when the player enters the world; detached instances keep the in-memory one
@@ -422,10 +501,6 @@ public sealed class ServerPlayer : Player
         return Direction.FromViewVector(
             MathF.Sin(yaw) * cosPitch, -MathF.Sin(pitch), MathF.Cos(yaw) * cosPitch);
     }
-
-    //AttackDamage bare-hand attack damage from the attack_damage attribute, maps to the vanilla player's ATTACK_DAMAGE
-    //Weapon bonus/cooldown/crit are not implemented, added in phase 2
-    public float AttackDamage => (float)GetAttributeValue(EntityAttributes.AttackDamage);
 
     //IsReceivingWaypoints whether the receive range attribute is positive, maps to vanilla isReceivingWaypoints
     public bool IsReceivingWaypoints() => GetAttributeValue(EntityAttributes.WaypointReceiveRange) > 0.0;
@@ -576,6 +651,23 @@ public sealed class ServerPlayer : Player
             target.BlockEntityBridge);
     }
 
+    //ResetChunkTracking invalidates the chunk center and rebuilds the sender, used when the client world is rebuilt (respawn/dimension)
+    public void ResetChunkTracking()
+    {
+        _lastChunkX = int.MinValue;
+        _lastChunkZ = int.MinValue;
+        if (Level is PersistentServerLevel persistent)
+        {
+            ChunkSender = new ChunkSender(Connection, persistent.GetChunk, persistent.IsChunkFailed,
+                persistent.ChunkSource, persistent.BlockEntityBridge);
+            if (!Connection.IsConnected) return;
+            var chunkX = (int)Math.Floor(Position.X / 16);
+            var chunkZ = (int)Math.Floor(Position.Z / 16);
+            ChunkSender.UpdateCenter(chunkX, chunkZ, ViewDistanceChunks);
+            persistent.ChunkSource.UpdatePlayerTickets(this, chunkX, chunkZ, ViewDistanceChunks);
+        }
+    }
+
     //--- mob effects, maps to vanilla LivingEntity.activeEffects ---
 
     //_activeEffects the effects currently active on the player, indexed by effect value
@@ -662,11 +754,14 @@ public sealed class ServerPlayer : Player
         //On a chunk crossing it updates the chunk view, drives ChunkSender progressive sending, keeps the heartbeat and syncs the menu's dirty slots to the client
     public override void Tick()
     {
+            //Sneaking while riding dismounts on the next tick, matching the rideTick check at the start of vanilla Player.rideTick
+        if (IsSneaking && IsPassenger) StopRiding();
             //Only the bookkeeping half of the base tick runs: the physics half would fight the position the client reports
             //Keeping it is what advances the tick counter and the previous position, which tracking and animation read
         TickBase();
             //A spectator follows the camera position every tick, maps to the camera branch near the start of vanilla ServerPlayer.tick
         TickCamera();
+        TickAttackStrength();
             //Mob effects decrement duration every tick; expired ones are removed automatically and synced to the client
         TickEffects();
         TickUsingItem();

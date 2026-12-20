@@ -20,6 +20,9 @@ public static class ItemTags
     public static readonly TagKey<Item> RepairsNetheriteArmor = Create("repairs_netherite_armor");
     public static readonly TagKey<Item> RepairsWolfArmor = Create("repairs_wolf_armor");
 
+    //Swords swords used for sweep attacks when a fully charged swing lands, maps to vanilla SWORDS
+    public static readonly TagKey<Item> Swords = Create("swords");
+
     //PigFood items a pig follows and breeds with, maps to vanilla PIG_FOOD
     public static readonly TagKey<Item> PigFood = Create("pig_food");
 
@@ -52,4 +55,7 @@ public static class ItemTags
 
     //SulfurCubeSwallowable items a sulfur cube can swallow as its held block, maps to vanilla SULFUR_CUBE_SWALLOWABLE
     public static readonly TagKey<Item> SulfurCubeSwallowable = Create("sulfur_cube_swallowable");
+
+    //BeaconPaymentItems items accepted by the beacon payment slot, maps to vanilla BEACON_PAYMENT_ITEMS
+    public static readonly TagKey<Item> BeaconPaymentItems = Create("beacon_payment_items");
 }

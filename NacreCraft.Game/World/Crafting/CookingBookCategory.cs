@@ -32,6 +32,9 @@ public sealed class CookingBookCategory
     //ById looks up by the numeric id, out of range falls back to misc, maps to vanilla BY_ID
     public static CookingBookCategory ById(int id) => id is >= 0 and < 3 ? Values[id] : Misc;
 
+    //ByName looks up by the serialized category name, null when unknown
+    public static CookingBookCategory? ByName(string name) => Parse(name);
+
     private static CookingBookCategory? Parse(string name)
     {
         foreach (var value in Values)

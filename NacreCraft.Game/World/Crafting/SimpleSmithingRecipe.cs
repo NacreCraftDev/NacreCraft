@@ -15,6 +15,9 @@ public abstract class SimpleSmithingRecipe : SmithingRecipe
 
     public string Group => "";
 
+    //RecipeBookCategory smithing recipes all live in the smithing tab
+    public RecipeBookCategory RecipeBookCategory => RecipeBookCategories.Smithing;
+
     public abstract string Type { get; }
 
     //Matches shared matching: the base must match and the optional template/addition must match when present

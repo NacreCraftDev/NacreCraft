@@ -9,8 +9,8 @@ public abstract class CustomRecipe : CraftingRecipe
     {
     }
 
-    public bool IsSpecial => true;
+    public override bool IsSpecial => true;
 
     //Placement custom recipes cannot be placed, maps to vanilla placementInfo
-    public PlacementInfo Placement => PlacementInfo.NotPlaceable;
+    public override PlacementInfo Placement => PlacementInfo.NotPlaceable;
 }

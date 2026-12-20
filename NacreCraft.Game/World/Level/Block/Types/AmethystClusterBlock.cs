@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
@@ -7,6 +8,7 @@ using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using Direction = NacreCraft.Primitives.Direction;
+using RegBlock = NacreCraft.Registry.Block;
 using StateDirection = NacreCraft.Registry.Enums.Direction;
 using StructureMirror = NacreCraft.Game.World.Level.LevelGen.Structure.Mirror;
 using StructureRotation = NacreCraft.Game.World.Level.LevelGen.Structure.Rotation;
@@ -22,7 +24,17 @@ public class AmethystClusterBlock : AmethystBlock, SimpleWaterloggedBlock
     public static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.FacingProperty;
 
+    //CODEC block type codec carrying height and width, maps to vanilla AmethystClusterBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of3<AmethystClusterBlock, float, float, BlockPropertiesUnit>(
+            Codecs.Float.FieldOf("height").ForGetter<AmethystClusterBlock, float>(b => b._height),
+            Codecs.Float.FieldOf("width").ForGetter<AmethystClusterBlock, float>(b => b._width),
+            BlockCodecs.PropertiesField<AmethystClusterBlock>(),
+            (height, width, _) => new AmethystClusterBlock("amethyst_cluster", height, width)));
+
     private readonly int _lightEmission;
+    private readonly float _height;
+    private readonly float _width;
     private readonly Dictionary<Direction, VoxelShape> _shapes;
 
     public AmethystClusterBlock(string name) : this(name, HeightOf(name), WidthOf(name)) { }
@@ -30,6 +42,8 @@ public class AmethystClusterBlock : AmethystBlock, SimpleWaterloggedBlock
     public AmethystClusterBlock(string name, float height, float width) : base(name)
     {
         _lightEmission = LightOf(name);
+        _height = height;
+        _width = width;
         _shapes = Shapes.RotateAll(NacreCraft.Registry.Block.BoxZ(width, 16.0 - height, 16.0));
     }
 

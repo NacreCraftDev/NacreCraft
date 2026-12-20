@@ -75,6 +75,7 @@ public static class GameBootstrap
             }
 
             Blocks.Bootstrap();
+            BlockTypes.Bootstrap(BuiltInRegistries.BLOCK_TYPE);
             Mark("blocks");
             RegisterFluids();
             Mark("fluids");
@@ -115,6 +116,9 @@ public static class GameBootstrap
             Mark("structure-pools");
             Items.Bootstrap();
             Mark("items");
+            //Creative tab models resolve items from the registry filled above, so they register right after items
+            CreativeModeTabs.Bootstrap();
+            Mark("creative-tabs");
             VillagerBootstrap.RegisterAll();
             Mark("villagers");
             //The dispense behavior table is registered per item instance, so it must come after items are filled
@@ -243,7 +247,13 @@ public static class GameBootstrap
             Mark("block-entity-types");
             MenuTypes.Bootstrap();
             Mark("menus");
-            //Recipe book categories and serializer ids are registry entries read by the recipe book and the loader dispatch
+            //Recipe book categories, recipe types, display types and serializer ids are registry entries read by the recipe book and the loader dispatch
+            RecipeTypes.Bootstrap();
+            Mark("recipe-types");
+            NacreCraft.Game.World.Crafting.Display.SlotDisplays.Bootstrap();
+            Mark("slot-display-types");
+            NacreCraft.Game.World.Crafting.Display.RecipeDisplays.Bootstrap();
+            Mark("recipe-display-types");
             NacreCraft.Game.World.Crafting.RecipeBookCategories.Bootstrap();
             Mark("recipe-book-categories");
             NacreCraft.Game.World.Crafting.RecipeSerializers.Bootstrap();

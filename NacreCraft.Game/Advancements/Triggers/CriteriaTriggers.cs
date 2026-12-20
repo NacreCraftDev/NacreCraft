@@ -30,6 +30,10 @@ public static class CriteriaTriggers
     public static readonly DistanceTrigger FallFromHeight = Register("fall_from_height", new DistanceTrigger("fall_from_height"));
     public static readonly PlayerTrigger RaidOmen = Register("raid_omen", new PlayerTrigger("raid_omen"));
     public static readonly PlayerTrigger RaidWin = Register("raid_win", new PlayerTrigger("raid_win"));
+    public static readonly RecipeCraftedTrigger RecipeCrafted = Register("recipe_crafted", new RecipeCraftedTrigger("recipe_crafted"));
+    public static readonly RecipeUnlockedTrigger RecipeUnlocked = Register("recipe_unlocked", new RecipeUnlockedTrigger("recipe_unlocked"));
+    public static readonly ConstructBeaconTrigger ConstructBeacon = Register("construct_beacon", new ConstructBeaconTrigger("construct_beacon"));
+    public static readonly FilledBucketTrigger FilledBucket = Register("filled_bucket", new FilledBucketTrigger("filled_bucket"));
 
     public static void Bootstrap() => _ = Impossible;
 

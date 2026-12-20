@@ -8,7 +8,7 @@ namespace NacreCraft.Server.Gui;
 //Tab and card positions are in the axaml, this only hosts the panels and polls state every 500ms
 public sealed partial class ServerWindow : Window
 {
-    private const string ShutdownTitle = "Minecraft server - shutting down!";
+    private const string ShutdownTitle = "NacreCraft server - shutting down!";
     //Vanilla stats and player list both tick every 500ms
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 

@@ -1,3 +1,5 @@
+using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Primitives;
@@ -29,6 +31,50 @@ public class ItemFrame : HangingEntity
         => _item = stack.IsEmpty() ? ItemStack.Empty : stack.CopyWithCount(1);
 
     public void SetRotation(int rotation) => _rotation = ((rotation % 8) + 8) % 8;
+
+    public override bool IsPickable => true;
+
+    //Interact places an item into an empty frame or rotates the displayed item, maps to vanilla ItemFrame.interact
+    public InteractionResult Interact(Player player, InteractionHand hand)
+    {
+        if (IsRemoved) return InteractionResult.Pass;
+        var held = player.GetItemInHand(hand);
+        if (!_item.IsEmpty())
+        {
+            SetRotation(_rotation + 1);
+            PlaySound(SoundEvents.ItemFrameRotateItem, 1f, 1f);
+            return InteractionResult.Success;
+        }
+        if (held.IsEmpty()) return InteractionResult.Pass;
+        SetItem(held);
+        held.Shrink(1);
+        PlaySound(SoundEvents.ItemFrameAddItem, 1f, 1f);
+        return InteractionResult.Success;
+    }
+
+    protected override void AddAdditionalSaveData(NacreCraft.Nbt.CompoundTag tag)
+    {
+        base.AddAdditionalSaveData(tag);
+        if (!_item.IsEmpty()) ItemStack.WriteNbt(tag, "Item", _item);
+        tag.PutInt("ItemRotation", _rotation);
+    }
+
+    protected override void ReadAdditionalSaveData(NacreCraft.Nbt.CompoundTag tag)
+    {
+        base.ReadAdditionalSaveData(tag);
+        SetItem(ItemStack.ReadNbt(tag.GetCompound("Item")));
+        SetRotation(tag.GetIntOr("ItemRotation", 0));
+    }
+
+    //GetPickResult the framed item, or the frame itself when empty, maps to vanilla ItemFrame.getPickResult
+    public ItemStack GetPickResult()
+        => _item.IsEmpty() ? GetFrameItemStack() : _item.Copy();
+
+    private void PlaySound(SoundEvent sound, float volume, float pitch)
+    {
+        if (Level is ServerLevel level)
+            level.PlaySound(sound, SoundSource.Neutral, BlockPosition(), volume, pitch);
+    }
 
     protected override AABB CalculateBoundingBox(BlockPos pos, Direction direction)
     {
@@ -74,3 +120,4 @@ public sealed class GlowItemFrame : ItemFrame
 
     protected override ItemStack GetFrameItemStack() => DefaultItem("glow_item_frame");
 }
+

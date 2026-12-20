@@ -307,12 +307,12 @@ public abstract class MinecraftServer
         if (_shutdownCts.IsCancellationRequested)
         {
             _running = false;
-            Log.Info("MinecraftServer stop was requested before the main loop started, not entering the loop");
+            Log.Info("NacreCraft server stop was requested before the main loop started, not entering the loop");
             return;
         }
         //Pins the main thread; the watchdog relies on it to tell "the call that blocked the main thread"
         Log.SetMainThread(Environment.CurrentManagedThreadId);
-        Log.Info("MinecraftServer main loop started");
+        Log.Info("NacreCraft server main loop started");
         var now = _tickClock.ElapsedMilliseconds;
         _nextTickTimeMillis = now;
         _lastOverloadWarningMillis = now;
@@ -418,7 +418,7 @@ public abstract class MinecraftServer
         finally
         {
             _running = false;
-            Log.Info($"MinecraftServer main loop exited after {_tickCount} ticks");
+            Log.Info($"NacreCraft server main loop exited after {_tickCount} ticks");
         }
     }
 
@@ -468,7 +468,7 @@ public abstract class MinecraftServer
     //A subclass override must call base.Stop to keep _running and Cts state
     public virtual void Stop()
     {
-        Log.Info("MinecraftServer received stop signal");
+        Log.Info("NacreCraft server received stop signal");
         _running = false;
         _shutdownCts.Cancel();
     }

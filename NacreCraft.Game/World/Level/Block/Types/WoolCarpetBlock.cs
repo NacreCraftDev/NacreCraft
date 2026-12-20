@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -11,6 +12,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //A one-pixel-thick colored sheet that needs a non-air block below; also usable for the plain wool block names
 public class WoolCarpetBlock : BlockBehaviour
 {
+    //CODEC block definition codec, maps to vanilla WoolCarpetBlock.CODEC
+    //Fields follow vanilla order: color then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WoolCarpetBlock, DyeColor, BlockPropertiesUnit>(
+            BlockCodecs.DyeColorCodec.FieldOf("color")
+                .ForGetter<WoolCarpetBlock, DyeColor>(block => block.GetColor()),
+            BlockCodecs.PropertiesField<WoolCarpetBlock>(),
+            (color, _) => new WoolCarpetBlock(color.Name + "_carpet", color)));
+
     //Shape one-pixel-thick carpet sheet, maps to vanilla CarpetBlock.SHAPE
     private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(16.0, 0.0, 1.0);
 

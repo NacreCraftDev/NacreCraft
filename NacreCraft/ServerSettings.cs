@@ -67,8 +67,8 @@ public class ServerSettings : Settings<ServerSettings>
     //Max world size in chunks, default 29999984
     public int MaxWorldSize => GetInt("max-world-size", 29999984);
 
-    //Server description (motd), default A Minecraft Server
-    public string Motd => GetOrDefault("motd", "A Minecraft Server");
+    //Server description (motd), default A NacreCraft Server
+    public string Motd => GetOrDefault("motd", "A NacreCraft Server");
 
     //Whether RCON remote management is enabled, default false
     public bool EnableRcon => GetBool("enable-rcon", false);

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Material;
@@ -20,6 +21,15 @@ namespace NacreCraft.Game.World.Level.Block;
 //Facing is parallel to the wall it hangs on; the collision shape is only the top plank while the visual shape includes the board
 public class WallHangingSignBlock : SignBlock, HangingSignBlock
 {
+    //CODEC block definition codec, maps to vanilla WallHangingSignBlock.CODEC
+    //Fields follow vanilla order: wood_type then properties
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<WallHangingSignBlock, WoodType, BlockPropertiesUnit>(
+            BlockCodecs.WoodTypeCodec.FieldOf("wood_type")
+                .ForGetter<WallHangingSignBlock, WoodType>(block => block.Type()),
+            BlockCodecs.PropertiesField<WallHangingSignBlock>(),
+            (woodType, _) => new WallHangingSignBlock(woodType.Name + "_wall_hanging_sign", woodType)));
+
     //FacingProperty the facing along the wall plane, maps to vanilla HorizontalDirectionalBlock.FACING
     public static readonly EnumProperty<StateDirection> FacingProperty = BlockStateProperties.HorizontalFacing;
     public static readonly BooleanProperty WaterloggedProperty = SignBlock.WaterloggedProperty;

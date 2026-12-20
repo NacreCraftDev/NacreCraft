@@ -317,6 +317,7 @@ public class Villager : AbstractVillager, VillagerDataHolder
         if (player is ServerPlayer serverPlayer)
         {
             UpdateSpecialPrices(serverPlayer);
+            SetTradingPlayer(serverPlayer);
             ((Merchant)this).OpenTradingScreen(serverPlayer,
                 Component.Translatable(data.Profession.Value.NameKey), data.Level);
             return InteractionResult.SuccessServer;

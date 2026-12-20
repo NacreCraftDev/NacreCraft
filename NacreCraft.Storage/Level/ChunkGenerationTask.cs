@@ -9,13 +9,24 @@ public sealed class ChunkGenerationTask
 {
     public ChunkGenerationTask(ChunkHolder holder, ChunkStatus targetStatus)
     {
-        Holder = holder;
-        TargetStatus = targetStatus;
+        Holder = holder ?? throw new ArgumentNullException(nameof(holder));
+        TargetStatus = targetStatus ?? throw new ArgumentNullException(nameof(targetStatus));
+    }
+
+    public ChunkGenerationTask(GenerationChunkHolder holder, ChunkStatus targetStatus)
+    {
+        ArgumentNullException.ThrowIfNull(holder);
+        GenerationHolder = holder;
+        Holder = holder.Holder;
+        TargetStatus = targetStatus ?? throw new ArgumentNullException(nameof(targetStatus));
     }
 
     public ChunkHolder Holder { get; }
 
-    public ChunkStatus TargetStatus { get; }
+    //GenerationHolder the generation-side view when the task was scheduled by GeneratingChunkMap
+    public GenerationChunkHolder? GenerationHolder { get; }
+
+    public ChunkStatus TargetStatus { get; private set; }
 
     //Started whether the task already handed work to a stage
     public bool Started { get; private set; }
@@ -23,7 +34,22 @@ public sealed class ChunkGenerationTask
     //MarkStarted records that the task began, maps to vanilla the started flag
     public void MarkStarted() => Started = true;
 
-    //IsComplete whether the chunk reached the target status
-    //The status chain has no public index in NC, so completion is an exact status match
-    public bool IsComplete => Holder.Chunk is { } chunk && ReferenceEquals(chunk.ChunkStatus, TargetStatus);
+    //AdvanceTarget raises the target when a ticket asks for a further status
+    public void AdvanceTarget(ChunkStatus targetStatus)
+    {
+        ArgumentNullException.ThrowIfNull(targetStatus);
+        if (!targetStatus.IsOrAfter(TargetStatus)) return;
+        TargetStatus = targetStatus;
+        GenerationHolder?.SetTargetStatus(targetStatus);
+    }
+
+    //IsComplete whether the chunk reached or passed the target status
+    public bool IsComplete
+    {
+        get
+        {
+            var chunk = GenerationHolder?.Chunk ?? Holder.Chunk;
+            return chunk is not null && chunk.ChunkStatus.IsOrAfter(TargetStatus);
+        }
+    }
 }

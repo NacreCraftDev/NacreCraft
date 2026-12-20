@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Util;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Particle;
@@ -12,6 +13,14 @@ namespace NacreCraft.Game.World.Level.Block;
 //Leaves that drop a tinted-leaves particle colored by the biome foliage color
 public class TintedParticleLeavesBlock : LeavesBlock
 {
+    //CODEC tinted particle leaves codec carrying the leaf particle chance, maps to vanilla TintedParticleLeavesBlock.CODEC
+    public static readonly MapCodec<NacreCraft.Registry.Block> CODEC =
+        BlockCodecs.Wrap(RecordCodecBuilder.Of2<TintedParticleLeavesBlock, float, BlockPropertiesUnit>(
+            BlockCodecs.FloatRange(0f, 1f).FieldOf("leaf_particle_chance")
+                .ForGetter((TintedParticleLeavesBlock block) => block.LeafParticleChance),
+            BlockCodecs.PropertiesField<TintedParticleLeavesBlock>(),
+            (leafParticleChance, _) => new TintedParticleLeavesBlock("tinted_particle_leaves", leafParticleChance)));
+
     public TintedParticleLeavesBlock(string name) : base(name, 0.01f)
     {
     }

@@ -1,3 +1,4 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Data.WorldGen.Features;
 using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.LevelGen.Features;
@@ -10,6 +11,7 @@ using NacreCraft.Storage.Chunk;
 using NacreCraft.Util.Random;
 using Direction = NacreCraft.Primitives.Direction;
 using FeaturesConfiguredFeature = NacreCraft.Game.World.Level.LevelGen.Features.ConfiguredFeature;
+using RegBlock = NacreCraft.Registry.Block;
 using RegistryConfiguredFeature = NacreCraft.Registry.ConfiguredFeature;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -22,6 +24,14 @@ public class BonemealableFeaturePlacerBlock : BlockBehaviour, BonemealableBlock
 
     //Feature configured feature placed above the block on bone meal, maps to vanilla feature field
     public ResourceKey<RegistryConfiguredFeature> Feature { get; }
+
+    //CODEC block type codec carrying the configured feature reference, maps to vanilla BonemealableFeaturePlacerBlock.CODEC
+    public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
+        RecordCodecBuilder.Of2<BonemealableFeaturePlacerBlock, ResourceKey<RegistryConfiguredFeature>, BlockPropertiesUnit>(
+            BlockCodecs.ConfiguredFeatureKeyCodec.FieldOf("feature")
+                .ForGetter<BonemealableFeaturePlacerBlock, ResourceKey<RegistryConfiguredFeature>>(b => b.Feature),
+            BlockCodecs.PropertiesField<BonemealableFeaturePlacerBlock>(),
+            (feature, _) => new BonemealableFeaturePlacerBlock("bonemealable_feature_placer", feature)));
 
     public BonemealableFeaturePlacerBlock(string name) : this(name, FeatureForName(name)) { }
 

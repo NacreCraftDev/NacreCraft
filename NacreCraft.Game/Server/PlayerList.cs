@@ -2,6 +2,8 @@ using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server.Waypoints;
 using NacreCraft.Network.Protocol.Login;
 using NacreCraft.Game.World.Inventory;
+using NacreCraft.Game.World.Crafting;
+using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Level.LevelGen.Dimension;
 using NacreCraft.Logging;
@@ -180,8 +182,15 @@ public class PlayerList
         //KeepAllData carries inventory and attributes across the switch, the same mask vanilla portal travel uses
         player.Connection.Send(new ClientboundRespawnPacket(spawnInfo, ClientboundRespawnPacket.KeepAllData));
         //Waypoints are level-scoped, so the old level's connections are dropped before the move, maps to the vanilla untrack on dimension change
-        if (player.Level is PersistentServerLevel previousLevel) WaypointManagers.Get(previousLevel).RemovePlayer(player);
+        var previousLevel = player.Level as PersistentServerLevel;
+        if (previousLevel is not null)
+        {
+            WaypointManagers.Get(previousLevel).RemovePlayer(player);
+            previousLevel.EntityManager.RemoveEntity(player);
+            previousLevel.ChunkSource.RemovePlayerTickets(player);
+        }
         player.ChangeLevel(target);
+        target.EntityManager.AddEntity(player);
         if (player.IsReceivingWaypoints()) WaypointManagers.Get(target).AddPlayer(player);
         //The position is unchanged, so it has to be resent explicitly; the respawn packet alone leaves the client at its
         //old local coordinates until something moves it
@@ -297,6 +306,12 @@ public class PlayerList
             //Loaded counters are sent once on join; later awards go out through the per-tick dirty set
             player.Stats.MarkAllDirty();
             player.Stats.SendStats(player);
+            //Recipe update and initial recipe book: the client needs the property sets/stonecutters and the unlocked display entries before the recipe book screen opens
+            if (RecipeManager.Active is { } recipeManager)
+            {
+                connection.Send(recipeManager.CreateUpdateRecipesPacket());
+                player.SendInitialRecipeBook();
+            }
             //ClientboundCommands the command tree, from which the client parses the player's slash commands
             //Placed after the join packets so an encoding exception does not block the position/health/block chain
             _server.Commands.SendCommands(player);
@@ -397,8 +412,13 @@ public class PlayerList
     //HurtPlayer deals damage to a player and syncs health and the hurt animation, maps to vanilla ServerPlayer.hurtServer
     //Returns whether damage was actually dealt; both invulnerability frames and already dead return false
     public bool HurtPlayer(ServerPlayer target, ServerPlayer? attacker, float amount)
+        => HurtPlayer(target, attacker, amount, null);
+
+    //HurtPlayer overload taking a concrete damage source; a null source keeps the generic Hurt path for legacy callers
+    public bool HurtPlayer(ServerPlayer target, ServerPlayer? attacker, float amount, DamageSource? source)
     {
-        if (!target.Hurt(amount)) return false;
+        var hurt = source is null ? target.Hurt(amount) : target.HurtServer(target.Level, source, amount);
+        if (!hurt) return false;
         SyncHealth(target);
         //Vanilla sends the hurt animation only to trackers; this project does no range-limited hurt packet and broadcasts to the whole server
         BroadcastAll(new ClientboundHurtAnimationPacket(target.EntityId, target.Yaw));
@@ -439,12 +459,19 @@ public class PlayerList
     //Separate from the death announcement because a client-requested respawn must not repeat the message and the sound
     public void Respawn(ServerPlayer player)
     {
+        //The respawn packet resets the client world; drop tracking so the next tick resends the entities around the new spawn
+        _server.EntityTracker.ForgetPlayer(player);
         player.Velocity = Vec3.Zero;
         //Respawn full health is taken from the attribute, maps to vanilla setHealth(getMaxHealth())
         player.SetHealth(player.MaxHealth);
         //With a personal respawn point it returns there, otherwise to the world spawn, maps to vanilla ServerPlayer's respawnPosition
         player.Position = player.RespawnPos ?? _server.SpawnPos;
-        if (!player.Connection.IsConnected) return;
+        player.ResetAttackStrengthTicker();
+        if (!player.Connection.IsConnected)
+        {
+            player.ResetChunkTracking();
+            return;
+        }
         //The client leaves its death screen on this packet, not on the restored health, maps to the respawn packet vanilla
         //sends before the new position; keeping all data matches the state this server keeps across a respawn
         var key = LevelKeyOf(player.Level);
@@ -460,6 +487,8 @@ public class PlayerList
         //The position reset goes through PlayerPosition; the client replies accept_teleportation to correct local prediction
         player.Connection.Send(new ClientboundPlayerPositionPacket(
             player.Position.X, player.Position.Y, player.Position.Z, player.Yaw, player.Pitch, 0, 0));
+        //The client discards its chunk view on respawn, so the sender restarts after the respawn packet and position
+        player.ResetChunkTracking();
     }
 
     //LevelKeyOf maps a level back to its dimension key; these three are the dimensions this server opens
@@ -480,6 +509,7 @@ public class PlayerList
             if (player.Level is PersistentServerLevel leftLevel)
             {
                 WaypointManagers.Get(leftLevel).RemovePlayer(player);
+                leftLevel.ChunkSource.RemovePlayerTickets(player);
                 leftLevel.EntityManager.RemoveEntity(player);
             }
             //Broadcast the entity removal first; other clients' models are removed by this packet
