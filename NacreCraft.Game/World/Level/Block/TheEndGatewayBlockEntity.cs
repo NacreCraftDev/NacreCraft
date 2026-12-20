@@ -267,11 +267,27 @@ public class TheEndGatewayBlockEntity : TheEndPortalBlockEntity, IBlockEntityTri
 
     //SpawnEndIsland grows an end island at the fallback exit position, maps to vanilla spawnEndIsland
     private static void SpawnEndIsland(ServerLevel level, BlockPos pos)
-        => EndIslandFeature.PlaceAt(level, pos, RandomSource.Create(pos.AsLong()));
+    {
+        EnsureChunkLoaded(level, pos);
+        EndIslandFeature.PlaceAt(level, pos, RandomSource.Create(pos.AsLong()));
+    }
 
     //SpawnGatewayPortal creates the exit end gateway and writes its destination data, maps to vanilla spawnGatewayPortal
     private static void SpawnGatewayPortal(ServerLevel level, BlockPos pos, EndGatewayConfiguration config)
-        => EndGatewayFeature.PlaceAt(level, pos, config);
+    {
+        EnsureChunkLoaded(level, pos);
+        EndGatewayFeature.PlaceAt(level, pos, config);
+    }
+
+    //EnsureChunkLoaded makes the target chunk live before placing feature blocks directly through SetBlock
+    private static void EnsureChunkLoaded(ServerLevel level, BlockPos pos)
+    {
+        var chunkPos = new ChunkPos(pos.X >> 4, pos.Z >> 4);
+        if (level is PersistentServerLevel persistent)
+            _ = persistent.GetChunkSync(chunkPos);
+        else
+            _ = level.GetChunk(chunkPos);
+    }
 
     //ShouldRenderFace checks the face between this gateway and its neighbor using the occlusion shapes
     //Maps to vanilla TheEndGatewayBlockEntity.shouldRenderFace
