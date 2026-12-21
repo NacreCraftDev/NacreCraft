@@ -1,14 +1,14 @@
 # What is NacreCraft?
 
-NacreCraft (NC) is a high-performance third-party Minecraft client and server, reimplemented from scratch in C#. The dedicated server and the client are built on the same kernel and share the protocol implementation, registries, world model and gameplay layer. It targets .NET 10 and runs on Windows, Linux and macOS.
+NacreCraft (NC) is an open-source implementation of Minecraft written in C# — an open-source alternative to the vanilla Java edition, with both the dedicated server and the client built on the same kernel. It aims to reproduce Minecraft 26.2's behaviour, data formats and network protocol. Most subsystems follow the vanilla design closely, with a small amount of decompilation used as a reference; the bulk of the code is written in idiomatic C#. It targets .NET 10 and runs on Windows, Linux and macOS.
 
-It is an independent implementation: NacreCraft contains no Mojang code and ships no Minecraft assets. It is not affiliated with or endorsed by Mojang or Microsoft. To use the client you need your own copy of Minecraft for its jar and asset files; see [Installation](./install.md).
+NacreCraft is an independent implementation, not an official Minecraft product, and is not affiliated with or endorsed by Mojang or Microsoft. It contains no Mojang code and ships no Minecraft assets. To use the client you need your own copy of Minecraft for its jar and asset files; see [Installation](./install.md).
 
 ## What it is not
 
 - Not a wrapper, launcher or patcher around the vanilla Java game.
-- Not a fork of the vanilla sources. The Java reference is studied for behaviour, and everything is reimplemented in idiomatic C# rather than translated line by line.
-- Not feature-complete. This documentation describes what has landed.
+- Not a fork of the vanilla Java sources. The Java implementation is studied as a behavioural reference, and the code is written in idiomatic C# rather than translated line by line.
+- Not feature-complete. NacreCraft is under active development; this documentation describes what has landed.
 
 ## What works today
 
