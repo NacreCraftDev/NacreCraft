@@ -25,6 +25,6 @@ Mods are distributed either as source or as a built dll. Source distribution rec
 ## Next steps
 
 - [ModAPI](./modapi.md): the facade, event, content, capability, network, pack and loader reference.
-- [PIT commands](./pit-commands.md): every tool and its parameters.
-- [Project config](./pit-project.md): build, packages, deploy, tasks and bootstrap configs.
-- [Error codes](./error-codes.md): what pit's diagnostics mean and how to override them.
+- [PIT commands](../PIT/pit-commands.md): every tool and its parameters.
+- [Project config](../PIT/pit-project.md): build, packages, deploy, tasks and bootstrap configs.
+- [Error codes](../Error%20Codes/error-codes.md): what pit's diagnostics mean and how to override them.

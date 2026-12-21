@@ -23,7 +23,7 @@ NacreCraft is an independent implementation, not an official Minecraft product, 
 - Target version: Minecraft 26.2 (protocol 776).
 - The same NBT layout, registry ids, region file format, chunk format, packet layouts and DFU upgrade paths.
 - The client and server are two sides of one codebase, so a change in the shared layer applies to both.
-- See [Protocol](./protocol.md) for the implemented packet surface and [Architecture](./architecture.md) for the layer boundaries.
+- See [Protocol](../Architecture/protocol.md) for the implemented packet surface and [Architecture](../Architecture/architecture.md) for the layer boundaries.
 
 ## Requirements
 

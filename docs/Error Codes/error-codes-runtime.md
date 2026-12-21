@@ -52,6 +52,6 @@ A missing dependency and a version mismatch are different fixes: the first is a 
 
 ## Related
 
-- [Mod Development](./mod-development.md): the manifest, entrypoints and dependency rules in context.
-- [ModAPI](./modapi.md): the api catalog and the loader API.
-- [PIT commands](./pit-commands.md#diagnostics): the output formats and the diagnostic options in the build section.
+- [Mod Development](../Modding/mod-development.md): the manifest, entrypoints and dependency rules in context.
+- [ModAPI](../Modding/modapi.md): the api catalog and the loader API.
+- [PIT commands](../PIT/pit-commands.md#diagnostics): the output formats and the diagnostic options in the build section.

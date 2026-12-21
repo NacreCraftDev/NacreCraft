@@ -3,12 +3,12 @@
 # Mod Development
 A NacreCraft mod is a .NET 10 class library that carries its declaration as an embedded `ncmod.json` resource. Before the kernel starts, the loader scans the runtime's `mods/` folder, reads every manifest statically, solves dependencies and calls the entrypoints of each mod in load order. A mod runs inside the game process; there is no sandbox, so a crash or a blocked thread takes the whole side down with it.
 
-This page covers prerequisites, project creation and the manifest. [Entrypoints and builds](./mod-development-code.md), [ModApi, dependencies and injection](./mod-development-advanced.md) and [Packaging and troubleshooting](./mod-development-shipping.md) continue from here. The API surface itself is listed in [ModAPI](./modapi.md); diagnostics are explained in [Error codes](./error-codes.md).
+This page covers prerequisites, project creation and the manifest. [Entrypoints and builds](./mod-development-code.md), [ModApi, dependencies and injection](./mod-development-advanced.md) and [Packaging and troubleshooting](./mod-development-shipping.md) continue from here. The API surface itself is listed in [ModAPI](./modapi.md); diagnostics are explained in [Error codes](../Error%20Codes/error-codes.md).
 
 ## Prerequisites
 
 - The .NET 10 SDK.
-- `pit`, installed as described in [PIT](./pit.md#install).
+- `pit`, installed as described in [PIT](../PIT/pit.md#install).
 - A NacreCraft runtime. `pit runserver` and `pit runclient` fetch and stage one on the first run, or a project can point at a local kernel folder through `<Sources Directory="...">` in its `.ncproj`.
 
 Mods target `net10.0` and compile against the kernel assemblies pit lays down under `Build/kernel`. Those assemblies are compile-time references only; at runtime the process supplies them. Never copy kernel assemblies into a mod.
@@ -30,9 +30,9 @@ cd ExampleMod
 | `icon.png` | The default icon, generated from the mod name |
 | `Build/kernel/` | The compile-time kernel references |
 
-`pit new ExampleMod --upgrade` converts the project to a `.ncproj` immediately, removing the csproj. A `.ncproj` project is built by pit directly and gains tasks, deploy targets and access to the machine configuration; see [Project config](./pit-project.md). Without one, `pit build` falls back to `dotnet build`.
+`pit new ExampleMod --upgrade` converts the project to a `.ncproj` immediately, removing the csproj. A `.ncproj` project is built by pit directly and gains tasks, deploy targets and access to the machine configuration; see [Project config](../PIT/pit-project.md). Without one, `pit build` falls back to `dotnet build`.
 
-Build settings a project does not write come from the machine `Config.ncproj`, then from the built-in `Config.ncproj`. The first run writes the complete built-in file to the user directory, so `Configuration`, `Output`, `Optimize`, the kernel source and the rest have a visible home; see [Global config](./pit-config.md).
+Build settings a project does not write come from the machine `Config.ncproj`, then from the built-in `Config.ncproj`. The first run writes the complete built-in file to the user directory, so `Configuration`, `Output`, `Optimize`, the kernel source and the rest have a visible home; see [Global config](../PIT/pit-config.md).
 
 The template ships the kernel references in `Build/kernel`, including `NacreCraft.ModLoader.dll`; `pit build` refreshes the folder from the kernel it runs against. Run a build once before opening the project in an editor if the references look stale.
 

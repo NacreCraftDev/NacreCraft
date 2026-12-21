@@ -89,6 +89,6 @@ A minimal `.ncproj` for a mod looks like this:
 </ncproj>
 ```
 
-Every setting not written here comes from the machine `Config.ncproj`, then from the built-in `Config.ncproj`: `Configuration=Release`, `Output=Build/out`, `Optimize=true`, the kernel `Sources` and the rest. A project writes a field only when it wants a different value; writing one field does not discard the others. See [Global config](./pit-config.md).
+Every setting not written here comes from the machine `Config.ncproj`, then from the built-in `Config.ncproj`: `Configuration=Release`, `Output=Build/out`, `Optimize=true`, the kernel `Sources` and the rest. A project writes a field only when it wants a different value; writing one field does not discard the others. See [Global config](../PIT/pit-config.md).
 
 `pit clean` removes `Build/` and keeps the downloads. `pit runclient` and `pit runserver` share the `run/` folder, so the same staged mods serve both sides.

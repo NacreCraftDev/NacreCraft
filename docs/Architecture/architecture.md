@@ -68,7 +68,7 @@ The same targets rewrite `<start>.deps.json` and remove the moved assemblies fro
 
 `NacreCraft.Boot.EmbeddedAssemblyLoader` registers `AssemblyLoadContext.Default.Resolving` at the first line of the entry point. When resolution fails, it reads `kernel/<assembly>.dll`, then `<assembly>.dll` in the output root as a fallback for test layouts, and loads the bytes with `LoadFromStream`. If a rewriter is installed, it runs before the load. The main library itself resolves normally and never passes through this callback, so a mod cannot rewrite `NacreCraft.dll`.
 
-This indirection is the injection window. A kernel sub-library is rewritten the moment it is first resolved, before the JIT compiles any method in it; loading every sub-library at startup would close that window for the rest of the mod set. See [Mod loading](./mod-development-code.md) and [Injection and lifecycle](./modapi-injection.md).
+This indirection is the injection window. A kernel sub-library is rewritten the moment it is first resolved, before the JIT compiles any method in it; loading every sub-library at startup would close that window for the rest of the mod set. See [Mod loading](../Modding/mod-development-code.md) and [Injection and lifecycle](../Modding/modapi-injection.md).
 
 ## Entry points
 

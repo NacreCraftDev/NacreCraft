@@ -39,10 +39,10 @@ The first server start creates the runtime directory, extracts the language file
 
 ## Mod toolchain
 
-Mods are built with `pit`, the CLI from the [NacreCraft.ModSDK](https://github.com/NacreCraftDev/NacreCraft.ModSDK) repository. It compiles `.ncproj` projects, resolves packages and references, runs checks, and produces the mod layout the loader expects. The repository also ships the `dotnet new pit` template. Install it with `dotnet tool install --global NacreCraft.Pit`; [PIT](./pit.md#install) covers the template and the optional MCP server.
+Mods are built with `pit`, the CLI from the [NacreCraft.ModSDK](https://github.com/NacreCraftDev/NacreCraft.ModSDK) repository. It compiles `.ncproj` projects, resolves packages and references, runs checks, and produces the mod layout the loader expects. The repository also ships the `dotnet new pit` template. Install it with `dotnet tool install --global NacreCraft.Pit`; [PIT](../PIT/pit.md#install) covers the template and the optional MCP server.
 
 ## Next
 
-- [Architecture](./architecture.md)
-- [Protocol](./protocol.md)
-- [Modules](./modules.md)
+- [Architecture](../Architecture/architecture.md)
+- [Protocol](../Architecture/protocol.md)
+- [Modules](../Architecture/modules.md)
