@@ -375,7 +375,7 @@ public abstract class BaseSpawner
 
     private int CountNearby(ServerLevel level, BlockPos pos, RegEntity entity)
     {
-        var box = new AABB(pos.X, pos.Y, pos.Z, pos.X + 1.0, pos.Y + 1.0, pos.Z + 1.0).Inflate(SpawnRange);
+        var box = new AABB(pos.X, pos.Y, pos.Z, pos.X + 1.0, pos.Y + 1.0, pos.Z + 1.0).Inflate(SpawnRange, SpawnRange, SpawnRange);
         var count = 0;
         foreach (var other in level.GetEntitiesOfClass<RegEntity>(box))
         {
