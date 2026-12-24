@@ -1,6 +1,7 @@
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Alchemy;
+using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Inventory;
@@ -23,7 +24,7 @@ public sealed class BrewingStandMenu : AbstractContainerMenu
     private readonly Slot _ingredientSlot;
 
     public BrewingStandMenu(int containerId, PlayerInventory inventory, Container brewingStand,
-        ContainerData brewingStandData)
+        ContainerData brewingStandData, PotionBrewing? potionBrewing = null)
         : base(MenuTypes.BREWING_STAND, containerId)
     {
         OwnerInventory = inventory;
@@ -32,7 +33,7 @@ public sealed class BrewingStandMenu : AbstractContainerMenu
         AddSlot(new PotionSlot(brewingStand, 0, 56, 51));
         AddSlot(new PotionSlot(brewingStand, 1, 79, 58));
         AddSlot(new PotionSlot(brewingStand, 2, 102, 51));
-        _ingredientSlot = AddSlot(new IngredientSlotImpl(PotionBrewing.Empty, brewingStand, 3, 79, 17));
+        _ingredientSlot = AddSlot(new IngredientSlotImpl(potionBrewing ?? PotionBrewing.Default, brewingStand, 3, 79, 17));
         AddSlot(new FuelSlotImpl(brewingStand, 4, 17, 17));
         AddDataSlots(brewingStandData);
         for (var i = 0; i < PlayerInventory.MainSlots; i++)
@@ -45,7 +46,8 @@ public sealed class BrewingStandMenu : AbstractContainerMenu
 
     public int BrewingTicks => _brewingStandData.Get(0);
 
-    public override bool StillValid(ServerPlayer player) => true;
+    public override bool StillValid(ServerPlayer player)
+        => _brewingStand is BrewingStandBlockEntity stand ? stand.StillValid(player) : true;
 
     public override ItemStack QuickMoveStack(ServerPlayer player, int slotIndex)
     {

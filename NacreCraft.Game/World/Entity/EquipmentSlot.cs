@@ -66,11 +66,17 @@ public static class EquipmentSlotExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(slot))
     };
 
-    //GetIndex returns the index within the same type, matches vanilla getIndex
+    //GetIndex returns the index within the same slot type, matches vanilla getIndex
     public static int GetIndex(this EquipmentSlot slot) => slot switch
     {
         EquipmentSlot.MAINHAND => 0,
         EquipmentSlot.OFFHAND => 1,
+        EquipmentSlot.FEET => 0,
+        EquipmentSlot.LEGS => 1,
+        EquipmentSlot.CHEST => 2,
+        EquipmentSlot.HEAD => 3,
+        EquipmentSlot.BODY => 0,
+        EquipmentSlot.SADDLE => 0,
         _ => 0
     };
 
@@ -84,6 +90,9 @@ public static class EquipmentSlotExtensions
 
     //GetId returns the vanilla id, aligned with the enum numeric value
     public static int GetId(this EquipmentSlot slot) => (int)slot;
+
+    //GetFilterBit the bit position in the armor stand disabled-slots mask, maps to vanilla getFilterBit
+    public static int GetFilterBit(this EquipmentSlot slot, int offset) => slot.GetId() + offset;
 
     //ById looks up by id matching vanilla BY_ID, falls back to MAINHAND when out of range
     public static EquipmentSlot ById(int id) => id >= 0 && id <= 7 ? (EquipmentSlot)id : EquipmentSlot.MAINHAND;

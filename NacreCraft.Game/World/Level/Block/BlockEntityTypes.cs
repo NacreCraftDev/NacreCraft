@@ -82,6 +82,54 @@ public static class BlockEntityTypes
         public override BlockEntity Create(BlockPos pos) => new ChestBlockEntity(pos);
     }
 
+    //TrappedChestType trapped chest type, index 2 for trapped_chest in vanilla BlockEntityTypes
+    public sealed class TrappedChestType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("trapped_chest");
+        public override int RawId => 2;
+        public override BlockEntity Create(BlockPos pos) => new TrappedChestBlockEntity(pos);
+    }
+
+    //EnderChestType ender chest type, index 3 for ender_chest in vanilla BlockEntityTypes
+    public sealed class EnderChestType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("ender_chest");
+        public override int RawId => 3;
+        public override BlockEntity Create(BlockPos pos) => new EnderChestBlockEntity(pos);
+    }
+
+    //JukeboxType jukebox type, index 4 for jukebox in vanilla BlockEntityTypes
+    public sealed class JukeboxType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("jukebox");
+        public override int RawId => 4;
+        public override BlockEntity Create(BlockPos pos) => new JukeboxBlockEntity(pos);
+    }
+
+    //SpawnerType mob spawner type, index 9 in vanilla BlockEntityTypes declaration order
+    public sealed class SpawnerType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("mob_spawner");
+        public override int RawId => 9;
+        public override BlockEntity Create(BlockPos pos) => new SpawnerBlockEntity(pos);
+    }
+
+    //BrewingStandType brewing stand type, index 12 in vanilla BlockEntityTypes declaration order
+    public sealed class BrewingStandType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("brewing_stand");
+        public override int RawId => 12;
+        public override BlockEntity Create(BlockPos pos) => new BrewingStandBlockEntity(pos);
+    }
+
+    //BellType bell type, index 30 in vanilla BlockEntityTypes declaration order
+    public sealed class BellType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("bell");
+        public override int RawId => 30;
+        public override BlockEntity Create(BlockPos pos) => new BellBlockEntity(pos);
+    }
+
     //BarrelType barrel type, index 26 for barrel in vanilla BlockEntityTypes
     public sealed class BarrelType : BlockEntityType
     {
@@ -114,6 +162,46 @@ public static class BlockEntityTypes
         public override BlockEntity Create(BlockPos pos) => new CampfireBlockEntity(pos);
     }
 
+    //HopperType hopper type, index 18 for hopper in vanilla BlockEntityTypes
+    public sealed class HopperType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("hopper");
+        public override int RawId => 18;
+        public override BlockEntity Create(BlockPos pos) => new HopperBlockEntity(pos);
+    }
+
+    //ShulkerBoxType shulker box type, index 24 for shulker_box in vanilla BlockEntityTypes
+    public sealed class ShulkerBoxType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("shulker_box");
+        public override int RawId => 24;
+        public override BlockEntity Create(BlockPos pos) => new ShulkerBoxBlockEntity(pos);
+    }
+
+    //LecternType lectern type, index 29 for lectern in vanilla BlockEntityTypes
+    public sealed class LecternType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("lectern");
+        public override int RawId => 29;
+        public override BlockEntity Create(BlockPos pos) => new LecternBlockEntity(pos);
+    }
+
+    //ChiseledBookShelfType chiseled bookshelf type, index 38 in vanilla BlockEntityTypes declaration order
+    public sealed class ChiseledBookShelfType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("chiseled_bookshelf");
+        public override int RawId => 38;
+        public override BlockEntity Create(BlockPos pos) => new ChiseledBookShelfBlockEntity(pos);
+    }
+
+    //ShelfType shelf type, index 39 in vanilla BlockEntityTypes declaration order
+    public sealed class ShelfType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("shelf");
+        public override int RawId => 39;
+        public override BlockEntity Create(BlockPos pos) => new ShelfBlockEntity(pos);
+    }
+
     public static readonly FurnaceType FURNACE = new();
 
     public static readonly ComparatorType COMPARATOR = new();
@@ -126,6 +214,18 @@ public static class BlockEntityTypes
 
     public static readonly ChestType CHEST = new();
 
+    public static readonly TrappedChestType TRAPPED_CHEST = new();
+
+    public static readonly EnderChestType ENDER_CHEST = new();
+
+    public static readonly JukeboxType JUKEBOX = new();
+
+    public static readonly BrewingStandType BREWING_STAND = new();
+
+    public static readonly SpawnerType SPAWNER = new();
+
+    public static readonly BellType BELL = new();
+
     public static readonly BarrelType BARREL = new();
 
     public static readonly SmokerType SMOKER = new();
@@ -133,6 +233,16 @@ public static class BlockEntityTypes
     public static readonly BlastFurnaceType BLAST_FURNACE = new();
 
     public static readonly CampfireType CAMPFIRE = new();
+
+    public static readonly HopperType HOPPER = new();
+
+    public static readonly ShulkerBoxType SHULKER_BOX = new();
+
+    public static readonly LecternType LECTERN = new();
+
+    public static readonly ChiseledBookShelfType CHISELED_BOOKSHELF = new();
+
+    public static readonly ShelfType SHELF = new();
 
     public static readonly PistonMovingType PISTON = new();
 
@@ -190,8 +300,18 @@ public static class BlockEntityTypes
 
     public static readonly SculkShriekerType SCULK_SHRIEKER = new();
 
+    //BrushableType brushable suspicious block type, index 40 in vanilla BlockEntityTypes declaration order
+    public sealed class BrushableType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("brushable_block");
+        public override int RawId => 40;
+        public override BlockEntity Create(BlockPos pos) => new BrushableBlockEntity(pos);
+    }
+
     //CrafterType crafter block entity type, index 42 in vanilla BlockEntityTypes declaration order
     public static readonly CrafterBlockEntityType CRAFTER = new();
+    public static readonly BrushableType BRUSHABLE_BLOCK = new();
+
 
     //BeaconType beacon block entity type, index 15 in vanilla BlockEntityTypes declaration order
     public sealed class BeaconType : BlockEntityType
@@ -206,6 +326,29 @@ public static class BlockEntityTypes
     //SignType / HangingSignType block entity types, indices 7 and 8 in vanilla declaration order
     public static readonly SignBlock.SignEntityType SIGN = SignBlock.SignEntityType.Instance;
     public static readonly SignBlock.HangingSignEntityType HANGING_SIGN = SignBlock.HangingSignEntityType.Instance;
+
+    //Banner / Skull block entity types sharing the instances owned by their abstract block bases, indices 20 and 16
+    public static readonly AbstractBannerBlock.BannerEntityType BANNER = AbstractBannerBlock.BannerEntityType.Instance;
+    public static readonly AbstractSkullBlock.SkullEntityType SKULL = AbstractSkullBlock.SkullEntityType.Instance;
+
+    //TrialSpawnerType trial spawner block entity type, index 43 in vanilla declaration order
+    public sealed class TrialSpawnerType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("trial_spawner");
+        public override int RawId => 43;
+        public override BlockEntity Create(BlockPos pos) => new TrialSpawnerBlockEntity(pos);
+    }
+
+    //VaultType vault block entity type, index 44 in vanilla declaration order
+    public sealed class VaultType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("vault");
+        public override int RawId => 44;
+        public override BlockEntity Create(BlockPos pos) => new VaultBlockEntity(pos);
+    }
+
+    public static readonly TrialSpawnerType TRIAL_SPAWNER = new();
+    public static readonly VaultType VAULT = new();
 
     //TestBlockType test block entity type, index 45 in vanilla BlockEntityTypes declaration order
     public sealed class TestBlockType : BlockEntityType
@@ -232,10 +375,21 @@ public static class BlockEntityTypes
         Register(STRUCTURE_BLOCK);
         Register(JIGSAW);
         Register(CHEST);
+        Register(TRAPPED_CHEST);
+        Register(ENDER_CHEST);
+        Register(JUKEBOX);
+        Register(SPAWNER);
+        Register(BREWING_STAND);
+        Register(BELL);
         Register(BARREL);
         Register(SMOKER);
         Register(BLAST_FURNACE);
         Register(CAMPFIRE);
+        Register(HOPPER);
+        Register(SHULKER_BOX);
+        Register(LECTERN);
+        Register(CHISELED_BOOKSHELF);
+        Register(SHELF);
         Register(PISTON);
         Register(DISPENSER);
         Register(DROPPER);
@@ -245,9 +399,14 @@ public static class BlockEntityTypes
         Register(SCULK_CATALYST);
         Register(SCULK_SHRIEKER);
         Register(CRAFTER);
+        Register(BRUSHABLE_BLOCK);
+        Register(TRIAL_SPAWNER);
+        Register(VAULT);
         Register(BEACON);
         Register(SIGN);
         Register(HANGING_SIGN);
+        Register(BANNER);
+        Register(SKULL);
         Register(TEST_BLOCK);
     }
 
@@ -267,7 +426,7 @@ public static class BlockEntityTypes
         if (!KeyToType.TryGetValue(key, out var type)) return null;
         var pos = new BlockPos(tag.GetIntOr("x", 0), tag.GetIntOr("y", 0), tag.GetIntOr("z", 0));
         var entity = type.Create(pos);
-        entity.LoadCustomOnly(tag);
+        entity.LoadWithComponents(tag);
         return entity;
     }
 

@@ -6,7 +6,7 @@ using NacreCraft.Registry.Codec;
 namespace NacreCraft.Game.World.Loot;
 
 //LootItemCondition a predicate gating a pool, entry or function, maps to vanilla LootItemCondition
-public interface LootItemCondition
+public interface LootItemCondition : NacreCraft.Registry.LootItemCondition
 {
     bool Test(LootContext context);
 
@@ -68,6 +68,23 @@ public static class LootItemConditions
     public static readonly Codec<LootItemCondition> TYPED_CODEC =
         IdentifierCodec.Instance.Dispatch<LootItemCondition, Identifier>("condition", c => c.TypeId, Lookup);
 
+    //DIRECT_CODEC accepts a typed condition or the inline all-of list form, maps to vanilla LootItemCondition.DIRECT_CODEC
+    public static readonly Codec<LootItemCondition> DIRECT_CODEC =
+        Codecs.WithAlternative(TYPED_CODEC, new DeferredCodec<LootItemCondition>(() =>
+            AllOfCondition.INLINE_CODEC.ComapFlatMap(
+                all => DataResult<LootItemCondition>.Success(all),
+                condition => (AllOfCondition)condition)));
+
+    //ELEMENT_CODEC is the registry element codec widened to the Registry layer marker, maps to vanilla CODEC element half
+    public static readonly Codec<NacreCraft.Registry.LootItemCondition> ELEMENT_CODEC =
+        DIRECT_CODEC.ComapFlatMap(
+            condition => DataResult<NacreCraft.Registry.LootItemCondition>.Success(condition),
+            condition => (LootItemCondition)condition);
+
+    //CODEC resolves a predicate id or inline definition into a Holder, maps to vanilla LootItemCondition.CODEC
+    public static readonly Codec<Holder<NacreCraft.Registry.LootItemCondition>> CODEC =
+        RegistryFileCodec<NacreCraft.Registry.LootItemCondition>.Create(Registries.PREDICATE, ELEMENT_CODEC);
+
     static LootItemConditions()
     {
         //Registration order follows vanilla LootItemConditions.bootstrap
@@ -95,4 +112,16 @@ public static class LootItemConditions
 
     private static void Register(string name, MapCodec<LootItemCondition> codec)
         => Types[Identifier.WithDefaultNamespace(name)] = codec;
+}
+
+//DeferredCodec creates its inner codec on first use, avoiding static initialization cycles between mutually recursive loot codecs
+internal sealed class DeferredCodec<T>(Func<Codec<T>> factory) : ScalarCodec<T>
+{
+    private Codec<T>? _inner;
+
+    private Codec<T> Inner => _inner ??= factory();
+
+    public override DataResult<T> Parse<U>(DynamicOps<U> ops, U input) => Inner.Parse(ops, input);
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, T value) => Inner.EncodeStart(ops, value);
 }

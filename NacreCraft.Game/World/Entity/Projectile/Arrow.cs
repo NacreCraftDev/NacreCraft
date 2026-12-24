@@ -11,8 +11,10 @@ namespace NacreCraft.Game.World.Entity;
 //Vanilla also has pickup (players can retrieve arrows) and piercing enchantment; this project has no player item use system, so only sticking and despawning are kept
 public abstract class AbstractArrow : Projectile
 {
-    //BaseDamage base arrow damage, maps to vanilla default 2.0, the final damage is multiplied by flight speed
-    private const double BaseDamage = 2.0;
+    //ARROW_BASE_DAMAGE default base arrow damage, maps to vanilla 2.0
+    public const double ARROW_BASE_DAMAGE = 2.0;
+
+    private double _baseDamage = ARROW_BASE_DAMAGE;
 
     //AirborneDespawnTicks ticks it survives after sticking, maps to vanilla 1200 ticks (60 seconds)
     private const int AirborneDespawnTicks = 1200;
@@ -33,6 +35,19 @@ public abstract class AbstractArrow : Projectile
 
     //AirDrag arrow air drag 0.99, maps to vanilla getAirDrag
     public override double AirDrag => 0.99;
+
+    public double GetBaseDamage() => _baseDamage;
+
+    public void SetBaseDamage(double baseDamage) => _baseDamage = baseDamage;
+
+    public void SetBaseDamageFromMob(float power)
+    {
+        var difficulty = Level is ServerLevel level
+            ? NacreCraft.Game.World.Level.Difficulty.ByName(level.DifficultyName)
+                ?? NacreCraft.Game.World.Level.Difficulty.Normal
+            : NacreCraft.Game.World.Level.Difficulty.Normal;
+        SetBaseDamage(power * 2.0f + ProjectileRandom.Triangle(difficulty.Id * 0.11, 0.57425));
+    }
 
     //InGround whether the arrow is stuck in a block
     public bool InGround => _inGround;
@@ -56,7 +71,7 @@ public abstract class AbstractArrow : Projectile
         {
             Pos = hit.Location;
             UpdateRotation();
-            OnHit(hit);
+            HitTargetOrDeflectSelf(hit, hit.Entity, ProjectileRandom);
             return;
         }
         if (hit.Type == ProjectileHitType.block)
@@ -66,7 +81,7 @@ public abstract class AbstractArrow : Projectile
             _inGround = true;
             Velocity = Vec3.Zero;
             UpdateRotation();
-            OnHit(hit);
+            HitTargetOrDeflectSelf(hit, null, ProjectileRandom);
             return;
         }
         Move(Velocity);
@@ -78,7 +93,7 @@ public abstract class AbstractArrow : Projectile
     {
         base.OnHitEntity(hit);
         //Vanilla arrows can pierce and stick into mobs; here it deals damage once and disappears
-        var damage = (float)Mth.Clamp(Velocity.Length() * BaseDamage, 0.0, int.MaxValue);
+        var damage = (float)Mth.Clamp(Velocity.Length() * _baseDamage, 0.0, int.MaxValue);
         //The source is the arrow's own position, the target is knocked back along the flight direction
         hit.Entity?.Hurt((float)Math.Ceiling(damage), Pos);
         if (hit.Entity is LivingEntity living)

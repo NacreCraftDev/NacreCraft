@@ -1,4 +1,5 @@
 using NacreCraft.Game.World.Effect;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
@@ -24,14 +25,13 @@ public sealed class DragonFireball : AbstractHurtingProjectile
     protected override void OnHit(ProjectileHitResult hit)
     {
         if (Level is not ServerLevel level) return;
-        var cloud = new AreaEffectCloud
-        {
-            Radius = 3f,
-            Duration = 600,
-            Owner = OwnerUuid is { } uuid ? level.GetEntity(uuid) as Player : null,
-        };
-        cloud.Pos = Pos;
-        cloud.RadiusPerTick = (7f - cloud.Radius) / cloud.Duration;
+        var cloud = new AreaEffectCloud(level, Pos.X, Pos.Y, Pos.Z);
+        if (level.GetEntity(OwnerUuid ?? Guid.Empty) is LivingEntity owner) cloud.SetOwner(owner);
+        cloud.SetCustomParticle(new PowerParticleOption(ParticleTypes.DragonBreath, 1.0f));
+        cloud.SetRadius(3.0f);
+        cloud.SetDuration(600);
+        cloud.SetRadiusPerTick((7.0f - cloud.GetRadius()) / cloud.GetDuration());
+        cloud.SetPotionDurationScale(0.25f);
         cloud.AddEffect(new MobEffectInstance(MobEffects.INSTANT_DAMAGE, 1, 1, false, true));
         level.AddEntity(cloud);
         Discard();

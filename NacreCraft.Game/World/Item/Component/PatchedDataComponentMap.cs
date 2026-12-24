@@ -102,17 +102,14 @@ public sealed class PatchedDataComponentMap : DataComponentMap
         var map = new Dictionary<object, Optional<object>>(_patch.AsMap());
         foreach (var kv in patch.AsMap())
         {
-            var prototypeValue = kv.Key is DataComponentType<object> type ? _prototype.Get(type) : null;
+            //KeySet works for every DataComponentType<T> without requiring T to unify; prototype values may be boxed
+            var hasPrototype = _prototype.KeySet.Contains(kv.Key);
             if (kv.Value.IsPresent)
-            {
-                if (Equals(kv.Value.Get(), prototypeValue)) map.Remove(kv.Key);
-                else map[kv.Key] = kv.Value;
-            }
+                map[kv.Key] = kv.Value;
+            else if (hasPrototype)
+                map[kv.Key] = Optional<object>.Empty();
             else
-            {
-                if (prototypeValue is not null) map[kv.Key] = Optional<object>.Empty();
-                else map.Remove(kv.Key);
-            }
+                map.Remove(kv.Key);
         }
         _patch = map.Count == 0 ? DataComponentPatch.Empty : new DataComponentPatch(map);
     }

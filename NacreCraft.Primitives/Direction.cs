@@ -66,6 +66,25 @@ public readonly struct Direction : IEquatable<Direction>
         return Values[((id % Values.Length) + Values.Length) % Values.Length];
     }
 
+    //Vanilla-style accessors mirroring get3DDataValue/from3DDataValue and getAxisDirection
+    public int Get3DDataValue() => Id3D;
+
+    public static Direction From3DDataValue(int id) => ById(id);
+
+    public AxisDirection GetAxisDirection() => AxisDir;
+
+    public static Direction From2DDataValue(int id)
+    {
+        var wrapped = ((id % 4) + 4) % 4;
+        return wrapped switch
+        {
+            0 => South,
+            1 => West,
+            2 => North,
+            _ => East,
+        };
+    }
+
     //fromYRot returns the direction for a horizontal yaw angle, maps to vanilla Direction.fromYRot
     //0 is SOUTH, 90 is WEST, 180 is NORTH, 270 is EAST, same as vanilla
     public static Direction FromYRot(float yRot)

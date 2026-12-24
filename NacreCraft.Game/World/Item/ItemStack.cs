@@ -1,5 +1,6 @@
 using NacreCraft.Nbt;
 using NacreCraft.Network;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Registry;
 
@@ -63,6 +64,30 @@ public sealed class ItemStack : ItemInstance, DataComponentHolder
         _components.Set(type, value);
     }
 
+    //Set writes a typed component entry, maps to vanilla set(TypedDataComponent)
+    public void Set<T>(TypedDataComponent<T> component) where T : class => Set(component.Type, component.Value);
+
+    //ApplyComponents overlays every component of a map, maps to vanilla applyComponents(DataComponentMap)
+    public void ApplyComponents(DataComponentMap components)
+    {
+        if (IsEmpty()) throw new InvalidOperationException("Cannot modify an empty ItemStack");
+        _components.SetAll(components);
+    }
+
+    //Update rewrites an existing component through a callback, falling back to a default when absent, maps to vanilla update
+    public void Update<T>(DataComponentType<T> type, T defaultValue, Func<T, T> updater) where T : class
+    {
+        if (IsEmpty()) return;
+        _components.Set(type, updater(_components.Get(type) ?? defaultValue));
+    }
+
+    //Update combines the current component with a supplied value through a merger, maps to vanilla update(component, default, value, merger)
+    public void Update<T>(DataComponentType<T> type, T defaultValue, T added, Func<T, T, T> merger) where T : class
+    {
+        if (IsEmpty()) return;
+        _components.Set(type, merger(_components.Get(type) ?? defaultValue, added));
+    }
+
     //Remove removes a component, maps to vanilla remove
     public void Remove<T>(DataComponentType<T> type) where T : class
     {
@@ -79,8 +104,22 @@ public sealed class ItemStack : ItemInstance, DataComponentHolder
     //Shrink reduces the count, clamped at 0, maps to vanilla shrink
     public void Shrink(int amount) => _count = Math.Max(0, _count - amount);
 
+    //Consume removes items for an interaction; a creative player keeps the stack, maps to vanilla ItemStack.consume(int, LivingEntity)
+    public void Consume(int amount, Entity.LivingEntity? user)
+    {
+        if (IsEmpty() || amount <= 0) return;
+        if (user is Player player && player.HasInfiniteMaterials()) return;
+        Shrink(amount);
+    }
+
     //Grow increases the count, clamped at 0, maps to vanilla grow
     public void Grow(int amount) => _count = Math.Max(0, _count + amount);
+
+    //LimitSize clamps the count down to the given maximum, maps to vanilla limitSize
+    public void LimitSize(int maxSize)
+    {
+        if (!IsEmpty() && _count > maxSize) _count = maxSize;
+    }
 
     //CopyAndClear copies the stack and empties this one, maps to vanilla copyAndClear
     public ItemStack CopyAndClear()

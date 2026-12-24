@@ -60,7 +60,7 @@ public class MoveControl : Control
 
     public void SetWait() => CurrentOperation = Operation.Wait;
 
-    public void Tick()
+    public virtual void Tick()
     {
         switch (CurrentOperation)
         {

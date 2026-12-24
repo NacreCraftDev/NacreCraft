@@ -90,11 +90,7 @@ internal static class BlockExperienceDrops
     {
         if (amount <= 0) return;
         if (level.GameRules?.GetBool(GameRules.BlockDrops) == false) return;
-        var orb = new ExperienceOrb(amount)
-        {
-            Pos = new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5),
-        };
-        level.AddEntity(orb);
+        ExperienceOrb.Award(level, new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5), amount);
     }
 
     //TryDropExperience samples the range and awards the resulting experience, maps to vanilla Block.tryDropExperience

@@ -7,17 +7,27 @@ namespace NacreCraft.Game.World.Items.Component;
 //Four elements: shape, colors, fade colors, and trail plus twinkle
 public sealed class FireworkExplosion : IEquatable<FireworkExplosion>
 {
-    //ShapeCodec encodes the shape by name, maps to vanilla Shape.CODEC
+    //ShapeCodec encodes the shape by its vanilla serialized name, maps to vanilla Shape.CODEC
     //Must be declared before Codec, static fields initialize in declaration order
     public static readonly Codec<ShapeKind> ShapeCodec = Codecs.String.ComapFlatMap(
-        name =>
+        name => name.ToLowerInvariant() switch
         {
-            foreach (var shape in Enum.GetValues<ShapeKind>())
-                if (string.Equals(shape.ToString(), name, StringComparison.OrdinalIgnoreCase))
-                    return DataResult<ShapeKind>.Success(shape);
-            return DataResult<ShapeKind>.Error(() => $"unknown firework shape: {name}");
+            "small_ball" or "small" => DataResult<ShapeKind>.Success(ShapeKind.Small),
+            "large_ball" or "large" => DataResult<ShapeKind>.Success(ShapeKind.Large),
+            "star" => DataResult<ShapeKind>.Success(ShapeKind.Star),
+            "burst" => DataResult<ShapeKind>.Success(ShapeKind.Burst),
+            "creeper" => DataResult<ShapeKind>.Success(ShapeKind.Creeper),
+            _ => DataResult<ShapeKind>.Error(() => $"unknown firework shape: {name}"),
         },
-        shape => shape.ToString().ToLowerInvariant());
+        shape => shape switch
+        {
+            ShapeKind.Small => "small_ball",
+            ShapeKind.Large => "large_ball",
+            ShapeKind.Star => "star",
+            ShapeKind.Burst => "burst",
+            ShapeKind.Creeper => "creeper",
+            _ => "small_ball",
+        });
 
     //Codec persistence codec, field names shape, colors, fade_colors, trail and twinkle, maps to vanilla CODEC
     public static readonly Codec<FireworkExplosion> Codec = RecordCodecBuilder.Of5(

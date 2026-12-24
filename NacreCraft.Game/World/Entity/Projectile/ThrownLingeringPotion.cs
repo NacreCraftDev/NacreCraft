@@ -19,16 +19,14 @@ public sealed class ThrownLingeringPotion : AbstractThrownPotion
 
     protected override void OnHitAsPotion(ServerLevel level, ItemStack potionItem, ProjectileHitResult hit)
     {
-        var cloud = new AreaEffectCloud
-        {
-            Radius = 3f,
-            Duration = 600,
-            WaitTime = 10,
-            Owner = OwnerUuid is { } uuid ? level.GetEntity(uuid) as Player : null,
-        };
-        cloud.Pos = Pos;
-        cloud.RadiusPerTick = -cloud.Radius / cloud.Duration;
-        foreach (var effect in GetPotionContents().GetAllEffects()) cloud.AddEffect(new MobEffectInstance(effect));
+        var cloud = new AreaEffectCloud(level, Pos.X, Pos.Y, Pos.Z);
+        if (level.GetEntity(OwnerUuid ?? Guid.Empty) is LivingEntity owner) cloud.SetOwner(owner);
+        cloud.SetRadius(3.0f);
+        cloud.SetRadiusOnUse(-0.5f);
+        cloud.SetDuration(600);
+        cloud.SetWaitTime(10);
+        cloud.SetRadiusPerTick(-cloud.GetRadius() / cloud.GetDuration());
+        cloud.ApplyImplicitComponents(potionItem);
         level.AddEntity(cloud);
     }
 }

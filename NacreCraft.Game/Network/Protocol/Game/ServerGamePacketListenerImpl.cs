@@ -1002,21 +1002,21 @@ public sealed class ServerGamePacketListenerImpl : ServerGamePacketListener, Tic
         //Snowballs, eggs, ender pearls and fireballs are thrown directly, maps to spawnProjectileFromRotation in vanilla SnowballItem.use
         if (player.Level is ServerLevel level)
         {
-            if (stack.GetItem() is ProjectileItem projectileItem && level is PersistentServerLevel persistentLevel)
+            if (stack.GetItem() is IItemBehaviour behaviour)
             {
-                projectileItem.Use(persistentLevel, player, stack);
+                var result = behaviour.Use(level, player, packet.Hand, stack);
+                if (result is InteractionResult.SuccessResult && behaviour.GetUseDuration(stack, player) > 0)
+                    player.StartUsingItem(packet.Hand);
+            }
+            else if (stack.GetItem() is ProjectileItem projectileItem)
+            {
+                projectileItem.Use(level, player, stack);
                 //Creative throws are not consumed, maps to the vanilla abilities.instabuild branch
                 if (player.GameType != GameType.Creative)
                 {
                     stack.SetCount(stack.GetCount() - 1);
                     player.ContainerMenu?.SendAllDataToRemote();
                 }
-            }
-            else if (stack.GetItem() is IItemBehaviour behaviour)
-            {
-                var result = behaviour.Use(level, player, packet.Hand, stack);
-                if (result is InteractionResult.SuccessResult && behaviour.GetUseDuration(stack, player) > 0)
-                    player.StartUsingItem(packet.Hand);
             }
         }
         Log.Debug($"Use item {stack.GetItem().Id} hand={packet.Hand} sequence={packet.Sequence} profile={_profile.Name}");

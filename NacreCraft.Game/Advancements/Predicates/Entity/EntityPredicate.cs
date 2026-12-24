@@ -1,4 +1,5 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.Codec;
@@ -50,11 +51,13 @@ public sealed class EntityPredicate
         return new CompositeSubPredicate(ordered);
     }
 
-    //OrderOf the type predicate first, nbt last, the rest in between, maps to vanilla PREDICATE_TYPE_ORDER
+    //OrderOf the type predicate first, nested entity lookups next, nbt last, matches vanilla PREDICATE_TYPE_ORDER
     private static int OrderOf(Identifier typeName)
     {
         var path = typeName.Path;
         if (path == "entity_type") return -1;
+        if (path is "vehicle" or "passenger" or "targeted_entity" or "type_specific/lightning" or "type_specific/player")
+            return 1;
         if (path == "nbt") return 2;
         return 0;
     }
@@ -109,6 +112,50 @@ public sealed class EntityPredicate
 
         //Effects registers the effects predicate, maps to vanilla effects
         public Builder Effects(EntityEffectsPredicate effects) => Put("effects", effects);
+
+        //Vehicle registers the nested vehicle entity predicate, maps to vanilla vehicle
+        public Builder Vehicle(EntityPredicate vehicle) => Put("vehicle", new VehiclePredicate(vehicle));
+
+        //Passenger registers the nested passenger entity predicate, maps to vanilla passenger
+        public Builder Passenger(EntityPredicate passenger) => Put("passenger", new PassengerPredicate(passenger));
+
+        //TargetedEntity registers the nested attack target entity predicate, maps to vanilla targetedEntity
+        public Builder TargetedEntity(EntityPredicate targetedEntity)
+            => Put("targeted_entity", new TargetedEntityPredicate(targetedEntity));
+
+        //Team registers the scoreboard team predicate, maps to vanilla team
+        public Builder Team(string team) => Put("team", new TeamPredicate(team));
+
+        //Slots registers the slot contents predicate, maps to vanilla slots
+        public Builder Slots(SlotsPredicate slots) => Put("slots", new EntitySlotsPredicate(slots));
+
+        //Components registers the exact data component predicate, maps to vanilla components(DataComponentExactPredicate)
+        public Builder Components(DataComponentExactPredicate components)
+            => Put("components", new EntityExactDataComponentsPredicate(components));
+
+        //Predicates registers the partial data component predicate map, maps to vanilla components(Map)
+        public Builder Predicates(IReadOnlyDictionary<DataComponentPredicate.Type, DataComponentPredicate> predicates)
+            => Put("predicates", new EntityPartialComponentsPredicate(predicates));
+
+        //LightningBolt registers the lightning bolt predicate, maps to vanilla lightingBolt
+        public Builder LightningBolt(LightningBoltPredicate lightningBolt)
+            => Put("type_specific/lightning", lightningBolt);
+
+        //FishingHook registers the fishing hook predicate, maps to vanilla fishingHook
+        public Builder FishingHook(FishingHookPredicate fishingHook)
+            => Put("type_specific/fishing_hook", fishingHook);
+
+        //Player registers the player predicate, maps to vanilla player
+        public Builder Player(PlayerPredicate player) => Put("type_specific/player", player);
+
+        //CubeMob registers the cube mob predicate, maps to vanilla cubeMob
+        public Builder CubeMob(CubeMobPredicate cubeMob) => Put("type_specific/cube_mob", cubeMob);
+
+        //Raider registers the raider predicate, maps to vanilla raider
+        public Builder Raider(RaiderPredicate raider) => Put("type_specific/raider", raider);
+
+        //Sheep registers the sheep predicate, maps to vanilla sheep
+        public Builder Sheep(SheepPredicate sheep) => Put("type_specific/sheep", sheep);
 
         //Build produces the composite, maps to vanilla build
         public EntityPredicate Build() => new(_parts);

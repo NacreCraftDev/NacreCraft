@@ -37,6 +37,8 @@ public static class BuiltInRegistries
     //CHICKEN_VARIANT/CHICKEN_SOUND_VARIANT data driven chicken variant registries
     public static readonly Registry<ChickenVariant> CHICKEN_VARIANT = RegisterSimple<ChickenVariant>(Registries.CHICKEN_VARIANT);
     public static readonly Registry<ChickenSoundVariant> CHICKEN_SOUND_VARIANT = RegisterSimple<ChickenSoundVariant>(Registries.CHICKEN_SOUND_VARIANT);
+    //FROG_VARIANT data driven frog variant registry, bootstrapped by FrogVariants
+    public static readonly Registry<FrogVariant> FROG_VARIANT = RegisterSimple<FrogVariant>(Registries.FROG_VARIANT);
     public static readonly DefaultedRegistry<Item> ITEM = RegisterDefaulted<Item>(Registries.ITEM, "air");
     public static readonly Registry<Potion> POTION = RegisterSimple<Potion>(Registries.POTION);
     //PARTICLE_TYPE has no default value; declared as a writable registry so built-in particle types can be registered in vanilla order at startup
@@ -174,6 +176,13 @@ public static class BuiltInRegistries
     public static readonly Registry<JukeboxSong> JUKEBOX_SONG = RegisterSimple<JukeboxSong>(Registries.JUKEBOX_SONG);
     public static readonly Registry<TrimMaterial> TRIM_MATERIAL = RegisterSimple<TrimMaterial>(Registries.TRIM_MATERIAL);
     public static readonly Registry<TrimPattern> TRIM_PATTERN = RegisterSimple<TrimPattern>(Registries.TRIM_PATTERN);
+    //TRIAL_SPAWNER_CONFIG data driven trial spawner config registry, loaded from data/<namespace>/trial_spawner/**/*.json
+    public static readonly Registry<TrialSpawnerConfig> TRIAL_SPAWNER_CONFIG =
+        RegisterSimple<TrialSpawnerConfig>(Registries.TRIAL_SPAWNER_CONFIG);
+    //PREDICATE data driven loot predicate registry, loaded from data/<namespace>/predicate/**/*.json
+    public static readonly Registry<LootItemCondition> PREDICATE = RegisterSimple<LootItemCondition>(Registries.PREDICATE);
+    //ITEM_MODIFIER data driven item modifier registry, loaded from data/<namespace>/item_modifier/**/*.json
+    public static readonly Registry<LootItemFunction> ITEM_MODIFIER = RegisterSimple<LootItemFunction>(Registries.ITEM_MODIFIER);
 
     //Simple registry registration
     //Returns the concrete type rather than Registry<T> so startup can register by name one by one (for tables without defaults like TICKET_TYPE)

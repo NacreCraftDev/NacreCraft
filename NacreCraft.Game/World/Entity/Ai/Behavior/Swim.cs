@@ -1,4 +1,5 @@
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Level;
 using NacreCraft.Storage;
 using MemoryModuleType = NacreCraft.Game.World.Entity.Ai.Memory.MemoryModuleType;
 using MemoryStatus = NacreCraft.Game.World.Entity.Ai.Memory.MemoryStatus;
@@ -13,8 +14,9 @@ public sealed class Swim<T> : Behavior<T> where T : Mob
     public Swim(float chance) : base(new Dictionary<MemoryModuleType, MemoryStatus>())
         => _chance = chance;
 
-    //NC does not expose fluid-height thresholds on the entity yet; being in water or lava is the available swim condition
-    public static bool ShouldSwim(T mob) => mob.IsInWater || mob.IsInLava;
+    //ShouldSwim whether the mob is deep enough in water or in lava to need swimming, maps to vanilla Swim.shouldSwim
+    public static bool ShouldSwim(T mob)
+        => mob.IsInWater && mob.GetFluidHeight(FluidTags.Water) > mob.GetFluidJumpThreshold() || mob.IsInLava;
 
     protected override bool CheckExtraStartConditionsTyped(ServerLevel level, T body) => ShouldSwim(body);
 

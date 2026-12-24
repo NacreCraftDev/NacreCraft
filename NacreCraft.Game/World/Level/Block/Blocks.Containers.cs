@@ -10,6 +10,7 @@ using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 //Direction in the property enums clashes with Primitives.Direction, so only the needed chest type is imported
 using ChestType = NacreCraft.Registry.Enums.ChestType;
+using GameStats = NacreCraft.Game.Stats.Stats;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -143,10 +144,12 @@ public static partial class Blocks
             if (TryGetDouble(level, pos, state) is { } pair)
             {
                 player.OpenMenu(new DoubleChestMenuProvider(pair.First, pair.Second));
+                player.AwardStat(GameStats.Custom.Get(GameStats.OpenChest));
                 return true;
             }
             if (level.GetBlockEntity<ChestBlockEntity>(pos) is not { } chest) return false;
             player.OpenMenu(chest);
+            player.AwardStat(GameStats.Custom.Get(GameStats.OpenChest));
             return true;
         }
 
@@ -196,6 +199,7 @@ public static partial class Blocks
         {
             if (level.GetBlockEntity<ChestBlockEntity>(pos) is not { } barrel) return false;
             player.OpenMenu(barrel);
+            player.AwardStat(GameStats.Custom.Get(GameStats.OpenBarrel));
             return true;
         }
     }

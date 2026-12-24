@@ -1,6 +1,7 @@
 using NacreCraft.Codec;
 using NacreCraft.Network;
 using NacreCraft.Registry;
+using GameMapDecorationType = NacreCraft.Game.World.Maps.MapDecorationType;
 
 namespace NacreCraft.Game.World.Items.Component;
 
@@ -14,6 +15,10 @@ public sealed record MapDecorations(IReadOnlyDictionary<string, MapDecorations.D
             map => new MapDecorations(map),
             value => value.Decorations.ToDictionary(pair => pair.Key, pair => pair.Value));
 
+    //StreamCodec network sync codec, writes the decoration key map, maps to vanilla map_sync
+    public static readonly StreamCodec<RegistryFriendlyByteBuf, MapDecorations> StreamCodec =
+        new MapDecorationsStreamCodec();
+
     public MapDecorations With(string id, Decoration decoration)
     {
         var map = Decorations.ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -24,12 +29,48 @@ public sealed record MapDecorations(IReadOnlyDictionary<string, MapDecorations.D
     //Decoration one decoration icon, maps to vanilla MapDecorations.Decoration
     public sealed record Decoration(Holder<MapDecorationType> Type, double X, double Z, float Rotation)
     {
+        private static readonly Codec<Holder<MapDecorationType>> MapDecorationTypeCodec =
+            GameMapDecorationType.Codec;
+
         public static readonly Codec<Decoration> Codec = RecordCodecBuilder.Of4(
-            HolderSetCodecs.MapDecorationTypeRef.FieldOf("type").ForGetter((Decoration value) => value.Type),
+            MapDecorationTypeCodec.FieldOf("type").ForGetter((Decoration value) => value.Type),
             Codecs.Double.FieldOf("x").ForGetter((Decoration value) => value.X),
             Codecs.Double.FieldOf("z").ForGetter((Decoration value) => value.Z),
             Codecs.Float.FieldOf("rotation").ForGetter((Decoration value) => value.Rotation),
             (type, x, z, rotation) => new Decoration(type, x, z, rotation));
+    }
+}
+
+//MapDecorationsStreamCodec network codec for the persistent decoration map
+internal sealed class MapDecorationsStreamCodec : StreamCodec<RegistryFriendlyByteBuf, MapDecorations>
+{
+    public MapDecorations Decode(RegistryFriendlyByteBuf buf)
+    {
+        var count = buf.ReadVarInt();
+        var map = new Dictionary<string, MapDecorations.Decoration>(Math.Min(count, ByteBufCodecs.MaxInitialCollectionSize));
+        for (var i = 0; i < count; i++)
+        {
+            var id = buf.ReadString();
+            var type = GameMapDecorationType.StreamCodec.Decode(buf);
+            var x = buf.ReadDouble();
+            var z = buf.ReadDouble();
+            var rotation = buf.ReadFloat();
+            map[id] = new MapDecorations.Decoration(type, x, z, rotation);
+        }
+        return new MapDecorations(map);
+    }
+
+    public void Encode(RegistryFriendlyByteBuf buf, MapDecorations value)
+    {
+        buf.WriteVarInt(value.Decorations.Count);
+        foreach (var (id, entry) in value.Decorations)
+        {
+            buf.WriteString(id);
+            GameMapDecorationType.StreamCodec.Encode(buf, entry.Type);
+            buf.WriteDouble(entry.X);
+            buf.WriteDouble(entry.Z);
+            buf.WriteFloat(entry.Rotation);
+        }
     }
 }
 
@@ -70,6 +111,14 @@ public sealed record BlockItemStateProperties(IReadOnlyDictionary<string, string
     {
         var map = Properties.ToDictionary(pair => pair.Key, pair => pair.Value);
         map[property.Name] = property.GetName(value);
+        return new BlockItemStateProperties(map);
+    }
+
+    //With non-generic overload taking a property and boxed value, maps to vanilla with(Property, T) from reflective state copies
+    public BlockItemStateProperties With(NacreCraft.Registry.State.PropertyBase property, object value)
+    {
+        var map = Properties.ToDictionary(pair => pair.Key, pair => pair.Value);
+        map[property.Name] = property.GetNameForValue(value);
         return new BlockItemStateProperties(map);
     }
 

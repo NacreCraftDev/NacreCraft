@@ -56,6 +56,12 @@ public static class Stats
     public static readonly Identifier SwimOneCm = CustomStat("swim_one_cm");
     public static readonly Identifier FallOneCm = CustomStat("fall_one_cm");
     public static readonly Identifier FlyOneCm = CustomStat("fly_one_cm");
+    public static readonly Identifier OpenChest = CustomStat("open_chest");
+    public static readonly Identifier OpenBarrel = CustomStat("open_barrel");
+    public static readonly Identifier OpenEnderChest = CustomStat("open_enderchest");
+    public static readonly Identifier TriggerTrappedChest = CustomStat("trigger_trapped_chest");
+    public static readonly Identifier InteractWithBrewingStand = CustomStat("interact_with_brewingstand");
+    public static readonly Identifier BellRing = CustomStat("bell_ring");
 
     public static void Bootstrap() => _ = BlockMined;
 

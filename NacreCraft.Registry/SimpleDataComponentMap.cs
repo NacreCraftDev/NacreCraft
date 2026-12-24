@@ -46,6 +46,15 @@ public sealed class DataComponentMapBuilder
         return this;
     }
 
+    //AddAll copies every component of another map, maps to vanilla DataComponentMap.Builder.addAll
+    public DataComponentMapBuilder AddAll(DataComponentMap map)
+    {
+        foreach (var key in map.KeySet)
+            if (key is DataComponentType<object> type && map.Get(type) is { } value)
+                _map[type] = value;
+        return this;
+    }
+
     //SetUnchecked writes by non-generic key/value for cases that only know object, such as patch splitting and whole-map decoding, maps to vanilla setUnchecked
     public DataComponentMapBuilder SetUnchecked(object type, object value)
     {

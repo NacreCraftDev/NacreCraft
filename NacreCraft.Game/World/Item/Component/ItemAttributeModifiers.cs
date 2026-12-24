@@ -36,6 +36,18 @@ public sealed class ItemAttributeModifiers : IEquatable<ItemAttributeModifiers>
 
     public override string ToString() => $"ItemAttributeModifiers[{Modifiers.Count} entries]";
 
+    //WithModifierAdded replaces any entry with the same attribute and modifier id, then appends the new entry, maps to vanilla withModifierAdded
+    public ItemAttributeModifiers WithModifierAdded(Holder<NacreCraft.Registry.EntityAttribute.Attribute> attribute,
+        AttributeModifier modifier, EquipmentSlotGroup slot)
+    {
+        var updated = new List<Entry>(Modifiers.Count + 1);
+        foreach (var entry in Modifiers)
+            if (!entry.Matches(attribute, modifier.Id))
+                updated.Add(entry);
+        updated.Add(new Entry(attribute, modifier, slot, Display.DefaultValue));
+        return new ItemAttributeModifiers(updated);
+    }
+
     //CreateBuilder starts an empty modifier list, maps to vanilla ItemAttributeModifiers.builder()
     public static Builder CreateBuilder() => new();
 
@@ -79,6 +91,10 @@ public sealed class ItemAttributeModifiers : IEquatable<ItemAttributeModifiers>
 
         //StreamCodec network codec, maps to vanilla STREAM_CODEC
         public static readonly StreamCodec<RegistryFriendlyByteBuf, Entry> StreamCodec = new EntryStreamCodec();
+
+        //Matches whether the entry belongs to the same attribute with the same modifier id, maps to vanilla Entry.matches
+        public bool Matches(Holder<NacreCraft.Registry.EntityAttribute.Attribute> attribute, Identifier modifierId)
+            => Equals(Attribute, attribute) && Modifier.Id == modifierId;
     }
 }
 

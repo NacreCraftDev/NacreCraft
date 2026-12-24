@@ -54,6 +54,15 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     //The abstract base has no entity storage; persistent levels override it and query the entity manager
     public virtual NacreCraft.Registry.Entity? GetEntity(Guid uuid) => null;
 
+    //DataStorage world-level saved data storage attached by the server, maps to vanilla Level.getDataStorage
+    public SavedDataStorage? DataStorage { get; set; }
+
+    //ChunkGeneratorObject the Game-layer chunk generator of this level, kept as object because Storage cannot reference Game types
+    public object? ChunkGeneratorObject { get; set; }
+
+    //StructureManagerObject the Game-layer structure manager attached to this level, kept as object for the same layering reason
+    public object? StructureManagerObject { get; set; }
+
     //GameRulesProvider supplies the game rule data of a level, maps to vanilla Level.getGameRules
     //The rules live on the server and the level does not reference it, so the server installs the provider at startup
     public static Func<GameRuleMap>? GameRulesProvider { get; set; }
@@ -112,6 +121,12 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
 
     //GameTime, the total world game time
     public long GameTime { get; set; }
+
+    //Seed, the world generation seed read by positional randomness such as trial spawner display item selection
+    public long Seed { get; set; }
+
+    //GetSeed returns the world generation seed, maps to vanilla ServerLevel.getSeed
+    public virtual long GetSeed() => Seed;
 
     //EnvironmentAttributes environment attribute reader sampled by gameplay, maps to vanilla ServerLevel.environmentAttributes
     public NacreCraft.Registry.Environment.EnvironmentAttributeReader EnvironmentAttributes { get; set; }
@@ -428,6 +443,27 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     //UpdateNeighborsAt sends neighbor updates in all six directions, maps to vanilla updateNeighborsAt
     public void UpdateNeighborsAt(BlockPos pos, NacreCraft.Registry.Block sourceBlock)
         => NeighborUpdater.UpdateNeighborsAtExceptFromFacing(pos, sourceBlock, null);
+
+    //UpdateNeighbourForOutputSignal notifies neighboring comparators that a comparator output source changed, maps to vanilla updateNeighbourForOutputSignal
+    //Vanilla checks the four horizontal neighbors and the cell behind a conductor; this port resolves comparators by their registry path
+    public virtual void UpdateNeighbourForOutputSignal(BlockPos pos, NacreCraft.Registry.Block changedBlock)
+    {
+        foreach (var direction in new[] { Direction.North, Direction.South, Direction.West, Direction.East })
+        {
+            var relativePos = pos.Offset(direction);
+            var state = GetBlockState(relativePos);
+            if (state is null) continue;
+            if (state.Value.Owner.Id.Path == "comparator")
+            {
+                UpdateNeighborsAt(relativePos, changedBlock);
+                continue;
+            }
+            var behindPos = relativePos.Offset(direction);
+            var behindState = GetBlockState(behindPos);
+            if (behindState is { } behind && behind.Owner.Id.Path == "comparator")
+                UpdateNeighborsAt(behindPos, changedBlock);
+        }
+    }
 
     //UpdateNeighborsAtExceptFromFacing skips neighbor updates in the given direction, maps to the vanilla same-named method
     public void UpdateNeighborsAtExceptFromFacing(BlockPos pos, NacreCraft.Registry.Block sourceBlock,

@@ -341,7 +341,8 @@ public sealed class ServerEntity
         var pos = entity.Pos;
         consumer(new ClientboundAddEntityPacket(entity.EntityId, entity.Uuid, type,
             pos.X, pos.Y, pos.Z, entity.Velocity,
-            Mth.PackDegrees(entity.XRot), Mth.PackDegrees(entity.YRot), Mth.PackDegrees(entity.YRot), 0));
+            Mth.PackDegrees(entity.XRot), Mth.PackDegrees(entity.YRot), Mth.PackDegrees(entity.YRot),
+            entity.GetAddEntityData()));
         var metadata = entity.SyncedData.CollectAll();
         if (metadata.Count > 0)
         {

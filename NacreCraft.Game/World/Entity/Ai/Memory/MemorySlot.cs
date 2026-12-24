@@ -26,6 +26,7 @@ public sealed class MemorySlot<T> : IMemorySlot
 {
     private T? _value;
     private bool _hasValue;
+    private bool _expires;
     private long _timeToLive;
 
     public bool HasValue => _hasValue;
@@ -47,6 +48,7 @@ public sealed class MemorySlot<T> : IMemorySlot
     {
         _value = value;
         _hasValue = true;
+        _expires = timeToLive > 0;
         _timeToLive = timeToLive > 0 ? timeToLive : 0;
     }
 
@@ -54,14 +56,20 @@ public sealed class MemorySlot<T> : IMemorySlot
     {
         _value = default;
         _hasValue = false;
+        _expires = false;
         _timeToLive = 0;
     }
 
+    //Tick matches vanilla MemorySlot.tick: check expiry before decrementing, so a value set to T ticks survives T further ticks
     public void Tick()
     {
-        if (!_hasValue || _timeToLive <= 0) return;
+        if (!_hasValue || !_expires) return;
+        if (_timeToLive <= 0)
+        {
+            Clear();
+            return;
+        }
         _timeToLive--;
-        if (_timeToLive <= 0) Clear();
     }
 
     void IMemorySlot.Set(object? value, long timeToLive)

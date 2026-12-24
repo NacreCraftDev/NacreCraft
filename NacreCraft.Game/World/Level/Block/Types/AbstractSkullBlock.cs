@@ -1,3 +1,5 @@
+using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Network.Chat;
 using NacreCraft.Nbt;
@@ -132,6 +134,32 @@ public class AbstractSkullBlock : BaseEntityBlock
             }
         }
 
+        protected override void ApplyImplicitComponents(DataComponentGetter components)
+        {
+            base.ApplyImplicitComponents(components);
+            if (components.Get<object>(DataComponents.PROFILE) is ResolvableProfile profile)
+            {
+                _ownerName = string.IsNullOrEmpty(profile.Name) ? null : profile.Name;
+                _ownerId = profile.Id == Guid.Empty ? null : profile.Id;
+            }
+            if (components.Get<object>(DataComponents.NOTE_BLOCK_SOUND) is Identifier noteBlockSound)
+                _noteBlockSound = noteBlockSound.ToString();
+            if (components.Get<object>(DataComponents.CUSTOM_NAME) is Component customName)
+                _customName = customName;
+        }
+
+        protected override void CollectImplicitComponents(DataComponentMapBuilder components)
+        {
+            base.CollectImplicitComponents(components);
+            if (_ownerId is not null || _ownerName is not null)
+                components.Set(DataComponents.PROFILE,
+                    (object)new ResolvableProfile(_ownerName ?? string.Empty, _ownerId ?? Guid.Empty));
+            if (_noteBlockSound is not null && Identifier.TryParse(_noteBlockSound) is { } noteBlockSound)
+                components.Set(DataComponents.NOTE_BLOCK_SOUND, (object)noteBlockSound);
+            if (_customName is not null)
+                components.Set(DataComponents.CUSTOM_NAME, (object)_customName);
+        }
+
         public override void LoadAdditional(CompoundTag tag)
         {
             base.LoadAdditional(tag);
@@ -148,7 +176,7 @@ public class AbstractSkullBlock : BaseEntityBlock
             }
             _noteBlockSound = tag.GetString("note_block_sound")?.Value;
             _customName = null;
-            if (tag.GetCompound("custom_name") is { } customNameTag)
+            if (tag["custom_name"] is { } customNameTag)
             {
                 var parsed = ComponentSerialization.Codec.Parse(NbtOps.Instance, customNameTag).Result();
                 if (parsed.IsPresent) _customName = parsed.Get();

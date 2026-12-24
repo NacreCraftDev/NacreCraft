@@ -102,7 +102,36 @@ public class AbstractBannerBlock : BaseEntityBlock
             var block = Level is ServerLevel level ? level.GetBlockState(Pos)?.Owner : null;
             var item = block is null ? null : NacreCraft.Game.World.Items.Items.ItemForBlock(block);
             if (item is null) return ItemStack.Empty;
-            return new ItemStack(item.BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
+            return new ItemStack(item.BuiltInRegistryHolder, 1, DataComponentPatch.FromMap(CollectComponents()));
+        }
+
+        protected override void ApplyImplicitComponents(DataComponentGetter components)
+        {
+            base.ApplyImplicitComponents(components);
+            if (components.Get<object>(DataComponents.BANNER_PATTERNS) is BannerPatternLayers layers)
+            {
+                _patterns.Clear();
+                foreach (var layer in layers.Layers)
+                {
+                    if (_patterns.Count >= MaxPatterns) break;
+                    _patterns.Add(new BannerPatternLayer(layer.Pattern.ToString(), layer.Color));
+                }
+            }
+            if (components.Get<object>(DataComponents.CUSTOM_NAME) is Component name) _customName = name;
+        }
+
+        protected override void CollectImplicitComponents(DataComponentMapBuilder components)
+        {
+            base.CollectImplicitComponents(components);
+            var layers = new List<BannerPatternLayers.Layer>();
+            foreach (var layer in _patterns)
+            {
+                var pattern = Identifier.TryParse(layer.Pattern) ?? Identifier.WithDefaultNamespace(layer.Pattern);
+                layers.Add(new BannerPatternLayers.Layer(pattern, layer.Color));
+            }
+            components.Set(DataComponents.BANNER_PATTERNS, (object)new BannerPatternLayers(layers));
+            if (_customName is not null)
+                components.Set(DataComponents.CUSTOM_NAME, (object)_customName);
         }
 
         private void MarkUpdated() => Level?.BlockEntityChanged(Pos);
@@ -151,7 +180,7 @@ public class AbstractBannerBlock : BaseEntityBlock
                 }
             }
             _customName = null;
-            if (tag.GetCompound("CustomName") is { } customNameTag)
+            if (tag["CustomName"] is { } customNameTag)
             {
                 var parsed = ComponentSerialization.Codec.Parse(NbtOps.Instance, customNameTag).Result();
                 if (parsed.IsPresent) _customName = parsed.Get();

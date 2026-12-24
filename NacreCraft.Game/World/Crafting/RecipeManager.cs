@@ -6,6 +6,7 @@ using NacreCraft.Game.World.Items;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Resources;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Crafting;
 
@@ -102,12 +103,12 @@ public sealed class RecipeManager : RecipeAccess
     }
 
     //GetCraftingResult computes the output from the crafting grid, returns an empty stack when nothing hits
-    public ItemStack GetCraftingResult(CraftingInput input)
+    public ItemStack GetCraftingResult(CraftingInput input, ServerLevel? level = null)
     {
         if (input.IsEmpty) return ItemStack.Empty;
         foreach (var recipe in _crafting)
-            if (recipe.Matches(input))
-                return recipe.Assemble(input);
+            if (recipe.Matches(input, level))
+                return recipe.Assemble(input, level);
         return ItemStack.Empty;
     }
 
@@ -129,11 +130,11 @@ public sealed class RecipeManager : RecipeAccess
 
     //FindCraftingRecipe returns the first crafting recipe matching the grid, maps to vanilla RecipeManager.getRecipeFor
     //The last-hit cache in RecipeCache wraps this lookup
-    public RecipeHolder? FindCraftingRecipe(CraftingInput input)
+    public RecipeHolder? FindCraftingRecipe(CraftingInput input, ServerLevel? level = null)
     {
         if (input.IsEmpty) return null;
         foreach (var holder in _byId.Values)
-            if (holder.Value is CraftingRecipe recipe && recipe.Matches(input))
+            if (holder.Value is CraftingRecipe recipe && recipe.Matches(input, level))
                 return holder;
         return null;
     }

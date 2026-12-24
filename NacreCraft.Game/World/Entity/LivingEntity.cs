@@ -3,7 +3,9 @@ using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity.Ai;
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Effect;
+using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Items.Equipment;
 using NacreCraft.Game.World.Loot;
@@ -29,10 +31,14 @@ namespace NacreCraft.Game.World.Entity;
 //Sits between Entity and Player/Mob and owns everything vanilla puts here rather than on Entity:
 //health, attributes, damage and death, knockback, fall damage, the living-only flags, equipment and effects
 //The Entity base no longer carries these; entities that are not alive (dropped items, projectiles) stay on Entity
-public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolder, IEffectHolder, WaypointTransmitter
+public abstract class LivingEntity : NacreCraft.Registry.Entity, Attackable, IEquipmentHolder, IEffectHolder, WaypointTransmitter, SlotProvider
 {
     //_random the entity's own random source, used for knockback direction randomization
     private readonly RandomSource _random = RandomSource.Create();
+
+    //_fluidInteraction per-fluid depth and eye flags tracked for swimming and water-sensitive behavior
+    private readonly EntityFluidInteraction _fluidInteraction =
+        new(new HashSet<TagKey<Fluid>> { FluidTags.Water, FluidTags.Lava });
 
     //_locatorBarIcon the icon this entity transmits on the locator bar, maps to vanilla locatorBarIcon
     private Waypoint.Icon _locatorBarIcon = new();
@@ -74,6 +80,92 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //GetRandom the entity's own random source, maps to vanilla LivingEntity.getRandom
     public RandomSource GetRandom() => _random;
 
+    //BlocksBuilding living entities block block placement, maps to vanilla LivingEntity enabling blocksBuilding in its constructor
+    public override bool BlocksBuilding => true;
+
+    //AgeScale dimension scale from baby growth, maps to vanilla LivingEntity.getAgeScale
+    public virtual float GetAgeScale() => IsBaby ? 0.5f : 1f;
+
+    //GetScale the entity's attribute-driven scale factor, maps to vanilla LivingEntity.getScale
+    public float GetScale()
+    {
+        if (Attributes is null) return 1f;
+        var value = (float)GetAttributeValue(EntityAttributes.Scale);
+        if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f) return 1f;
+        return value;
+    }
+
+    //GetDefaultDimensions the base dimensions of a pose, maps to vanilla LivingEntity.getDefaultDimensions
+    public virtual EntityDimensions GetDefaultDimensions(Pose pose)
+    {
+        var width = Type?.Width ?? 0.6f;
+        var height = Type?.Height ?? 1.8f;
+        var dimensions = EntityDimensions.Scalable(width, height);
+        var eyeHeight = Type?.EyeHeight ?? height * 0.85f;
+        if (!dimensions.FixedSize) dimensions = dimensions.WithEyeHeight(eyeHeight);
+        return dimensions.Scale(GetAgeScale());
+    }
+
+    //GetDimensions the dimensions of a pose, maps to vanilla Entity.getDimensions
+    public virtual EntityDimensions GetDimensions(Pose pose) => GetDefaultDimensions(pose);
+
+    //RefreshDimensions re-reads dimensions for the current pose, maps to vanilla Entity.refreshDimensions
+    //Subclasses whose hitbox fields are dynamic can override to update cached dimensions; the base keeps them computed on demand
+    public virtual void RefreshDimensions() { }
+
+    //IsImmobile whether movement input is ignored, maps to vanilla LivingEntity.isImmobile
+    public virtual bool IsImmobile() => IsDeadOrDying;
+
+    //IsAffectedByPotions whether potion effects may modify this entity, maps to vanilla LivingEntity.isAffectedByPotions
+    public virtual bool IsAffectedByPotions() => !IsDeadOrDying;
+
+    //Attackable whether mobs may target this entity, maps to vanilla LivingEntity.attackable
+    public virtual bool Attackable() => true;
+
+    //Fallsounds the small and big landing sound pair, maps to vanilla LivingEntity.Fallsounds
+    public readonly record struct Fallsounds(SoundEvent? Small, SoundEvent? Big)
+    {
+        public SoundEvent? small() => Small;
+        public SoundEvent? big() => Big;
+    }
+
+    //GetFallSounds the landing sounds for a fall, maps to vanilla LivingEntity.getFallSounds
+    public virtual Fallsounds GetFallSounds()
+        => new(SoundEvents.GenericSmallFall, SoundEvents.GenericBigFall);
+
+    //Kill removes the entity as killed, maps to vanilla Entity.kill(ServerLevel)
+    public virtual void Kill(ServerLevel level) => Remove(NacreCraft.Registry.RemovalReason.KILLED);
+
+    //--- body/head rotation, maps to vanilla LivingEntity yBodyRot/yHeadRot and their previous values ---
+
+    public float YBodyRot { get; protected set; }
+    public float YBodyRotO { get; protected set; }
+    public float YHeadRot { get; protected set; }
+    public float YHeadRotO { get; protected set; }
+
+    public virtual float GetYHeadRot() => YHeadRot;
+
+    public virtual void SetYBodyRot(float yBodyRot)
+    {
+        YBodyRotO = YBodyRot;
+        YBodyRot = yBodyRot;
+    }
+
+    public virtual void SetYHeadRot(float yHeadRot)
+    {
+        YHeadRotO = YHeadRot;
+        YHeadRot = yHeadRot;
+    }
+
+    //TickHeadTurn advances the body yaw toward the requested yaw, maps to vanilla LivingEntity.tickHeadTurn
+    protected virtual void TickHeadTurn(float yBodyRotT)
+    {
+        YBodyRotO = YBodyRot;
+        YBodyRot += Math.Clamp(Mth.WrapDegrees(yBodyRotT - YBodyRot) * 0.3f, -MaxHeadRotation(), MaxHeadRotation());
+    }
+
+    protected virtual float MaxHeadRotation() => 75f;
+
     //--- brain, maps to vanilla LivingEntity.getBrain and the brain field ---
 
     private Brain? _brain;
@@ -89,6 +181,30 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     //SetBrain installs the entity's brain, maps to the vanilla brain field assignment
     protected void SetBrain(Brain? brain) => _brain = brain;
+
+    //--- pose and friction state, maps to vanilla Entity pose and LivingEntity discardFriction ---
+
+    private Pose _pose = Pose.Standing;
+    private bool _discardFriction;
+
+    //GetPose the body pose an entity is in, maps to vanilla Entity.getPose
+    public virtual Pose GetPose() => _pose;
+
+    //SetPose sets the body pose, maps to vanilla Entity.setPose
+    public virtual void SetPose(Pose pose) => _pose = pose;
+
+    //ShouldDiscardFriction whether air friction is skipped this tick, maps to vanilla LivingEntity.shouldDiscardFriction
+    public bool ShouldDiscardFriction() => _discardFriction;
+
+    //SetDiscardFriction toggles friction being discarded, maps to vanilla LivingEntity.setDiscardFriction
+    public void SetDiscardFriction(bool discardFriction) => _discardFriction = discardFriction;
+
+    //IsInvulnerableTo whether this entity ignores the given damage source, maps to vanilla LivingEntity.isInvulnerableTo
+    public virtual bool IsInvulnerableTo(NacreCraft.Storage.ServerLevel? level, DamageSource source) => false;
+
+    //Deflection how this entity reacts to an incoming projectile, maps to vanilla Entity.deflection
+    public virtual ProjectileDeflection Deflection(Projectile projectile)
+        => HasEntityTypeTag(EntityTypeTags.DEFLECTS_PROJECTILES) ? ProjectileDeflection.Reverse : ProjectileDeflection.None;
 
     //IsInvertedHealAndHarm whether healing and harming are inverted, maps to vanilla isInvertedHealAndHarm
     //Undead override this; no undead mob is ported yet, so the base answers false
@@ -108,6 +224,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //The level is not needed by the current damage pipeline, which already carries what it needs in the source
     public virtual bool HurtServer(NacreCraft.Storage.ServerLevel level, DamageSource source, float amount)
     {
+        if (IsInvulnerableTo(level, source)) return false;
         if (amount > 0f && IsBlocking() && !source.Is(DamageTypeTags.BYPASSES_SHIELD)
             && IsDamageSourceBlocked(source))
         {
@@ -157,6 +274,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //PlaySound plays a sound at this entity's position to every player in the level
     public void PlaySound(SoundEvent sound, SoundSource source, float volume, float pitch)
     {
+        if (Silent) return;
         if (Level is NacreCraft.Storage.ServerLevel serverLevel)
             serverLevel.PlaySound(sound, source, BlockPosition(), volume, pitch);
     }
@@ -189,7 +307,17 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     //IgniteForSeconds keeps the entity burning for the duration, maps to vanilla igniteForSeconds
     public virtual void IgniteForSeconds(float seconds)
-        => _remainingFireTicks = Math.Max(_remainingFireTicks, (int)(seconds * 20f));
+    {
+        if (IsFireImmune) return;
+        _remainingFireTicks = Math.Max(_remainingFireTicks, (int)(seconds * 20f));
+        if (_remainingFireTicks > 0) IsOnFire = true;
+    }
+
+    public override void ClearFire()
+    {
+        _remainingFireTicks = 0;
+        base.ClearFire();
+    }
 
     public virtual void ExtinguishFire()
     {
@@ -246,6 +374,8 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
             .WithParameter(LootContextParams.DamageSource, source);
         if (source.CausingEntity is { } attacker)
             builder.WithOptionalParameter(LootContextParams.AttackingEntity, attacker);
+        if (source.CausingEntity is Player killerPlayer)
+            builder.WithOptionalParameter(LootContextParams.LastDamagePlayer, killerPlayer);
         if (source.DirectEntity is { } direct)
             builder.WithOptionalParameter(LootContextParams.DirectAttackingEntity, direct);
         foreach (var stack in table.GetRandomItems(builder.Create(LootContextParamSets.Entity))) consumer(stack);
@@ -336,6 +466,31 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //GetItemBySlot returns the item in the given slot, maps to vanilla getItemBySlot
     public ItemStack GetItemBySlot(EquipmentSlot slot) => Equipment.Get(slot);
 
+    //GetSlot exposes the living entity equipment slots using the vanilla slot indices, maps to vanilla LivingEntity.getSlot
+    public virtual SlotAccess? GetSlot(int slot)
+    {
+        var equipmentSlot = GetEquipmentSlot(slot);
+        if (equipmentSlot is not { } resolved) return null;
+        return resolved == EquipmentSlot.HEAD || resolved == EquipmentSlot.MAINHAND || resolved == EquipmentSlot.OFFHAND
+            ? SlotAccess.ForEquipmentSlot(this, resolved)
+            : SlotAccess.ForEquipmentSlot(this, resolved,
+                stack => stack.IsEmpty() || GetEquipmentSlotForItem(stack) == resolved);
+    }
+
+    //GetEquipmentSlot maps the vanilla entity slot index onto an equipment slot, maps to vanilla LivingEntity.getEquipmentSlot
+    private static EquipmentSlot? GetEquipmentSlot(int slot) => slot switch
+    {
+        98 => EquipmentSlot.MAINHAND,
+        99 => EquipmentSlot.OFFHAND,
+        100 => EquipmentSlot.FEET,
+        101 => EquipmentSlot.LEGS,
+        102 => EquipmentSlot.CHEST,
+        103 => EquipmentSlot.HEAD,
+        105 => EquipmentSlot.BODY,
+        106 => EquipmentSlot.SADDLE,
+        _ => null,
+    };
+
     //SetItemSlot writes the slot, maps to vanilla setItemSlot
     public void SetItemSlot(EquipmentSlot slot, ItemStack stack)
     {
@@ -394,23 +549,46 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //HasItemInSlot whether the slot holds anything, maps to vanilla hasItemInSlot
     public bool HasItemInSlot(EquipmentSlot slot) => !Equipment.Get(slot).IsEmpty();
 
+    //IsHolding whether either hand holds a stack satisfying the predicate, maps to vanilla isHolding
+    public bool IsHolding(Predicate<ItemStack> itemPredicate)
+        => itemPredicate(MainHandItem) || itemPredicate(OffhandItem);
+
+    //IsHolding whether either hand holds the item, maps to vanilla isHolding(Item)
+    public bool IsHolding(Item item)
+        => IsHolding(stack => !stack.IsEmpty() && ReferenceEquals(stack.GetItem(), item));
+
+    //CanUseSlot whether the entity can use the equipment slot, maps to vanilla canUseSlot
+    public virtual bool CanUseSlot(EquipmentSlot slot) => true;
+
     //GetEquipmentSlotForItem the slot the item equips into, maps to vanilla getEquipmentSlotForItem
     //Reads the equippable component; items without it are held in the main hand
     public virtual EquipmentSlot GetEquipmentSlotForItem(ItemStack itemStack)
     {
         if (itemStack.IsEmpty()) return EquipmentSlot.MAINHAND;
         return itemStack.Get<object>(DataComponents.EQUIPPABLE) is Equippable equippable
+               && CanUseSlot(equippable.Slot)
             ? equippable.Slot
             : EquipmentSlot.MAINHAND;
+    }
+
+    //IsEquippableInSlot whether the stack may be placed in the given equipment slot, maps to vanilla isEquippableInSlot
+    public virtual bool IsEquippableInSlot(ItemStack itemStack, EquipmentSlot slot)
+    {
+        var equippable = itemStack.Get<object>(DataComponents.EQUIPPABLE) as Equippable;
+        if (equippable is null)
+            return slot == EquipmentSlot.MAINHAND && CanUseSlot(EquipmentSlot.MAINHAND);
+        if (slot != equippable.Slot || !CanUseSlot(equippable.Slot)) return false;
+        return Type is { } type && equippable.CanBeEquippedBy(BuiltInRegistries.ENTITY_TYPE.WrapAsHolder(type));
     }
 
     //CanEquipWithDispenser whether a dispenser may equip this item onto the entity, maps to vanilla canEquipWithDispenser
     public virtual bool CanEquipWithDispenser(ItemStack itemStack)
     {
         if (itemStack.IsEmpty() || IsDeadOrDying || IsSpectator()) return false;
-        if (itemStack.Get<object>(DataComponents.EQUIPPABLE) is Equippable equippable && !equippable.Dispensable)
-            return false;
-        return GetItemBySlot(GetEquipmentSlotForItem(itemStack)).IsEmpty();
+        if (itemStack.Get<object>(DataComponents.EQUIPPABLE) is not Equippable equippable
+            || !equippable.Dispensable) return false;
+        return CanUseSlot(equippable.Slot) && IsEquippableInSlot(itemStack, equippable.Slot)
+               && GetItemBySlot(equippable.Slot).IsEmpty();
     }
 
     //Effects the active potion effects, maps to vanilla LivingEntity's effect map
@@ -605,6 +783,60 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     public float GetSpeed() => Speed;
 
+    //UseFluidTracker refreshes the per-fluid trackers from the entity box
+    private void UpdateFluidInteraction()
+    {
+        if (Level is NacreCraft.Storage.ServerLevel level) _fluidInteraction.Update(level, this, false);
+    }
+
+    //GetFluidHeight how deep the entity is submerged in the fluid, 0 when outside it
+    public virtual double GetFluidHeight(TagKey<Fluid> fluid)
+    {
+        UpdateFluidInteraction();
+        return _fluidInteraction.GetFluidHeight(fluid);
+    }
+
+    //IsInFluid whether the entity touches the given fluid
+    public virtual bool IsInFluid(TagKey<Fluid> fluid) => GetFluidHeight(fluid) > 0.0;
+
+    //IsEyeInFluid whether the entity's eye is inside the given fluid
+    public virtual bool IsEyeInFluid(TagKey<Fluid> fluid)
+    {
+        UpdateFluidInteraction();
+        return _fluidInteraction.IsEyeInFluid(fluid);
+    }
+
+    //IsInWater whether the entity touches water, maps to vanilla wasTouchingWater
+    public override bool IsInWater => IsInFluid(FluidTags.Water);
+
+    //IsInLava whether the entity touches lava, maps to vanilla isInLava
+    public override bool IsInLava => IsInFluid(FluidTags.Lava);
+
+    //JumpFromGround applies the jump impulse from the jump strength attribute, maps to vanilla jumpFromGround
+    public virtual void JumpFromGround()
+    {
+        var jumpPower = GetJumpPower();
+        if (jumpPower <= 1.0E-5f) return;
+        var movement = Velocity;
+        Velocity = new Vec3(movement.X, Math.Max(jumpPower, movement.Y), movement.Z);
+        if (IsSprinting)
+        {
+            var angle = YRot * (Math.PI / 180.0);
+            Velocity = Velocity.Add(new Vec3(-Math.Sin(angle) * 0.2, 0.0, Math.Cos(angle) * 0.2));
+        }
+    }
+
+    //GetJumpPower base jump power including jump boost, maps to vanilla getJumpPower
+    public virtual float GetJumpPower()
+        => (float)GetAttributeValue(EntityAttributes.JumpStrength) + GetJumpBoostPower();
+
+    //GetJumpBoostPower extra jump power from the jump boost effect, maps to vanilla getJumpBoostPower
+    public float GetJumpBoostPower()
+        => Effects.Get(MobEffects.JUMP_BOOST) is { } boost ? 0.1f * (boost.Amplifier + 1) : 0f;
+
+    //JumpInLiquid swims upward while jumping in a fluid, maps to vanilla jumpInLiquid
+    public virtual void JumpInLiquid(TagKey<Fluid> type) => AddDeltaMovement(new Vec3(0.0, 0.04, 0.0));
+
     //Travel advances the entity by the movement input, maps to vanilla LivingEntity.travel
     //The fluid and elytra branches need systems that are not wired up yet, so everything falls through to the air branch
     public virtual void Travel(Vec3 input) => TravelInAir(input);
@@ -616,11 +848,28 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
         var blockFriction = OnGround ? 0.6f : 1.0f;
         MoveRelative(GetFrictionInfluencedSpeed(blockFriction), input);
         Move(Velocity);
+        if (ShouldDiscardFriction())
+        {
+            Velocity = new Vec3(Velocity.X, Velocity.Y - (NoGravity ? 0.0 : DefaultGravity), Velocity.Z);
+            return;
+        }
         var friction = blockFriction * HorizontalDrag;
         Velocity = new Vec3(
             Velocity.X * friction,
-            (Velocity.Y - DefaultGravity) * VerticalDrag,
+            (Velocity.Y - (NoGravity ? 0.0 : DefaultGravity)) * VerticalDrag,
             Velocity.Z * friction);
+    }
+
+    //ApplyDefaultPhysics uses the same friction/discard rule as travel in air for the default entity tick path
+    protected override void ApplyDefaultPhysics()
+    {
+        if (ShouldDiscardFriction())
+        {
+            Velocity = new Vec3(Velocity.X, Velocity.Y - (NoGravity ? 0.0 : DefaultGravity), Velocity.Z);
+            Move(Velocity);
+            return;
+        }
+        base.ApplyDefaultPhysics();
     }
 
     //GetFrictionInfluencedSpeed the speed the movement input is applied at, maps to vanilla getFrictionInfluencedSpeed
@@ -651,6 +900,9 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //Health current health, default 20 matching the vanilla MAX_HEALTH default
     public float Health { get; private set; } = 20f;
 
+    //XpReward experience awarded to the killer, maps to vanilla xpReward
+    public int XpReward { get; set; }
+
     //MaxHealth maximum health read from the attribute rather than stored, maps to vanilla getMaxHealth
     //Going through the attribute is what lets a health modifier actually raise the ceiling instead of only the number shown
     public float MaxHealth => (float)GetAttributeValue(NacreCraft.Registry.EntityAttribute.Attributes.MaxHealth);
@@ -666,7 +918,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
 
     public override bool IsPickable => true;
 
-    public bool CanBeSeenByAnyone() => !IsSpectator() && IsAlive();
+    public virtual bool CanBeSeenByAnyone() => !IsSpectator() && IsAlive();
 
     public bool CanBeSeenAsEnemy() => CanBeSeenByAnyone();
 
@@ -712,7 +964,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //When a knockback source position is given it also applies knockback, with the direction pointing from the source to itself
     public override bool Hurt(float amount, Vec3? knockbackSource = null)
     {
-        if (IsDeadOrDying || InvulnerableTime > 0) return false;
+        if (IsDeadOrDying || InvulnerableTime > 0 || Invulnerable) return false;
         Health = Math.Max(0f, Health - amount);
         //Invulnerability for 10 ticks; vanilla is 20 ticks with 10 for the hurt animation
         InvulnerableTime = 10;
@@ -736,7 +988,16 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //LastHurtByMob the living attacker of the most recent hit, maps to vanilla lastHurtByMob
     public LivingEntity? LastHurtByMob { get; private set; }
 
+    //LastHurtMob the living mob this entity most recently damaged, maps to vanilla lastHurtMob
+    public LivingEntity? LastHurtMob { get; private set; }
+
+    //SetLastHurtMob records a mob this living entity recently hurt, maps to vanilla setLastHurtMob
+    public void SetLastHurtMob(LivingEntity? mob) => LastHurtMob = mob;
+
     public LivingEntity? GetLastHurtByMob() => LastHurtByMob;
+
+    //GetLastAttacker the most recent living attacker, maps to vanilla Attackable.getLastAttacker
+    public LivingEntity? GetLastAttacker() => LastHurtByMob;
 
     public void SetLastHurtByMob(LivingEntity? hurtBy) => LastHurtByMob = hurtBy;
 
@@ -751,7 +1012,10 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //Tag checks, item blocking, enchantment protection, stats and criteria triggers need systems that are not wired up yet
     public virtual bool Hurt(float amount, DamageSource source)
     {
-        if (IsDeadOrDying) return false;
+        if (IsDeadOrDying || Invulnerable) return false;
+        if (IsInvulnerableTo(Level as NacreCraft.Storage.ServerLevel, source)) return false;
+        if (IsFireImmune && source.Is(DamageTypeTags.IS_FIRE)) return false;
+        if (source.Is(DamageTypeTags.IS_FALL) && HasEntityTypeTag(EntityTypeTags.FALL_DAMAGE_IMMUNE)) return false;
         if (amount < 0f) amount = 0f;
         if (InvulnerableTime > 10)
         {
@@ -829,14 +1093,29 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
         TriggerDeath();
     }
 
-    //Die hook when health reaches zero, maps to vanilla die; the entity loot table is resolved here
+    //Die hook when health reaches zero, maps to vanilla die; the entity loot table and equipment drops are resolved here
     protected virtual void Die()
     {
         if (Level is not ServerLevel serverLevel) return;
-        var lootTable = Identifier.WithDefaultNamespace("entities/" + Id.Path);
         var source = LastDamageSource ?? DamageSources().Generic();
-        DropFromLootTable(serverLevel, lootTable, source, stack => SpawnAtLocation(serverLevel, stack));
+        DropAllDeathLoot(serverLevel, source);
     }
+
+    //DropAllDeathLoot drops the loot table, equipment and experience orb, maps to vanilla LivingEntity.dropAllDeathLoot
+    public virtual void DropAllDeathLoot(ServerLevel serverLevel, DamageSource source)
+    {
+        var lootTable = Identifier.WithDefaultNamespace("entities/" + Id.Path);
+        DropFromLootTable(serverLevel, lootTable, source, stack => SpawnAtLocation(serverLevel, stack));
+        DropEquipment(serverLevel);
+        if (XpReward > 0 && source.CausingEntity is Player
+            && serverLevel.GameRules?.GetBool(GameRules.MobDrops) != false)
+        {
+            ExperienceOrb.Award(serverLevel, Pos, XpReward);
+        }
+    }
+
+    //DropEquipment hook for dropping worn equipment on death, no-op for entities without equipment, maps to vanilla LivingEntity.dropEquipment
+    public virtual void DropEquipment(ServerLevel level) { }
 
     //TriggerDeath fires the death hook only once, avoiding Hurt and SetHealth running the death flow twice
     private void TriggerDeath()
@@ -858,7 +1137,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     public virtual bool IsSensitiveToWater => false;
 
     //IsInWaterOrRain whether the entity touches water or stands in rain under open sky, maps to vanilla isInWaterOrRain
-    protected bool IsInWaterOrRain(NacreCraft.Storage.ServerLevel level)
+    public bool IsInWaterOrRain(NacreCraft.Storage.ServerLevel level)
         => level.GetFluidState(BlockPosition()).IsWater
            || level.GetFluidState(BlockPosition().Offset(0, 1, 0)).IsWater
            || (level.IsRaining && level.CanSeeSky(BlockPosition()));
@@ -881,10 +1160,15 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
             PlaySound(stepSound, GetSoundSource(), 0.15f, 1f);
     }
 
+    //HasEntityTypeTag whether this entity's type belongs to an entity type tag
+    protected bool HasEntityTypeTag(TagKey<EntityType<object>> tag)
+        => Type is { } type
+           && BuiltInRegistries.ENTITY_TYPE.Get(tag)?.Contains(BuiltInRegistries.ENTITY_TYPE.WrapAsHolder(type)) == true;
+
     //CauseFallDamage settles fall damage from the attributes, maps to vanilla LivingEntity.causeFallDamage
     public override bool CauseFallDamage(double fallDistance, float damageModifier)
     {
-        if (!TakesFallDamage) return false;
+        if (!TakesFallDamage || HasEntityTypeTag(EntityTypeTags.FALL_DAMAGE_IMMUNE)) return false;
         var damage = CalculateFallDamage(fallDistance, damageModifier);
         return damage > 0 && Hurt(damage);
     }
@@ -920,7 +1204,7 @@ public abstract class LivingEntity : NacreCraft.Registry.Entity, IEquipmentHolde
     //Knockback applies knockback from a damage source, maps to vanilla LivingEntity.knockback(power, xd, zd, source, damage, comesFromEffect)
     //The resistance attribute is applied inside, so callers pass the raw power
     //The source, damage and comesFromEffect arguments only matter to subclasses that tune the push by the kind of hit
-    public void Knockback(double power, double xd, double zd, DamageSource source, float damage, bool comesFromEffect)
+    public virtual void Knockback(double power, double xd, double zd, DamageSource source, float damage, bool comesFromEffect)
         => ApplyKnockback(power, xd, zd);
 
     //Knockback overload without the effect flag, maps to vanilla knockback(power, xd, zd, source, damage)

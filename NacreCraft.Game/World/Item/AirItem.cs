@@ -1,4 +1,6 @@
+using NacreCraft.Game.World.Items;
 using NacreCraft.Registry;
+using ChatComponent = NacreCraft.Network.Chat.Component;
 
 namespace NacreCraft.Game.World.Items;
 
@@ -7,4 +9,8 @@ namespace NacreCraft.Game.World.Items;
 public sealed class AirItem : Item
 {
     public override Identifier Id => Identifier.WithDefaultNamespace("air");
+
+    //GetName air uses the item_name component or an empty component, maps to vanilla AirItem.getName
+    public ChatComponent GetName(ItemStack stack)
+        => stack.Get<object>(DataComponents.ITEM_NAME) as ChatComponent ?? ChatComponent.Empty();
 }

@@ -1,9 +1,12 @@
+using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
+using NacreCraft.Util.Random;
 using DoubleBlockHalf = NacreCraft.Registry.Enums.DoubleBlockHalf;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -381,23 +384,45 @@ public static partial class Blocks
             => Shape;
     }
 
-    //KelpBlock kelp, grows from bottom to top
-    public sealed class KelpBlock : NamedBlock
+    //KelpBlock kelp head, grows upward in water and supports the kelp plant body, maps to vanilla KelpBlock
+    public sealed class KelpBlock : GrowingPlantHeadBlock, LiquidBlockContainer
     {
+        private const double GrowPerTickProbability = 0.14;
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(16.0, 0.0, 9.0);
 
-        public KelpBlock(string name) : base(name) { }
+        public KelpBlock(string name) : base(name, Direction.Up, Shape, true, GrowPerTickProbability) { }
 
-        //CanSurvive the cell below is the same kelp family or its upward face is sturdy enough; a block that blocks kelp vetoes it, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        //CanGrowInto kelp grows only into water, maps to vanilla canGrowInto
+        protected override bool CanGrowInto(BlockState state) => state.Is(Blocks.WATER);
+
+        //GetBodyBlock kelp body segment, maps to vanilla getBodyBlock
+        protected override NacreCraft.Registry.Block GetBodyBlock() => Blocks.GetBlock("kelp_plant");
+
+        //CanAttachTo kelp rejects blocks tagged cannot_support_kelp, maps to vanilla canAttachTo
+        protected override bool CanAttachTo(BlockState state)
+            => state.Owner is not BlockBehaviour behaviour || !behaviour.IsInTag(BlockTags.CannotSupportKelp);
+
+        //CanPlaceLiquid kelp cannot receive a liquid through the liquid container path, maps to vanilla canPlaceLiquid
+        public bool CanPlaceLiquid(LivingEntity? user, ServerLevel level, BlockPos pos, BlockState state, Fluid type)
+            => false;
+
+        //PlaceLiquid kelp cannot receive a liquid through the liquid container path, maps to vanilla placeLiquid
+        public bool PlaceLiquid(ServerLevel level, BlockPos pos, BlockState state, FluidState fluidState) => false;
+
+        //GetBlocksToGrowWhenBonemealed bone meal grows one segment, maps to vanilla getBlocksToGrowWhenBonemealed
+        protected override int GetBlocksToGrowWhenBonemealed(RandomSource random) => 1;
+
+        //GetStateForPlacement kelp may only be placed into a full water source, maps to vanilla getStateForPlacement
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing)
         {
-            var belowPos = pos.Offset(Direction.Down);
-            if (level.GetBlockState(belowPos) is not { } belowState) return false;
-            if (belowState.Owner is not BlockBehaviour behaviour) return false;
-            if (behaviour.IsInTag(BlockTags.CannotSupportKelp)) return false;
-            return belowState.Owner is KelpBlock
-                || behaviour.IsFaceSturdy(level, belowPos, belowState, Direction.Up);
+            var fluidState = level.GetFluidState(pos);
+            if (!(fluidState.IsWater && fluidState.IsFull)) return null;
+            return base.GetStateForPlacement(level, pos, face, horizontalFacing);
         }
+
+        //GetFluidState kelp always holds a water source, maps to vanilla getFluidState
+        public override FluidState GetFluidState(BlockState state) => Fluids.Water.GetSourceState(false);
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;

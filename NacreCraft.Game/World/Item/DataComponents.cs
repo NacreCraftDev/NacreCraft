@@ -3,11 +3,16 @@ using NacreCraft.DataFixer.Util;
 using NacreCraft.Game.World.Food;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Items.Equipment;
+using NacreCraft.Game.World.Maps;
 using NacreCraft.Game.World.Items.Component.Predicates;
 using NacreCraft.Network;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Registry;
+using NacreCraft.Game.World.Entity.Animal.Fish;
+using NacreCraft.Game.World.Entity.Animal.Axolotl;
+using NacreCraft.Game.World.Entity.Animal.Cow;
 using ChatComponent = NacreCraft.Network.Chat.Component;
+using RegistryChickenVariant = NacreCraft.Registry.ChickenVariant;
 
 namespace NacreCraft.Game.World.Items;
 
@@ -90,6 +95,16 @@ public static class DataComponents
         "potion_contents",
         new ObjectCodec<PotionContents>(PotionContents.Codec),
         new ObjectStreamCodec<PotionContents>(PotionContents.StreamCodec));
+
+    //POTION_DURATION_SCALE duration multiplier for potion effects, maps to vanilla potion_duration_scale
+    public static readonly DataComponentType<object> POTION_DURATION_SCALE = Register(
+        "potion_duration_scale", FloatObjectNbtCodec.Instance, new FloatObjectCodec());
+
+    //SHULKER_COLOR the dye color of a shulker, maps to vanilla shulker_color
+    public static readonly DataComponentType<object> SHULKER_COLOR = Register(
+        "shulker_color",
+        new ObjectCodec<DyeColor>(DyeColor.Codec),
+        new ObjectStreamCodec<DyeColor>(DyeColor.StreamCodec));
 
     //CONTAINER item container contents
     public static readonly DataComponentType<object> CONTAINER = Register(
@@ -215,11 +230,23 @@ public static class DataComponents
         new ObjectCodec<DyedItemColor>(DyedItemColor.Codec),
         new ObjectStreamCodec<DyedItemColor>(DyedItemColor.StreamCodec));
 
+    //MAP_COLOR the RGB tint of a filled map, maps to vanilla map_color
+    public static readonly DataComponentType<object> MAP_COLOR = Register(
+        "map_color",
+        new ObjectCodec<MapItemColor>(MapItemColor.Codec),
+        new ObjectStreamCodec<MapItemColor>(MapItemColor.StreamCodec));
+
     //MAP_ID the saved map id, maps to vanilla map_id
     public static readonly DataComponentType<object> MAP_ID = Register(
         "map_id",
-        IntObjectNbtCodec.Instance,
-        new VarIntObjectCodec());
+        new ObjectCodec<MapId>(MapId.Codec),
+        new ObjectStreamCodec<MapId>(MapId.StreamCodec));
+
+    //MAP_DECORATIONS the decorative markers embedded on a filled map, maps to vanilla map_decorations
+    public static readonly DataComponentType<object> MAP_DECORATIONS = Register(
+        "map_decorations",
+        new ObjectCodec<MapDecorations>(MapDecorations.Codec),
+        new ObjectStreamCodec<MapDecorations>(MapDecorations.StreamCodec));
 
     //MAP_POST_PROCESSING the map post-processing mode, maps to vanilla map_post_processing
     public static readonly DataComponentType<object> MAP_POST_PROCESSING = Register(
@@ -239,6 +266,90 @@ public static class DataComponents
         new ObjectCodec<OminousBottleAmplifier>(OminousBottleAmplifier.Codec),
         new ObjectStreamCodec<OminousBottleAmplifier>(OminousBottleAmplifier.StreamCodec));
 
+    //RECIPES recipe ids granted by a knowledge book, maps to vanilla recipes
+    public static readonly DataComponentType<object> RECIPES = Register(
+        "recipes",
+        ItemComponentCodecs.IdentifierCodec.ListOf().Xmap(recipes => (object)recipes, value => (IReadOnlyList<Identifier>)value),
+        new IdentifierListObjectStreamCodec());
+
+    //CHARGED_PROJECTILES projectiles loaded into a crossbow, maps to vanilla charged_projectiles
+    public static readonly DataComponentType<object> CHARGED_PROJECTILES = Register(
+        "charged_projectiles",
+        new ObjectCodec<ChargedProjectiles>(ChargedProjectiles.Codec),
+        new ObjectStreamCodec<ChargedProjectiles>(ChargedProjectiles.StreamCodec));
+
+    //BUCKET_ENTITY_DATA entity data stored on a mob bucket, maps to vanilla bucket_entity_data
+    public static readonly DataComponentType<object> BUCKET_ENTITY_DATA = Register(
+        "bucket_entity_data",
+        new ObjectCodec<CustomData>(CustomData.PersistentCodec),
+        new ObjectStreamCodec<CustomData>(CustomData.StreamCodec));
+
+    //SULFUR_CUBE_CONTENT the block item swallowed by a sulfur cube, maps to vanilla sulfur_cube_content
+    public static readonly DataComponentType<object> SULFUR_CUBE_CONTENT = Register(
+        "sulfur_cube_content",
+        new ObjectCodec<SulfurCubeContent>(SulfurCubeContent.Codec),
+        new ObjectStreamCodec<SulfurCubeContent>(SulfurCubeContent.StreamCodec));
+
+    //SALMON_SIZE salmon size variant carried by a salmon bucket, maps to vanilla salmon/size
+    public static readonly DataComponentType<object> SALMON_SIZE = Register(
+        "salmon/size",
+        new ObjectCodec<SalmonVariant>(FishVariantCodecs.SalmonVariantCodec),
+        new ObjectStreamCodec<SalmonVariant>(FishVariantCodecs.SalmonVariantStreamCodec));
+
+    //TROPICAL_FISH_PATTERN tropical fish pattern carried by a tropical fish bucket, maps to vanilla tropical_fish/pattern
+    public static readonly DataComponentType<object> TROPICAL_FISH_PATTERN = Register(
+        "tropical_fish/pattern",
+        new ObjectCodec<TropicalFishPattern>(FishVariantCodecs.TropicalFishPatternCodec),
+        new ObjectStreamCodec<TropicalFishPattern>(FishVariantCodecs.TropicalFishPatternStreamCodec));
+
+    //TROPICAL_FISH_BASE_COLOR tropical fish base color carried by a tropical fish bucket, maps to vanilla tropical_fish/base_color
+    public static readonly DataComponentType<object> TROPICAL_FISH_BASE_COLOR = Register(
+        "tropical_fish/base_color",
+        new ObjectCodec<DyeColor>(DyeColor.Codec),
+        new ObjectStreamCodec<DyeColor>(DyeColor.StreamCodec));
+
+    //TROPICAL_FISH_PATTERN_COLOR tropical fish pattern color carried by a tropical fish bucket, maps to vanilla tropical_fish/pattern_color
+    public static readonly DataComponentType<object> TROPICAL_FISH_PATTERN_COLOR = Register(
+        "tropical_fish/pattern_color",
+        new ObjectCodec<DyeColor>(DyeColor.Codec),
+        new ObjectStreamCodec<DyeColor>(DyeColor.StreamCodec));
+
+    //AXOLOTL_VARIANT axolotl color variant carried by an axolotl bucket, maps to vanilla axolotl/variant
+    public static readonly DataComponentType<object> AXOLOTL_VARIANT = Register(
+        "axolotl/variant",
+        new ObjectCodec<AxolotlVariant>(AxolotlVariantCodecs.Codec),
+        new ObjectStreamCodec<AxolotlVariant>(AxolotlVariantCodecs.StreamCodec));
+
+    //FROG_VARIANT frog variant component, maps to vanilla frog/variant
+    public static readonly DataComponentType<object> FROG_VARIANT = Register(
+        "frog/variant",
+        new ObjectCodec<Holder<NacreCraft.Registry.FrogVariant>>(HolderSetCodecs.FrogVariantRef),
+        new ObjectStreamCodec<Holder<NacreCraft.Registry.FrogVariant>>(ByteBufCodecs.Holder(Registries.FROG_VARIANT)));
+
+    //CHICKEN_VARIANT chicken variant component, maps to vanilla chicken/variant
+    public static readonly DataComponentType<object> CHICKEN_VARIANT = Register(
+        "chicken/variant",
+        new ObjectCodec<Holder<RegistryChickenVariant>>(HolderSetCodecs.ChickenVariantRef),
+        new ObjectStreamCodec<Holder<RegistryChickenVariant>>(ByteBufCodecs.Holder(Registries.CHICKEN_VARIANT)));
+
+    //MOOSHROOM_VARIANT mushroom cow variant component, maps to vanilla mooshroom/variant
+    public static readonly DataComponentType<object> MOOSHROOM_VARIANT = Register(
+        "mooshroom/variant",
+        new ObjectCodec<MushroomCow.Variant>(MushroomCow.VariantCodec),
+        new ObjectStreamCodec<MushroomCow.Variant>(MushroomCow.VariantStreamCodec));
+
+    //SHEEP_COLOR sheep wool color component, maps to vanilla sheep/color
+    public static readonly DataComponentType<object> SHEEP_COLOR = Register(
+        "sheep/color",
+        new ObjectCodec<DyeColor>(DyeColor.Codec),
+        new ObjectStreamCodec<DyeColor>(DyeColor.StreamCodec));
+
+    //DEBUG_STICK_STATE the property name selected per block by a debug stick, maps to vanilla debug_stick_state
+    public static readonly DataComponentType<object> DEBUG_STICK_STATE = Register(
+        "debug_stick_state",
+        new ObjectCodec<DebugStickState>(DebugStickState.Codec),
+        new ObjectStreamCodec<DebugStickState>(DebugStickState.StreamCodec));
+
     //WEAPON the combat stats, maps to vanilla weapon
     public static readonly DataComponentType<object> WEAPON = Register(
         "weapon",
@@ -256,6 +367,60 @@ public static class DataComponents
         "block_state",
         new ObjectCodec<BlockItemStateProperties>(BlockItemStateProperties.Codec),
         new ObjectStreamCodec<BlockItemStateProperties>(BlockItemStateProperties.StreamCodec));
+
+    //SUSPICIOUS_STEW_EFFECTS the effects a suspicious stew grants, maps to vanilla suspicious_stew_effects
+    public static readonly DataComponentType<object> SUSPICIOUS_STEW_EFFECTS = Register(
+        "suspicious_stew_effects",
+        new ObjectCodec<SuspiciousStewEffects>(SuspiciousStewEffects.Codec),
+        new ObjectStreamCodec<SuspiciousStewEffects>(SuspiciousStewEffects.StreamCodec));
+
+    //TOOLTIP_DISPLAY which components are hidden from the tooltip, maps to vanilla tooltip_display
+    public static readonly DataComponentType<object> TOOLTIP_DISPLAY = Register(
+        "tooltip_display",
+        new ObjectCodec<TooltipDisplay>(TooltipDisplay.Codec),
+        new ObjectStreamCodec<TooltipDisplay>(TooltipDisplay.StreamCodec));
+
+    //BANNER_PATTERNS the pattern layers of a banner, maps to vanilla banner_patterns
+    public static readonly DataComponentType<object> BANNER_PATTERNS = Register(
+        "banner_patterns",
+        new ObjectCodec<BannerPatternLayers>(BannerPatternLayers.Codec),
+        new ObjectStreamCodec<BannerPatternLayers>(BannerPatternLayers.StreamCodec));
+
+    //CONTAINER_LOOT the loot table and seed of a container, maps to vanilla container_loot
+    public static readonly DataComponentType<object> CONTAINER_LOOT = Register(
+        "container_loot",
+        new ObjectCodec<SeededContainerLoot>(SeededContainerLoot.Codec),
+        new ObjectStreamCodec<SeededContainerLoot>(SeededContainerLoot.StreamCodec));
+
+    //LOCK the item predicate that unlocks a container, maps to vanilla lock
+    public static readonly DataComponentType<object> LOCK = Register(
+        "lock",
+        new ObjectCodec<LockCode>(LockCode.Codec),
+        new ObjectStreamCodec<LockCode>(LockCode.StreamCodec));
+
+    //POT_DECORATIONS the four sherd decorations of a decorated pot, maps to vanilla pot_decorations
+    public static readonly DataComponentType<object> POT_DECORATIONS = Register(
+        "pot_decorations",
+        new ObjectCodec<PotDecorations>(PotDecorations.Codec),
+        new ObjectStreamCodec<PotDecorations>(PotDecorations.StreamCodec));
+
+    //PROFILE the player profile carried by a player head, maps to vanilla profile
+    public static readonly DataComponentType<object> PROFILE = Register(
+        "profile",
+        new ObjectCodec<ResolvableProfile>(ResolvableProfile.Codec),
+        new ObjectStreamCodec<ResolvableProfile>(ResolvableProfile.StreamCodec));
+
+    //NOTE_BLOCK_SOUND the note block sound played by a player head, maps to vanilla note_block_sound
+    public static readonly DataComponentType<object> NOTE_BLOCK_SOUND = Register(
+        "note_block_sound",
+        new ObjectCodec<Identifier>(ItemComponentCodecs.IdentifierCodec),
+        new ObjectStreamCodec<Identifier>(ItemComponentCodecs.IdentifierStreamCodec));
+
+    //CUSTOM_MODEL_DATA the four custom model data lists, maps to vanilla custom_model_data
+    public static readonly DataComponentType<object> CUSTOM_MODEL_DATA = Register(
+        "custom_model_data",
+        new ObjectCodec<CustomModelData>(CustomModelData.Codec),
+        new ObjectStreamCodec<CustomModelData>(CustomModelData.StreamCodec));
 
     //Register registers a single component type into BuiltInRegistries.DATA_COMPONENT_TYPE
     private static DataComponentType<object> Register(
@@ -277,6 +442,8 @@ public static class DataComponents
         _ = FIREWORK_EXPLOSION;
         _ = FIREWORKS;
         _ = POTION_CONTENTS;
+        _ = POTION_DURATION_SCALE;
+        _ = SHULKER_COLOR;
         _ = OMINOUS_BOTTLE_AMPLIFIER;
         _ = CONTAINER;
         _ = ATTRIBUTE_MODIFIERS;
@@ -288,6 +455,32 @@ public static class DataComponents
         _ = WRITTEN_BOOK_CONTENT;
         _ = VILLAGER_VARIANT;
         _ = BLOCK_STATE;
+        _ = BUCKET_ENTITY_DATA;
+        _ = SULFUR_CUBE_CONTENT;
+        _ = SALMON_SIZE;
+        _ = TROPICAL_FISH_PATTERN;
+        _ = TROPICAL_FISH_BASE_COLOR;
+        _ = TROPICAL_FISH_PATTERN_COLOR;
+        _ = AXOLOTL_VARIANT;
+        _ = FROG_VARIANT;
+        _ = CHICKEN_VARIANT;
+        _ = MOOSHROOM_VARIANT;
+        _ = SHEEP_COLOR;
+        _ = DEBUG_STICK_STATE;
+        _ = CHARGED_PROJECTILES;
+        _ = RECIPES;
+        _ = SUSPICIOUS_STEW_EFFECTS;
+        _ = TOOLTIP_DISPLAY;
+        _ = BANNER_PATTERNS;
+        _ = CONTAINER_LOOT;
+        _ = LOCK;
+        _ = POT_DECORATIONS;
+        _ = PROFILE;
+        _ = NOTE_BLOCK_SOUND;
+        _ = CUSTOM_MODEL_DATA;
+        _ = MAP_COLOR;
+        _ = MAP_ID;
+        _ = MAP_DECORATIONS;
         DataComponentPredicates.Bootstrap();
     }
 }
@@ -364,6 +557,25 @@ internal sealed class BooleanObjectNbtCodec : ScalarCodec<object>
         => Codecs.Bool.EncodeStart(ops, (bool)value);
 }
 
+//FloatObjectNbtCodec persistence codec for float components, converting to and from NBT Float
+internal sealed class FloatObjectNbtCodec : ScalarCodec<object>
+{
+    public static readonly FloatObjectNbtCodec Instance = new();
+
+    public override DataResult<object> Parse<U>(DynamicOps<U> ops, U input)
+        => Codecs.Float.Parse(ops, input).Map(value => (object)value);
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, object value)
+        => Codecs.Float.EncodeStart(ops, (float)value);
+}
+
+internal sealed class FloatObjectCodec : StreamCodec<RegistryFriendlyByteBuf, object>
+{
+    public object Decode(RegistryFriendlyByteBuf buf) => buf.ReadFloat();
+
+    public void Encode(RegistryFriendlyByteBuf buf, object value) => buf.WriteFloat((float)value);
+}
+
 //UnitObjectNbtCodec persistence codec for unit components, matching vanilla Unit.CODEC which always parses and encodes to empty
 internal sealed class UnitObjectNbtCodec : ScalarCodec<object>
 {
@@ -374,4 +586,24 @@ internal sealed class UnitObjectNbtCodec : ScalarCodec<object>
 
     public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, object value)
         => DataResult<U>.Success(ops.Empty());
+}
+
+
+//IdentifierListObjectStreamCodec encodes a list of recipe identifiers for the RECIPES component
+internal sealed class IdentifierListObjectStreamCodec : StreamCodec<RegistryFriendlyByteBuf, object>
+{
+    public object Decode(RegistryFriendlyByteBuf buf)
+    {
+        var count = buf.ReadVarInt();
+        var result = new List<Identifier>(count);
+        for (var i = 0; i < count; i++) result.Add(buf.ReadIdentifier());
+        return result;
+    }
+
+    public void Encode(RegistryFriendlyByteBuf buf, object value)
+    {
+        var list = (IReadOnlyList<Identifier>)value;
+        buf.WriteVarInt(list.Count);
+        foreach (var id in list) buf.WriteIdentifier(id);
+    }
 }

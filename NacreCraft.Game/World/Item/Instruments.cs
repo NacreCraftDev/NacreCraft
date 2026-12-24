@@ -1,5 +1,7 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Data.WorldGen;
 using NacreCraft.Network.Chat;
+using NacreCraft.Registry.Codec;
 using ChatComponent = NacreCraft.Network.Chat.Component;
 using NacreCraft.Registry;
 
@@ -41,11 +43,48 @@ public static class Instruments
         => ResourceKey<NacreCraft.Registry.Instrument>.Create(Registries.INSTRUMENT,
             Identifier.WithDefaultNamespace(id));
 
+    private static readonly MapCodec<NacreCraft.Registry.Instrument> MAP_CODEC =
+        RecordCodecBuilder.Of4<NacreCraft.Registry.Instrument, SoundEvent, float, float, ChatComponent>(
+            SoundEventCodec.Instance.FieldOf("sound_event")
+                .ForGetter<NacreCraft.Registry.Instrument, SoundEvent>(
+                    instrument => ((Definition)instrument).Sound),
+            Codecs.Float.FieldOf("use_duration")
+                .ForGetter<NacreCraft.Registry.Instrument, float>(
+                    instrument => ((Definition)instrument).Duration),
+            Codecs.Float.FieldOf("range")
+                .ForGetter<NacreCraft.Registry.Instrument, float>(
+                    instrument => ((Definition)instrument).Range),
+            ComponentSerialization.JsonCodec.FieldOf("description")
+                .ForGetter<NacreCraft.Registry.Instrument, ChatComponent>(
+                    instrument => ((Definition)instrument).Description),
+            (sound, duration, range, description) => new Definition(sound, duration, range, description));
+
+    //ElementCodec registry element codec, reads the data/minecraft/instrument JSON shape, maps to vanilla Instrument.CODEC
+    public static readonly Codec<NacreCraft.Registry.Instrument> ElementCodec = Codecs.AsCodec(MAP_CODEC);
+
     //Definition the GO-inspired instrument data stored in the registry, maps to vanilla net.minecraft.world.item.Instrument
-    public sealed record Definition(
-        Identifier Id,
-        SoundEvent Sound,
-        float Duration,
-        float Range,
-        ChatComponent Description) : NacreCraft.Registry.Instrument;
+    public sealed record Definition : NacreCraft.Registry.Instrument, RegistryIdentified
+    {
+        public Definition(Identifier id, SoundEvent sound, float duration, float range, ChatComponent description)
+        {
+            Id = id;
+            Sound = sound;
+            Duration = duration;
+            Range = range;
+            Description = description;
+        }
+
+        public Definition(SoundEvent sound, float duration, float range, ChatComponent description)
+            : this(Identifier.WithDefaultNamespace("unknown"), sound, duration, range, description)
+        {
+        }
+
+        public Identifier Id { get; private set; }
+        public SoundEvent Sound { get; }
+        public float Duration { get; }
+        public float Range { get; }
+        public ChatComponent Description { get; }
+
+        public void SetRegistryId(Identifier id) => Id = id;
+    }
 }

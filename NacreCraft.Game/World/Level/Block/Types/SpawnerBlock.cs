@@ -30,8 +30,8 @@ public class SpawnerBlock : BaseEntityBlock
     //Spawner does not occlude light, maps to vanilla noOcclusion
     public override bool CanOcclude => false;
 
-    //NewBlockEntity NC has no SpawnerBlockEntity yet; spawning and spawn data are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the spawner block entity driving BaseSpawner, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new SpawnerBlockEntity(pos);
 
     //PlayerDestroy awards the magic experience drop when broken in survival, maps to vanilla spawnAfterBreak
     public override void PlayerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state)

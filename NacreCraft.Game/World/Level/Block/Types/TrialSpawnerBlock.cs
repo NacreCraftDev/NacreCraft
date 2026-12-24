@@ -53,6 +53,6 @@ public class TrialSpawnerBlock : BaseEntityBlock
         _ => 0,
     };
 
-    //NewBlockEntity NC has no TrialSpawnerBlockEntity yet; trial state data, mob spawning, rewards and ticks are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the trial spawner block entity holding the spawner runtime and state machine, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new TrialSpawnerBlockEntity(pos);
 }

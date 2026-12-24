@@ -5,7 +5,7 @@ namespace NacreCraft.Game.World.Entity;
 
 //TamableAnimal an ageable mob that can be tamed and ordered to sit, maps to vanilla net.minecraft.world.entity.TamableAnimal
 //Owner, tame, ordered-to-sit and sitting-pose state are ported; the follow/sit AI goals are not, because NC has no goal selector yet
-public abstract class TamableAnimal : AgeableMob
+public abstract class TamableAnimal : AgeableMob, OwnableEntity
 {
     private EntityReference<LivingEntity>? _owner;
     private bool _tame;
@@ -19,6 +19,9 @@ public abstract class TamableAnimal : AgeableMob
     public bool IsTame() => _tame;
 
     public void SetTame(bool tame) => _tame = tame;
+
+    //OwnableEntity.Level exposes the owning server level, maps to vanilla OwnableEntity.level
+    ServerLevel? OwnableEntity.Level => Level as ServerLevel;
 
     public EntityReference<LivingEntity>? GetOwnerReference() => _owner;
 

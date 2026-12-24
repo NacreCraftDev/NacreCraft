@@ -9,13 +9,20 @@ namespace NacreCraft.Game.World.Loot;
 public sealed class LootTables
 {
     //Active the set the running server reads, swapped wholesale on every reload
-    public static LootTables Active { get; set; } = new(new Dictionary<Identifier, LootTable>());
+    public static LootTables Active { get; set; } = new(new Dictionary<Identifier, LootTable>(), 0);
 
     private readonly Dictionary<Identifier, LootTable> _tables;
 
-    private LootTables(Dictionary<Identifier, LootTable> tables) => _tables = tables;
+    private LootTables(Dictionary<Identifier, LootTable> tables, int failed)
+    {
+        _tables = tables;
+        Failed = failed;
+    }
 
     public int Count => _tables.Count;
+
+    //Failed number of malformed tables skipped during the last Load call, zero when every table parsed
+    public int Failed { get; }
 
     //Get returns the table registered under id, null when absent
     public LootTable? Get(Identifier id) => _tables.GetValueOrDefault(id);
@@ -48,6 +55,6 @@ public sealed class LootTables
             }
         }
         Log.Info($"Loaded {tables.Count} loot table(s), {failed} failed");
-        return new LootTables(tables);
+        return new LootTables(tables, failed);
     }
 }

@@ -60,7 +60,7 @@ public class DefaultDispenseItemBehavior : DispenseItemBehavior
     //SpawnItem drops the item entity at the landing point, initial velocity along the facing with triangular spread, maps to vanilla spawnItem
     public static void SpawnItem(ServerLevel level, ItemStack stack, int accuracy, Direction direction, Vec3 position)
     {
-        if (stack.IsEmpty() || level is not PersistentServerLevel persistent) return;
+        if (stack.IsEmpty()) return;
         //For vertical facings the spawn point drops less to avoid landing at its own feet, maps to the 0.125 versus 0.15625 branch in vanilla
         var spawnY = direction.AxisValue == Direction.Axis.Y ? position.Y - 0.125 : position.Y - 0.15625;
         var drop = new ItemEntity(EntityTypes.ITEM, position.X, spawnY, position.Z, stack);
@@ -71,7 +71,7 @@ public class DefaultDispenseItemBehavior : DispenseItemBehavior
             Triangle(0.2, deviation),
             Triangle(direction.StepZ * pow, deviation));
         drop.SetDefaultPickUpDelay();
-        persistent.AddEntity(drop);
+        level.AddEntity(drop);
     }
 
     //SplitOne takes one from the stack and decrements it, maps to vanilla ItemStack.split(1)
@@ -138,7 +138,7 @@ public sealed class ProjectileDispenseBehavior : DefaultDispenseItemBehavior
         var position = _config.PositionFunction(source, direction);
         var projectile = _item.AsProjectile(position, dispensed);
         _item.Shoot(projectile, direction.StepX, direction.StepY, direction.StepZ, _config.Power, _config.Uncertainty);
-        if (source.Level is PersistentServerLevel level) level.AddEntity(projectile);
+        source.Level.AddEntity(projectile);
         dispensed.Shrink(1);
         return dispensed;
     }
@@ -160,10 +160,18 @@ public static class DispenseBehaviors
         Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.EGG);
         Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.ENDER_PEARL);
         Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.FIRE_CHARGE);
+        Blocks.DispenserBlock.RegisterProjectileBehavior((ProjectileItem)NCItems.WIND_CHARGE);
         Blocks.DispenserBlock.RegisterBehavior(NCItems.FLINT_AND_STEEL, new FlintAndSteelDispenseItemBehavior());
         Blocks.DispenserBlock.RegisterBehavior(NCItems.BUCKET, new BucketDispenseItemBehavior());
         Blocks.DispenserBlock.RegisterBehavior(NCItems.WATER_BUCKET, new BucketDispenseItemBehavior());
         Blocks.DispenserBlock.RegisterBehavior(NCItems.LAVA_BUCKET, new BucketDispenseItemBehavior());
         Blocks.DispenserBlock.RegisterBehavior(NCItems.POWDER_SNOW_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.PUFFERFISH_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.SALMON_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.COD_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.TROPICAL_FISH_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.AXOLOTL_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.SULFUR_CUBE_BUCKET, new BucketDispenseItemBehavior());
+        Blocks.DispenserBlock.RegisterBehavior(NCItems.TADPOLE_BUCKET, new BucketDispenseItemBehavior());
     }
 }

@@ -1,4 +1,5 @@
 using NacreCraft.Codec;
+using NacreCraft.Network;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 
@@ -29,6 +30,9 @@ public sealed record DebugStickState(IReadOnlyDictionary<Holder<Block>, string> 
             map => new DebugStickState(map),
             value => value.Properties.ToDictionary(pair => pair.Key, pair => pair.Value));
 
+    public static readonly StreamCodec<RegistryFriendlyByteBuf, DebugStickState> StreamCodec =
+        new DebugStickStateStreamCodec();
+
     //With records the property name chosen for the block
     public DebugStickState With(Holder<Block> block, PropertyBase property)
     {
@@ -39,4 +43,31 @@ public sealed record DebugStickState(IReadOnlyDictionary<Holder<Block>, string> 
 
     public string? GetPropertyName(Holder<Block> block)
         => Properties.TryGetValue(block, out var name) ? name : null;
+}
+
+
+//DebugStickStateStreamCodec network codec for the block-property map, maps to vanilla DebugStickState.STREAM_CODEC
+internal sealed class DebugStickStateStreamCodec : StreamCodec<RegistryFriendlyByteBuf, DebugStickState>
+{
+    private static readonly StreamCodec<RegistryFriendlyByteBuf, Holder<Block>> BlockRef =
+        ByteBufCodecs.Holder(Registries.BLOCK);
+
+    public DebugStickState Decode(RegistryFriendlyByteBuf buf)
+    {
+        var count = buf.ReadVarInt();
+        var map = new Dictionary<Holder<Block>, string>(count);
+        for (var i = 0; i < count; i++)
+            map[BlockRef.Decode(buf)] = buf.ReadString();
+        return new DebugStickState(map);
+    }
+
+    public void Encode(RegistryFriendlyByteBuf buf, DebugStickState value)
+    {
+        buf.WriteVarInt(value.Properties.Count);
+        foreach (var (block, propertyName) in value.Properties)
+        {
+            BlockRef.Encode(buf, block);
+            buf.WriteString(propertyName);
+        }
+    }
 }

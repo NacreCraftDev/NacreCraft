@@ -12,6 +12,9 @@ public static class BlockTags
     //SupportsVegetation support face of plain vegetation shared by grass, flowers, saplings and bushes, maps to vanilla supports_vegetation
     public static readonly TagKey<NacreCraft.Registry.Block> SupportsVegetation = Create("supports_vegetation");
 
+    //DoesNotBlockHoppers blocks that do not stop a hopper from pulling items from the block above, maps to vanilla DOES_NOT_BLOCK_HOPPERS
+    public static readonly TagKey<NacreCraft.Registry.Block> DoesNotBlockHoppers = Create("does_not_block_hoppers");
+
     //DampensVibrations blocks that muffle a vibration passing through, maps to vanilla DAMPENS_VIBRATIONS
     //Wool and carpets are in it; a sculk sensor ignores a vibration that came out of one
     public static readonly TagKey<NacreCraft.Registry.Block> DampensVibrations = Create("dampens_vibrations");
@@ -106,6 +109,9 @@ public static class BlockTags
 
     //CannotSupportKelp blocks that cannot support kelp, maps to vanilla cannot_support_kelp
     public static readonly TagKey<NacreCraft.Registry.Block> CannotSupportKelp = Create("cannot_support_kelp");
+
+    //Banners floor and wall banners, maps to vanilla BANNERS
+    public static readonly TagKey<NacreCraft.Registry.Block> Banners = Create("banners");
 
     //SupportOverrideCactusFlower cactus flowers accept it directly instead of checking face sturdiness, maps to vanilla support_override_cactus_flower
     public static readonly TagKey<NacreCraft.Registry.Block> SupportOverrideCactusFlower = Create("support_override_cactus_flower");
@@ -218,6 +224,15 @@ public static class BlockTags
     //AnimalsSpawnableOn blocks animals may spawn on, maps to vanilla animals_spawnable_on
     public static readonly TagKey<NacreCraft.Registry.Block> AnimalsSpawnableOn = Create("animals_spawnable_on");
 
+    //AxolotlsSpawnableOn blocks axolotls may spawn on, maps to vanilla axolotls_spawnable_on
+    public static readonly TagKey<NacreCraft.Registry.Block> AxolotlsSpawnableOn = Create("axolotls_spawnable_on");
+
+    //FrogsSpawnableOn blocks frogs may spawn on, maps to vanilla frogs_spawnable_on
+    public static readonly TagKey<NacreCraft.Registry.Block> FrogsSpawnableOn = Create("frogs_spawnable_on");
+
+    //FrogPreferJumpTo blocks frogs prefer jumping onto when pathfinding, maps to vanilla frog_prefer_jump_to
+    public static readonly TagKey<NacreCraft.Registry.Block> FrogPreferJumpTo = Create("frog_prefer_jump_to");
+
     //PreventMobSpawningInside blocks that block mob spawning inside them, maps to vanilla prevent_mob_spawning_inside
     public static readonly TagKey<NacreCraft.Registry.Block> PreventMobSpawningInside = Create("prevent_mob_spawning_inside");
 
@@ -232,6 +247,9 @@ public static class BlockTags
 
     //BeaconBaseBlocks blocks that form a beacon pyramid, maps to vanilla beacon_base_blocks
     public static readonly TagKey<NacreCraft.Registry.Block> BeaconBaseBlocks = Create("beacon_base_blocks");
+
+    //BlocksWindChargeExplosions blocks immune to wind charge blasts, maps to vanilla blocks_wind_charge_explosions
+    public static readonly TagKey<NacreCraft.Registry.Block> BlocksWindChargeExplosions = Create("blocks_wind_charge_explosions");
 
     //Create builds the key from the vanilla block tag path
     private static TagKey<NacreCraft.Registry.Block> Create(string path)

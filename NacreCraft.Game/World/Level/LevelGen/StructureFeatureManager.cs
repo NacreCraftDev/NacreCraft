@@ -70,6 +70,16 @@ public sealed class StructureFeatureManager
         => _starts.TryGetValue(ChunkPos.Pack(chunk.Pos.X, chunk.Pos.Z), out var perStructure)
             && !perStructure.IsEmpty;
 
+    //Seed world seed used by structure placement, zero when no placement registry is attached
+    public long Seed => _registry?.Seed ?? 0L;
+
+    //GetStructureStart looks up one structure's assembled result in a source chunk, returns null when absent
+    public StructureStart? GetStructureStart(ChunkPos pos, Identifier structureId)
+        => _starts.TryGetValue(ChunkPos.Pack(pos.X, pos.Z), out var perStructure)
+            && perStructure.TryGetValue(structureId, out var start)
+                ? start
+                : null;
+
     //GetStructureStarts gets all assembled results for the chunk, empty on miss
     public IReadOnlyCollection<StructureStart> GetStructureStarts(ChunkPos pos)
         => _starts.TryGetValue(ChunkPos.Pack(pos.X, pos.Z), out var perStructure)

@@ -46,8 +46,9 @@ public class BarrierBlock : BlockBehaviour, SimpleWaterloggedBlock
     public override bool PropagatesSkylightDown(BlockState state) => state.FluidState.IsEmpty;
 
     //GetDrops barrier has no loot table and drops nothing, maps to vanilla noLootTable()
-    public override IEnumerable<ItemStack> GetDrops(ServerLevel level, ServerPlayer? player, BlockPos pos,
-        BlockState state) => Array.Empty<ItemStack>();
+    public override IEnumerable<ItemStack> GetDrops(ServerLevel level, NacreCraft.Registry.Entity? breaker,
+        BlockPos pos, BlockState state, BlockEntity? blockEntity, ItemStack tool, float? explosionRadius = null)
+        => Array.Empty<ItemStack>();
 
     //GetStateForPlacement picks up water in the replaced cell, maps to vanilla getStateForPlacement
     public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,

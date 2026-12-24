@@ -42,6 +42,9 @@ public sealed class LightningBolt : NacreCraft.Registry.Entity
     public void SetCause(Player? cause) => _cause = cause;
     public int GetBlocksSetOnFire() => _blocksSetOnFire;
 
+    //GetHitEntities the living entities struck by this bolt, used by the lightning bolt entity predicate
+    public IEnumerable<NacreCraft.Registry.Entity> GetHitEntities() => _hitEntities;
+
     public override void Tick()
     {
         TickBase();

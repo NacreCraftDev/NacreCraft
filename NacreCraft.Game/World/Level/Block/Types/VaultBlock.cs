@@ -61,8 +61,8 @@ public class VaultBlock : BaseEntityBlock
     public override int GetLightEmission(BlockState state)
         => state.GetValue(StateProperty) == VaultState.inactive ? 6 : 12;
 
-    //NewBlockEntity NC has no VaultBlockEntity yet; key insertion, reward ejection and the state machine are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the vault block entity holding config, shared/server data and reward state, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new VaultBlockEntity(pos);
 
     //UseOn item interaction inserts a trial key when the vault is active, maps to vanilla useItemOn
     public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face,
@@ -70,8 +70,10 @@ public class VaultBlock : BaseEntityBlock
     {
         var held = player.GetItemInHand(hand);
         if (held.IsEmpty() || state.GetValue(StateProperty) != VaultState.active) return false;
-        //The key consumption and reward flow live in VaultBlockEntity.Server.tryInsertKey, which NC does not have yet
-        return false;
+        if (level.GetBlockEntity<VaultBlockEntity>(pos) is not { } vault) return false;
+        VaultBlockEntity.Server.TryInsertKey(level, pos, state, vault.GetConfig(), vault.GetServerData(),
+            vault.GetSharedData(), player, held);
+        return true;
     }
 
     //UseOn bare-hand overload forwards the main hand to the hand-aware interaction, maps to vanilla useWithoutItem path

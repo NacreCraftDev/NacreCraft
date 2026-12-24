@@ -1,10 +1,14 @@
+using NacreCraft.Game.World.Entity.Animal.Axolotl;
 using NacreCraft.Game.World.Entity.Animal.Chicken;
+using NacreCraft.Game.World.Entity.Animal.Fish;
+using NacreCraft.Game.World.Entity.Animal.Frog;
 using NacreCraft.Game.World.Entity.Animal.Cow;
 using NacreCraft.Game.World.Entity.Animal.Equine;
 using NacreCraft.Game.World.Entity.Animal.Pig;
 using NacreCraft.Game.World.Entity.Animal.PolarBear;
 using NacreCraft.Game.World.Entity.Animal.Sheep;
 using NacreCraft.Game.World.Entity.Animal.Squid;
+using NacreCraft.Game.World.Entity.Vehicle.Boat;
 using NacreCraft.Game.World.Entity.Monster;
 using NacreCraft.Game.World.Entity.Monster.Illager;
 using NacreCraft.Game.World.Entity.Monster.Skeleton;
@@ -22,6 +26,20 @@ namespace NacreCraft.Game.World.Entity;
 //The object type parameter carries different concrete Entity subclasses, matching vanilla's type erasure
 public static class EntityTypes
 {
+    //SimpleMobType reusable descriptor for one mob entity type with explicit id, raw id, size, category and tracking range
+    public sealed class SimpleMobType(string id, int rawId, float width, float height, MobCategory category,
+        int trackingRange = 10, bool fireImmune = false, float eyeHeight = -1f) : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace(id);
+        public override int RawId => rawId;
+        public override float Width => width;
+        public override float Height => height;
+        public override float EyeHeight => eyeHeight >= 0f ? eyeHeight : height * 0.85f;
+        public override MobCategory MobCategory => category;
+        public override int TrackingRangeChunks => trackingRange;
+        public override bool FireImmune => fireImmune;
+    }
+
     //MonsterEntityType reusable type descriptor for the remaining monster package entries
     public sealed class MonsterEntityType : EntityType<object>
     {
@@ -30,20 +48,30 @@ public static class EntityTypes
         private readonly float _width;
         private readonly float _height;
         private readonly int _trackingRange;
+        private readonly float _eyeHeight;
+        private readonly bool _fireImmune;
+        private readonly bool _canSpawnFarFromPlayer;
 
-        public MonsterEntityType(string id, int rawId, float width, float height, int trackingRange = 10)
+        public MonsterEntityType(string id, int rawId, float width, float height, int trackingRange = 10,
+            float eyeHeight = -1f, bool fireImmune = false, bool canSpawnFarFromPlayer = false)
         {
             _id = Identifier.WithDefaultNamespace(id);
             _rawId = rawId;
             _width = width;
             _height = height;
             _trackingRange = trackingRange;
+            _eyeHeight = eyeHeight >= 0f ? eyeHeight : height * 0.85f;
+            _fireImmune = fireImmune;
+            _canSpawnFarFromPlayer = canSpawnFarFromPlayer;
         }
 
         public override Identifier Id => _id;
         public override int RawId => _rawId;
         public override float Width => _width;
         public override float Height => _height;
+        public override float EyeHeight => _eyeHeight;
+        public override bool FireImmune => _fireImmune;
+        public override bool CanSpawnFarFromPlayer => _canSpawnFarFromPlayer;
         public override int TrackingRangeChunks => _trackingRange;
         public override MobCategory MobCategory => MobCategory.Monster;
     }
@@ -422,6 +450,26 @@ public static class EntityTypes
         public override float Height => 0.25f;
     }
 
+    //EndCrystalType end crystal type, maps to vanilla EntityTypes.END_CRYSTAL
+    public sealed class EndCrystalType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("end_crystal");
+        public override int RawId => 45;
+        public override int TrackingRangeChunks => 16;
+        public override float Width => 2.0f;
+        public override float Height => 2.0f;
+    }
+
+    //WindChargeType wind charge type, maps to vanilla EntityTypes.WIND_CHARGE
+    public sealed class WindChargeType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("wind_charge");
+        public override int RawId => 144;
+        public override int TrackingRangeChunks => 4;
+        public override float Width => 0.3125f;
+        public override float Height => 0.3125f;
+    }
+
     //SpectralArrowType spectral arrow type, maps to vanilla EntityTypes.SPECTRAL_ARROW
     public sealed class SpectralArrowType : EntityType<object>
     {
@@ -500,6 +548,7 @@ public static class EntityTypes
         public override int TrackingRangeChunks => 10;
         public override float Width => 0.5f;
         public override float Height => 1.975f;
+        public override float EyeHeight => 1.7775f;
     }
 
     //ItemFrameType item frame type, maps to vanilla EntityTypes.ITEM_FRAME
@@ -547,9 +596,10 @@ public static class EntityTypes
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("mannequin");
         public override int RawId => 83;
-        public override int TrackingRangeChunks => 10;
+        public override int TrackingRangeChunks => 32;
         public override float Width => 0.6f;
         public override float Height => 1.8f;
+        public override float EyeHeight => 1.62f;
     }
 
     //MinecartType minecart type, maps to vanilla EntityTypes.MINECART
@@ -620,6 +670,18 @@ public static class EntityTypes
         public override int TrackingRangeChunks => 10;
         public override float Width => 0.98f;
         public override float Height => 0.7f;
+    }
+
+    //BoatType wooden boat and bamboo raft entity type descriptors, maps to vanilla boat/chest-boat EntityTypes entries
+    //Boats share the 1.375 x 0.5625 hull and ten-chunk tracking range; the raw id follows vanilla EntityTypes registration order
+    public sealed class BoatType(string id, int rawId) : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace(id);
+        public override int RawId => rawId;
+        public override int TrackingRangeChunks => 10;
+        public override float Width => 1.375f;
+        public override float Height => 0.5625f;
+        public override MobCategory MobCategory => MobCategory.Misc;
     }
 
     //PlayerType player type, used for player tracking and AddEntity broadcast
@@ -708,7 +770,6 @@ public static class EntityTypes
     }
 
     //SlimeType slime, maps to vanilla EntityTypes.SLIME
-    //The slime mob class is not ported, so the type carries no factory and spawning degrades to a null return
     public sealed class SlimeType : EntityType<object>
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("slime");
@@ -718,6 +779,8 @@ public static class EntityTypes
         //Small slime box 0.52 square, maps to vanilla sized(0.52f, 0.52f)
         public override float Width => 0.52f;
         public override float Height => 0.52f;
+        //Eye height 0.325, maps to vanilla eyeHeight(0.325f)
+        public override float EyeHeight => 0.325f;
         public override MobCategory MobCategory => MobCategory.Monster;
     }
 
@@ -803,7 +866,7 @@ public static class EntityTypes
     {
         Factory = (type, level) => new Ghast(type),
     };
-    public static readonly MonsterEntityType GIANT = new("giant", 59, 3.6f, 12.0f, 10)
+    public static readonly MonsterEntityType GIANT = new("giant", 59, 3.6f, 12.0f, 10, 10.44f)
     {
         Factory = (type, level) => new Giant(type),
     };
@@ -819,7 +882,7 @@ public static class EntityTypes
     {
         Factory = (type, level) => new Ravager(type),
     };
-    public static readonly MonsterEntityType SHULKER = new("shulker", 112, 1.0f, 1.0f, 10)
+    public static readonly MonsterEntityType SHULKER = new("shulker", 112, 1.0f, 1.0f, 10, 0.5f, true, true)
     {
         Factory = (type, level) => new Shulker(type),
     };
@@ -835,7 +898,7 @@ public static class EntityTypes
     {
         Factory = (type, level) => new Witch(type),
     };
-    public static readonly MonsterEntityType ZOGLIN = new("zoglin", 150, 1.3964844f, 1.4f, 8)
+    public static readonly MonsterEntityType ZOGLIN = new("zoglin", 150, 1.3964844f, 1.4f, 8, -1f, true)
     {
         Factory = (type, level) => new Zoglin(type),
     };
@@ -872,8 +935,8 @@ public static class EntityTypes
     //TRIDENT thrown trident type, the channeling entity predicate checks for it
     public static readonly TridentType TRIDENT = new();
 
-    //SLIME slime type, spawned by the oozing effect; the mob class is not ported, so no factory is given
-    public static readonly SlimeType SLIME = new();
+    //SLIME slime type, spawned by the oozing effect and natural slime chunks
+    public static readonly SlimeType SLIME = new() { Factory = (type, level) => new Slime(type) };
 
     //Projectile entity types ported with the projectile batch
     public static readonly EvokerFangsType EVOKER_FANGS = new() { Factory = (type, level) => new EvokerFangs(type) };
@@ -884,12 +947,36 @@ public static class EntityTypes
     public static readonly FishingBobberType FISHING_BOBBER = new() { Factory = (type, level) => new FishingHook(type) };
 
     //Decoration entity types
+    public static readonly BoatType ACACIA_BOAT = new("acacia_boat", 0) { Factory = (type, level) => new Boat(type, BoatDrop("acacia_boat")) };
+    public static readonly BoatType ACACIA_CHEST_BOAT = new("acacia_chest_boat", 1) { Factory = (type, level) => new ChestBoat(type, BoatDrop("acacia_chest_boat")) };
+    public static readonly BoatType BAMBOO_CHEST_RAFT = new("bamboo_chest_raft", 8) { Factory = (type, level) => new ChestRaft(type, BoatDrop("bamboo_chest_raft")) };
+    public static readonly BoatType BAMBOO_RAFT = new("bamboo_raft", 9) { Factory = (type, level) => new Raft(type, BoatDrop("bamboo_raft")) };
+    public static readonly BoatType BIRCH_BOAT = new("birch_boat", 12) { Factory = (type, level) => new Boat(type, BoatDrop("birch_boat")) };
+    public static readonly BoatType BIRCH_CHEST_BOAT = new("birch_chest_boat", 13) { Factory = (type, level) => new ChestBoat(type, BoatDrop("birch_chest_boat")) };
+    public static readonly BoatType CHERRY_BOAT = new("cherry_boat", 23) { Factory = (type, level) => new Boat(type, BoatDrop("cherry_boat")) };
+    public static readonly BoatType CHERRY_CHEST_BOAT = new("cherry_chest_boat", 24) { Factory = (type, level) => new ChestBoat(type, BoatDrop("cherry_chest_boat")) };
+    public static readonly BoatType DARK_OAK_BOAT = new("dark_oak_boat", 33) { Factory = (type, level) => new Boat(type, BoatDrop("dark_oak_boat")) };
+    public static readonly BoatType DARK_OAK_CHEST_BOAT = new("dark_oak_chest_boat", 34) { Factory = (type, level) => new ChestBoat(type, BoatDrop("dark_oak_chest_boat")) };
+    public static readonly BoatType JUNGLE_BOAT = new("jungle_boat", 74) { Factory = (type, level) => new Boat(type, BoatDrop("jungle_boat")) };
+    public static readonly BoatType JUNGLE_CHEST_BOAT = new("jungle_chest_boat", 75) { Factory = (type, level) => new ChestBoat(type, BoatDrop("jungle_chest_boat")) };
+    public static readonly BoatType MANGROVE_BOAT = new("mangrove_boat", 81) { Factory = (type, level) => new Boat(type, BoatDrop("mangrove_boat")) };
+    public static readonly BoatType MANGROVE_CHEST_BOAT = new("mangrove_chest_boat", 82) { Factory = (type, level) => new ChestBoat(type, BoatDrop("mangrove_chest_boat")) };
+    public static readonly BoatType OAK_BOAT = new("oak_boat", 89) { Factory = (type, level) => new Boat(type, BoatDrop("oak_boat")) };
+    public static readonly BoatType OAK_CHEST_BOAT = new("oak_chest_boat", 90) { Factory = (type, level) => new ChestBoat(type, BoatDrop("oak_chest_boat")) };
+    public static readonly BoatType PALE_OAK_BOAT = new("pale_oak_boat", 94) { Factory = (type, level) => new Boat(type, BoatDrop("pale_oak_boat")) };
+    public static readonly BoatType PALE_OAK_CHEST_BOAT = new("pale_oak_chest_boat", 95) { Factory = (type, level) => new ChestBoat(type, BoatDrop("pale_oak_chest_boat")) };
+    public static readonly BoatType SPRUCE_BOAT = new("spruce_boat", 125) { Factory = (type, level) => new Boat(type, BoatDrop("spruce_boat")) };
+    public static readonly BoatType SPRUCE_CHEST_BOAT = new("spruce_chest_boat", 126) { Factory = (type, level) => new ChestBoat(type, BoatDrop("spruce_chest_boat")) };
+
+    private static Func<Item> BoatDrop(string id)
+        => () => BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace(id))!;
+
     public static readonly ArmorStandType ARMOR_STAND = new() { Factory = (type, level) => new Decoration.ArmorStand(type) };
     public static readonly ItemFrameType ITEM_FRAME = new() { Factory = (type, level) => new Decoration.ItemFrame(type, NacreCraft.Primitives.BlockPos.Zero, NacreCraft.Primitives.Direction.South) };
     public static readonly GlowItemFrameType GLOW_ITEM_FRAME = new() { Factory = (type, level) => new Decoration.GlowItemFrame(type, NacreCraft.Primitives.BlockPos.Zero, NacreCraft.Primitives.Direction.South) };
     public static readonly PaintingType PAINTING = new();
     public static readonly LeashKnotType LEASH_KNOT = new() { Factory = (type, level) => new Decoration.LeashFenceKnotEntity(type, NacreCraft.Primitives.BlockPos.Zero) };
-    public static readonly MannequinType MANNEQUIN = new();
+    public static readonly MannequinType MANNEQUIN = new() { Factory = (type, level) => new Decoration.Mannequin(type) };
 
     //Minecart entity types
     public static readonly MinecartType MINECART = new() { Factory = (type, level) => new Vehicle.Minecart.Minecart(type, MinecartDrop("minecart")) };
@@ -903,6 +990,15 @@ public static class EntityTypes
     private static Func<Item> MinecartDrop(string id)
         => () => BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace(id))!;
 
+    //End crystal and wind charge projectile types
+    public static readonly EndCrystalType END_CRYSTAL = new() { Factory = (type, level) => new EndCrystal(type) };
+    public static readonly WindChargeType WIND_CHARGE = new() { Factory = (type, level) => new WindCharge(type) };
+    public static readonly SimpleMobType OMINOUS_ITEM_SPAWNER =
+        new("ominous_item_spawner", 92, 0.25f, 0.25f, MobCategory.Misc, 8)
+        {
+            Factory = (type, level) => new OminousItemSpawner(type),
+        };
+
     //Projectile subpackage types: spectral arrow, fireballs, wither skull and potion throwables
     public static readonly SpectralArrowType SPECTRAL_ARROW = new() { Factory = (type, level) => new SpectralArrow(type) };
     public static readonly FireballType FIREBALL = new() { Factory = (type, level) => new LargeFireball(type) };
@@ -911,6 +1007,93 @@ public static class EntityTypes
     public static readonly ExperienceBottleType EXPERIENCE_BOTTLE = new() { Factory = (type, level) => new ThrownExperienceBottle(type) };
     public static readonly SplashPotionType SPLASH_POTION = new() { Factory = (type, level) => new ThrownSplashPotion(type) };
     public static readonly LingeringPotionType LINGERING_POTION = new() { Factory = (type, level) => new ThrownLingeringPotion(type) };
+
+    //Bucketable aquatic and cube mobs: fish share WaterAmbient and 4-chunk tracking, the rest use their vanilla categories
+    public static readonly SimpleMobType COD = new("cod", 27, 0.5f, 0.3f, MobCategory.WaterAmbient, 4)
+    {
+        Factory = (type, level) => new Cod(type),
+    };
+    public static readonly SimpleMobType SALMON = new("salmon", 110, 0.7f, 0.4f, MobCategory.WaterAmbient, 4)
+    {
+        Factory = (type, level) => new Salmon(type),
+    };
+    public static readonly SimpleMobType PUFFERFISH = new("pufferfish", 107, 0.7f, 0.7f, MobCategory.WaterAmbient, 4)
+    {
+        Factory = (type, level) => new Pufferfish(type),
+    };
+    public static readonly SimpleMobType TROPICAL_FISH = new("tropical_fish", 137, 0.5f, 0.4f, MobCategory.WaterAmbient, 4)
+    {
+        Factory = (type, level) => new TropicalFish(type),
+    };
+    public static readonly SimpleMobType TADPOLE = new("tadpole", 131, 0.4f, 0.3f, MobCategory.Creature, 10)
+    {
+        Factory = (type, level) => new Tadpole(type),
+    };
+    public static readonly SimpleMobType AXOLOTL = new("axolotl", 7, 0.75f, 0.42f, MobCategory.Axolotls, 10)
+    {
+        Factory = (type, level) => new Axolotl(type),
+    };
+    public static readonly SimpleMobType FROG = new("frog", 55, 0.5f, 0.5f, MobCategory.Creature, 10)
+    {
+        Factory = (type, level) => new Frog(type),
+    };
+    public static readonly SimpleMobType SULFUR_CUBE = new("sulfur_cube", 130, 0.49f, 0.49f, MobCategory.Monster, 10)
+    {
+        Factory = (type, level) => new SulfurCube(type),
+    };
+    public static readonly SimpleMobType MAGMA_CUBE = new("magma_cube", 80, 0.52f, 0.52f, MobCategory.Monster,
+        trackingRange: 8, fireImmune: true, eyeHeight: 0.325f)
+    {
+        Factory = (type, level) => new MagmaCube(type),
+    };
+    public static readonly SimpleMobType BREEZE = new("breeze", 17, 0.6f, 1.77f, MobCategory.Monster,
+        trackingRange: 10, eyeHeight: 1.3452f)
+    {
+        Factory = (type, level) => new Breeze(type),
+    };
+    public static readonly SimpleMobType BREEZE_WIND_CHARGE = new("breeze_wind_charge", 18, 0.3125f, 0.3125f,
+        MobCategory.Misc, 4, eyeHeight: 0f)
+    {
+        Factory = (type, level) => new BreezeWindCharge(type),
+    };
+
+    //Area effect cloud, experience orb, marker and display entity types; raw ids follow vanilla EntityTypes registration order
+    public static readonly SimpleMobType AREA_EFFECT_CLOUD = new("area_effect_cloud", 3, 6.0f, 0.5f,
+        MobCategory.Misc, 10, fireImmune: true)
+    {
+        Factory = (type, level) => new AreaEffectCloud(type),
+    };
+    public static readonly SimpleMobType EXPERIENCE_ORB = new("experience_orb", 49, 0.5f, 0.5f,
+        MobCategory.Misc, 6)
+    {
+        Factory = (type, level) => new ExperienceOrb(type),
+    };
+    public static readonly SimpleMobType BLOCK_DISPLAY = new("block_display", 15, 0.0f, 0.0f,
+        MobCategory.Misc, 10, eyeHeight: 0f)
+    {
+        Factory = (type, level) => new Display.BlockDisplay(type),
+    };
+    public static readonly SimpleMobType ITEM_DISPLAY = new("item_display", 72, 0.0f, 0.0f,
+        MobCategory.Misc, 10, eyeHeight: 0f)
+    {
+        Factory = (type, level) => new Display.ItemDisplay(type),
+    };
+    public static readonly SimpleMobType TEXT_DISPLAY = new("text_display", 132, 0.0f, 0.0f,
+        MobCategory.Misc, 10, eyeHeight: 0f)
+    {
+        Factory = (type, level) => new Display.TextDisplay(type),
+    };
+    public static readonly MarkerType MARKER = new() { Factory = (type, level) => new Marker(type) };
+
+    public sealed class MarkerType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("marker");
+        public override int RawId => 84;
+        public override int TrackingRangeChunks => 0;
+        public override float Width => 0.0f;
+        public override float Height => 0.0f;
+        public override float EyeHeight => 0.0f;
+    }
 
     //_byRawId reverse map from network index to type, used by AddEntity decoding to resolve the entity type
     private static readonly Dictionary<int, EntityType<object>> ByRawId = new();
@@ -964,6 +1147,26 @@ public static class EntityTypes
         Register(LLAMA_SPIT);
         Register(SHULKER_BULLET);
         Register(FISHING_BOBBER);
+        Register(ACACIA_BOAT);
+        Register(ACACIA_CHEST_BOAT);
+        Register(BAMBOO_CHEST_RAFT);
+        Register(BAMBOO_RAFT);
+        Register(BIRCH_BOAT);
+        Register(BIRCH_CHEST_BOAT);
+        Register(CHERRY_BOAT);
+        Register(CHERRY_CHEST_BOAT);
+        Register(DARK_OAK_BOAT);
+        Register(DARK_OAK_CHEST_BOAT);
+        Register(JUNGLE_BOAT);
+        Register(JUNGLE_CHEST_BOAT);
+        Register(MANGROVE_BOAT);
+        Register(MANGROVE_CHEST_BOAT);
+        Register(OAK_BOAT);
+        Register(OAK_CHEST_BOAT);
+        Register(PALE_OAK_BOAT);
+        Register(PALE_OAK_CHEST_BOAT);
+        Register(SPRUCE_BOAT);
+        Register(SPRUCE_CHEST_BOAT);
         Register(ARMOR_STAND);
         Register(ITEM_FRAME);
         Register(GLOW_ITEM_FRAME);
@@ -977,6 +1180,8 @@ public static class EntityTypes
         Register(TNT_MINECART);
         Register(SPAWNER_MINECART);
         Register(COMMAND_BLOCK_MINECART);
+        Register(END_CRYSTAL);
+        Register(WIND_CHARGE);
         Register(SPECTRAL_ARROW);
         Register(FIREBALL);
         Register(DRAGON_FIREBALL);
@@ -1001,6 +1206,24 @@ public static class EntityTypes
         Register(VEX);
         Register(WITCH);
         Register(ZOGLIN);
+        Register(COD);
+        Register(SALMON);
+        Register(PUFFERFISH);
+        Register(TROPICAL_FISH);
+        Register(TADPOLE);
+        Register(AXOLOTL);
+        Register(FROG);
+        Register(SULFUR_CUBE);
+        Register(MAGMA_CUBE);
+        Register(BREEZE);
+        Register(BREEZE_WIND_CHARGE);
+        Register(OMINOUS_ITEM_SPAWNER);
+        Register(AREA_EFFECT_CLOUD);
+        Register(EXPERIENCE_ORB);
+        Register(BLOCK_DISPLAY);
+        Register(ITEM_DISPLAY);
+        Register(TEXT_DISPLAY);
+        Register(MARKER);
     }
 
     //ById resolves an entity type by network index, null when unregistered

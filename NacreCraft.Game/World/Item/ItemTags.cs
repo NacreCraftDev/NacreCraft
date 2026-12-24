@@ -56,6 +56,18 @@ public static class ItemTags
     //SulfurCubeSwallowable items a sulfur cube can swallow as its held block, maps to vanilla SULFUR_CUBE_SWALLOWABLE
     public static readonly TagKey<Item> SulfurCubeSwallowable = Create("sulfur_cube_swallowable");
 
+    //MapInvisibilityEquipment equipment that removes the wearer's map icon, maps to vanilla MAP_INVISIBILITY_EQUIPMENT
+    public static readonly TagKey<Item> MapInvisibilityEquipment = Create("map_invisibility_equipment");
+
+    //SulfurCubeFood items a baby sulfur cube follows and ages up with, maps to vanilla SULFUR_CUBE_FOOD
+    public static readonly TagKey<Item> SulfurCubeFood = Create("sulfur_cube_food");
+
+    //AxolotlFood items an axolotl follows and breeds with, maps to vanilla AXOLOTL_FOOD
+    public static readonly TagKey<Item> AxolotlFood = Create("axolotl_food");
+
+    //FrogFood items a tadpole ages up with and a frog follows and breeds with, maps to vanilla FROG_FOOD
+    public static readonly TagKey<Item> FrogFood = Create("frog_food");
+
     //BeaconPaymentItems items accepted by the beacon payment slot, maps to vanilla BEACON_PAYMENT_ITEMS
     public static readonly TagKey<Item> BeaconPaymentItems = Create("beacon_payment_items");
 }

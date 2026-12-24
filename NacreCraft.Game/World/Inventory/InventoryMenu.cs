@@ -56,8 +56,11 @@ public sealed class InventoryMenu : AbstractCraftingMenu
         var stack = slot.GetItem();
         if (slotIndex == ResultSlotIndex)
         {
+            var moving = slot.GetItem().Copy();
+            OnCraftedPostProcess(player, moving);
+            moved = moving.Copy();
             //Ingredients are only consumed when a move happened; an item that does not fit must not be charged, matching vanilla moveItemStackTo returning early on failure
-            if (MoveItemStackTo(stack, InvSlotStart, UseRowSlotEnd, true)) OnCraftingTaken();
+            if (MoveItemStackTo(moving, InvSlotStart, UseRowSlotEnd, true)) OnCraftingTaken();
         }
         else if (slotIndex is >= CraftSlotStart and < ArmorSlotStart)
             MoveItemStackTo(stack, InvSlotStart, UseRowSlotEnd, false);

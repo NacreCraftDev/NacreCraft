@@ -88,7 +88,7 @@ public static class EntitySelector
         };
 
     //GetTeam resolves the scoreboard team of an entity through its server scoreboard, maps to vanilla Entity.getTeam
-    private static PlayerTeam? GetTeam(GameEntity entity)
+    public static PlayerTeam? GetTeam(GameEntity entity)
     {
         if (entity.Level is LevelAccessor accessor)
             return accessor.GetServer().Scoreboard.GetPlayersTeam(ScoreboardName(entity));

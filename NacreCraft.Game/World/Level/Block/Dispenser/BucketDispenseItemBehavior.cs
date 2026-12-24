@@ -13,6 +13,7 @@ public sealed class BucketDispenseItemBehavior : DefaultDispenseItemBehavior
     protected override ItemStack Execute(BlockSource source, ItemStack dispensed)
     {
         if (dispensed.IsEmpty()) return dispensed;
+        if (dispensed.GetItem() is MobBucketItem) return ExecuteFilled(source, dispensed);
         if (dispensed.GetItem() is BucketItem bucketItem && bucketItem.Content.IsEmpty)
             return ExecuteEmpty(source, dispensed);
         return ExecuteFilled(source, dispensed);

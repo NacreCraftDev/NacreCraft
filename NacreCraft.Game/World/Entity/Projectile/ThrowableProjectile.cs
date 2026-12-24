@@ -29,7 +29,7 @@ public abstract class ThrowableProjectile : Projectile
         {
             Pos = hit.Location;
             UpdateRotation();
-            OnHit(hit);
+            HitTargetOrDeflectSelf(hit, hit.Entity, ProjectileRandom);
             return;
         }
         Move(Velocity);

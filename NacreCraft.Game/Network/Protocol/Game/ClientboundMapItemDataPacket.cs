@@ -1,3 +1,5 @@
+using NacreCraft.Game.World.Maps;
+
 namespace NacreCraft.Game.Network.Protocol.Game;
 
 //ClientboundMapItemDataPacket map item data packet, maps to vanilla ClientboundMapItemDataPacket
@@ -49,7 +51,12 @@ public sealed record ClientboundMapItemDataPacket(object MapId, byte Scale, bool
 
         public void Encode(FriendlyByteBuf buf, ClientboundMapItemDataPacket value)
         {
-            buf.WriteVarInt(value.MapId is int mapId ? mapId : 0);
+            buf.WriteVarInt(value.MapId switch
+            {
+                MapId mapId => mapId.Id,
+                int id => id,
+                _ => 0,
+            });
             buf.WriteByte(value.Scale);
             buf.WriteBoolean(value.Locked);
             if (value.Decorations is List<MapDecorationData> decorations)

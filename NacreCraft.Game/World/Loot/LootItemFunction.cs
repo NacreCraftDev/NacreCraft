@@ -6,7 +6,7 @@ using NacreCraft.Registry.Codec;
 namespace NacreCraft.Game.World.Loot;
 
 //LootItemFunction rewrites a stack a pool produced, maps to vanilla LootItemFunction
-public interface LootItemFunction
+public interface LootItemFunction : NacreCraft.Registry.LootItemFunction
 {
     //Conditions gate the whole rewrite, maps to vanilla LootItemConditionalFunction.conditions
     IReadOnlyList<LootItemCondition> Conditions { get; }
@@ -42,6 +42,20 @@ public static class LootItemFunctions
     //TYPED_CODEC dispatches on the function field, the shape vanilla writes for a typed function
     public static readonly Codec<LootItemFunction> TYPED_CODEC =
         IdentifierCodec.Instance.Dispatch<LootItemFunction, Identifier>("function", f => f.TypeId, Lookup);
+
+    //ROOT_CODEC accepts a typed function or the inline sequence list form, maps to vanilla LootItemFunctions.ROOT_CODEC
+    public static readonly Codec<LootItemFunction> ROOT_CODEC =
+        Codecs.WithAlternative(TYPED_CODEC, SequenceFunction.INLINE_CODEC);
+
+    //ELEMENT_CODEC widens the root codec to the registry marker element type, maps to vanilla CODEC element half
+    public static readonly Codec<NacreCraft.Registry.LootItemFunction> ELEMENT_CODEC =
+        ROOT_CODEC.ComapFlatMap(
+            function => DataResult<NacreCraft.Registry.LootItemFunction>.Success(function),
+            function => (LootItemFunction)function);
+
+    //CODEC resolves a modifier id or an inline modifier definition into a Holder, maps to vanilla LootItemFunctions.CODEC
+    public static readonly Codec<Holder<NacreCraft.Registry.LootItemFunction>> CODEC =
+        RegistryFileCodec<NacreCraft.Registry.LootItemFunction>.Create(Registries.ITEM_MODIFIER, ELEMENT_CODEC);
 
     //Compose folds a function list into a single transform, maps to vanilla LootItemFunctions.compose
     public static Func<ItemStack, LootContext, ItemStack> Compose(IReadOnlyList<LootItemFunction> functions)
@@ -92,6 +106,26 @@ public static class LootItemFunctions
         Register("explosion_decay", ExplosionDecayFunction.MAP_CODEC);
         Register("discard", DiscardFunction.MAP_CODEC);
         Register("filtered", FilteredFunction.MAP_CODEC);
+        Register("set_item", SetItemFunction.MAP_CODEC);
+        Register("set_custom_data", SetCustomDataFunction.MAP_CODEC);
+        Register("copy_custom_data", CopyCustomDataFunction.MAP_CODEC);
+        Register("set_attributes", SetAttributesFunction.MAP_CODEC);
+        Register("copy_name", CopyNameFunction.MAP_CODEC);
+        Register("set_contents", SetContentsFunction.MAP_CODEC);
+        Register("modify_contents", ModifyContentsFunction.MAP_CODEC);
+        Register("set_loot_table", SetLootTableFunction.MAP_CODEC);
+        Register("set_lore", SetLoreFunction.MAP_CODEC);
+        Register("fill_player_head", FillPlayerHeadFunction.MAP_CODEC);
+        Register("set_banner_pattern", SetBannerPatternFunction.MAP_CODEC);
+        Register("reference", FunctionReference.MAP_CODEC);
+        Register("sequence", SequenceFunction.MAP_CODEC);
+        Register("set_fireworks", SetFireworksFunction.MAP_CODEC);
+        Register("set_firework_explosion", SetFireworkExplosionFunction.MAP_CODEC);
+        Register("set_book_cover", SetBookCoverFunction.MAP_CODEC);
+        Register("set_written_book_pages", SetWrittenBookPagesFunction.MAP_CODEC);
+        Register("set_writable_book_pages", SetWritableBookPagesFunction.MAP_CODEC);
+        Register("toggle_tooltips", ToggleTooltipsFunction.MAP_CODEC);
+        Register("set_custom_model_data", SetCustomModelDataFunction.MAP_CODEC);
     }
 
     private static void Register(string name, MapCodec<LootItemFunction> codec)

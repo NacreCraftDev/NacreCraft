@@ -17,6 +17,10 @@ public static class HolderSetCodecs
     public static readonly Codec<Holder<Instrument>> InstrumentRef =
         new HolderRefCodec<Instrument>(BuiltInRegistries.INSTRUMENT);
 
+    //InstrumentSet instrument set codec used by the set_instrument loot function, supports #tags and id lists
+    public static readonly Codec<HolderSet<Instrument>> InstrumentSet =
+        new HolderSetCodec<Instrument>(BuiltInRegistries.INSTRUMENT);
+
     //MapDecorationTypeRef single map decoration type used by MapDecorations
     public static readonly Codec<Holder<MapDecorationType>> MapDecorationTypeRef =
         new HolderRefCodec<MapDecorationType>(BuiltInRegistries.MAP_DECORATION_TYPE);
@@ -81,6 +85,14 @@ public static class HolderSetCodecs
     //VillagerTypeRef single villager type reference codec used by villager variant components
     public static readonly Codec<Holder<VillagerType>> VillagerTypeRef =
         new HolderRefCodec<VillagerType>(BuiltInRegistries.VILLAGER_TYPE);
+
+    //FrogVariantRef single frog variant reference codec used by the frog variant component
+    public static readonly Codec<Holder<FrogVariant>> FrogVariantRef =
+        new HolderRefCodec<FrogVariant>(BuiltInRegistries.FROG_VARIANT);
+
+    //ChickenVariantRef single chicken variant reference codec used by the chicken variant component
+    public static readonly Codec<Holder<ChickenVariant>> ChickenVariantRef =
+        new HolderRefCodec<ChickenVariant>(BuiltInRegistries.CHICKEN_VARIANT);
 
     //VillagerProfessionRef single villager profession reference codec used by VillagerData
     public static readonly Codec<Holder<VillagerProfession>> VillagerProfessionRef =

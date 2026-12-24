@@ -62,5 +62,13 @@ public abstract class Monster : PathfinderMob, Enemy
             NacreCraft.Registry.Heightmap.Types.MotionBlocking, CheckAnyLightMonsterSpawnRules);
         SpawnPlacements.Register(EntityTypes.GLOW_SQUID, SpawnPlacementTypes.InWater,
             NacreCraft.Registry.Heightmap.Types.MotionBlocking, CheckAnyLightMonsterSpawnRules);
+        SpawnPlacements.Register(EntityTypes.SULFUR_CUBE, SpawnPlacementTypes.OnGround,
+            NacreCraft.Registry.Heightmap.Types.MotionBlocking, SulfurCube.CheckSulfurCubeSpawnRules);
+        SpawnPlacements.Register(EntityTypes.SLIME, SpawnPlacementTypes.OnGround,
+            NacreCraft.Registry.Heightmap.Types.MotionBlockingNoLeaves, Slime.CheckSlimeSpawnRules);
+        SpawnPlacements.Register(EntityTypes.MAGMA_CUBE, SpawnPlacementTypes.OnGround,
+            NacreCraft.Registry.Heightmap.Types.MotionBlockingNoLeaves, MagmaCube.CheckMagmaCubeSpawnRules);
+        SpawnPlacements.Register(EntityTypes.BREEZE, SpawnPlacementTypes.OnGround,
+            NacreCraft.Registry.Heightmap.Types.MotionBlockingNoLeaves, CheckAnyLightMonsterSpawnRules);
     }
 }

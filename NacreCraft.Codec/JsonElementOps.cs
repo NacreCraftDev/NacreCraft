@@ -164,9 +164,9 @@ public sealed class JsonElementOps : DynamicOps<JsonValueRef>
             case JsonValueKind.False:
                 return ops.CreateBoolean(false);
             case JsonValueKind.Number:
-                return element.TryGetInt64(out var longValue)
-                    ? ops.CreateLong(longValue)
-                    : ops.CreateDouble(element.GetDouble());
+                if (element.TryGetInt32(out var intValue)) return ops.CreateInt(intValue);
+                if (element.TryGetInt64(out var longValue)) return ops.CreateLong(longValue);
+                return ops.CreateDouble(element.GetDouble());
             default:
                 throw new InvalidOperationException($"Cannot convert JSON value: {Describe(input)}");
         }

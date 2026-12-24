@@ -17,18 +17,22 @@ public sealed class WrittenBookContent : IEquatable<WrittenBookContent>
     //MaxGeneration generation limit, maps to vanilla MAX_GENERATION
     public const int MaxGeneration = 3;
 
-    //PageListCodec page list codec, each page is a filterable component
-    private static readonly Codec<IReadOnlyList<Filterable<ChatComponent>>> PageListCodec =
-        Filterable<ChatComponent>.CodecOf(ComponentSerialization.Codec).ListOf();
+    //PageListCodec page list codec, each page is a filterable component, exposed for the written-book functions
+    public static readonly Codec<IReadOnlyList<Filterable<ChatComponent>>> PagesCodec =
+        Filterable<ChatComponent>.CodecOf(ComponentSerialization.JsonCodec).ListOf();
+
+    //TitleCodec filterable title limited to 32 characters, maps to vanilla title codec
+    public static readonly Codec<Filterable<string>> TitleCodec =
+        Filterable<string>.CodecOf(ExtraCodecs.StringLength(0, TitleMaxLength));
 
     //Codec persistence codec, five fields, maps to vanilla CODEC
     public static readonly Codec<WrittenBookContent> Codec = RecordCodecBuilder.Of5(
-        Filterable<string>.CodecOf(Codecs.String).FieldOf("title")
+        TitleCodec.FieldOf("title")
             .ForGetter((WrittenBookContent content) => content.Title),
         Codecs.String.FieldOf("author").ForGetter((WrittenBookContent content) => content.Author),
         ExtraCodecs.IntRange(0, MaxGeneration).OptionalFieldOf("generation", 0)
             .ForGetter((WrittenBookContent content) => content.Generation),
-        PageListCodec.OptionalFieldOf("pages", Array.Empty<Filterable<ChatComponent>>())
+        PagesCodec.OptionalFieldOf("pages", Array.Empty<Filterable<ChatComponent>>())
             .ForGetter((WrittenBookContent content) => content.Pages),
         Codecs.Bool.OptionalFieldOf("resolved", false).ForGetter((WrittenBookContent content) => content.Resolved),
         (title, author, generation, pages, resolved)
@@ -67,6 +71,10 @@ public sealed class WrittenBookContent : IEquatable<WrittenBookContent>
 
     //MarkResolved marks it as resolved, maps to vanilla markResolved
     public WrittenBookContent MarkResolved() => new(Title, Author, Generation, Pages, true);
+
+    //WithReplacedPages swaps the page list and marks the content unresolved, maps to vanilla withReplacedPages
+    public WrittenBookContent WithReplacedPages(IReadOnlyList<Filterable<ChatComponent>> pages)
+        => new(Title, Author, Generation, pages, false);
 
     public bool Equals(WrittenBookContent? other)
         => other is not null

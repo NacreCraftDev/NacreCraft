@@ -58,6 +58,16 @@ public sealed class MobEffectInstance
     //ShowIcon whether the icon is shown
     public bool ShowIcon { get; private set; }
 
+    //WithScaledDuration scales the remaining duration by the factor, infinite durations stay infinite, maps to vanilla withScaledDuration
+    public MobEffectInstance WithScaledDuration(float scale)
+    {
+        if (IsInfiniteDuration || scale == 1f) return new MobEffectInstance(this);
+        var scaled = Math.Max((int)MathF.Floor(Duration * scale), 1);
+        var copy = new MobEffectInstance(Effect, scaled, Amplifier, IsAmbient, IsVisible);
+        copy.ShowIcon = ShowIcon;
+        return copy;
+    }
+
     //Tick decrements the duration every tick; -1 means infinite and does not decrement
     public void Tick()
     {

@@ -1,7 +1,12 @@
+using System.Numerics;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Entity.Npc.Villager;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Network;
 using NacreCraft.Network.Chat;
+using NacreCraft.Network.Protocol.Common;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.Enums;
@@ -61,11 +66,14 @@ public static class EntityDataSerializers
     public const int OptionalComponentId = 6;
     public const int ItemStackId = 7;
     public const int BooleanId = 8;
+    public const int RotationsId = 9;
     public const int BlockPosId = 10;
     public const int OptionalBlockPosId = 11;
     public const int DirectionId = 12;
     public const int BlockStateId = 14;
     public const int OptionalBlockStateId = 15;
+    public const int ParticleId = 16;
+    public const int ParticlesId = 17;
     public const int VillagerDataId = 18;
     public const int OptionalUnsignedIntId = 19;
     public const int Pose = 20;
@@ -76,6 +84,10 @@ public static class EntityDataSerializers
     public const int PigSoundVariantId = 29;
     public const int ChickenVariantId = 30;
     public const int ChickenSoundVariantId = 31;
+    public const int Vector3Id = 39;
+    public const int QuaternionId = 40;
+    public const int ResolvableProfileId = 41;
+    public const int HumanoidArmId = 42;
 
     private static readonly Dictionary<int, IEntityDataSerializer> ById = new();
 
@@ -107,6 +119,9 @@ public static class EntityDataSerializers
             value => value.Copy()));
         Register(new EntityDataSerializer<bool>(BooleanId,
             buf => buf.ReadBoolean(), (buf, value) => buf.WriteBoolean(value)));
+        Register(new EntityDataSerializer<Rotations>(RotationsId,
+            buf => Rotations.StreamCodec.Decode(buf),
+            (buf, value) => Rotations.StreamCodec.Encode(buf, value)));
         Register(new EntityDataSerializer<BlockPos>(BlockPosId,
             buf => buf.ReadBlockPos(), (buf, value) => buf.WriteBlockPos(value)));
         Register(new EntityDataSerializer<BlockPos?>(OptionalBlockPosId,
@@ -116,15 +131,31 @@ public static class EntityDataSerializers
                 buf.WriteBoolean(value.HasValue);
                 if (value.HasValue) buf.WriteBlockPos(value.Value);
             }));
-        Register(new EntityDataSerializer<NacreCraft.Registry.Enums.Direction>(DirectionId,
-            buf => (NacreCraft.Registry.Enums.Direction)buf.ReadVarInt(),
-            (buf, value) => buf.WriteVarInt((int)value)));
+        Register(new EntityDataSerializer<NacreCraft.Primitives.Direction>(DirectionId,
+            buf => NacreCraft.Primitives.Direction.Values[buf.ReadVarInt()],
+            (buf, value) => buf.WriteVarInt(value.Id3D)));
         //BlockState travels as its global state id, maps to vanilla Block.getId/stateById
         Register(new EntityDataSerializer<int>(BlockStateId,
             buf => buf.ReadVarInt(), (buf, value) => buf.WriteVarInt(value)));
         //Optional block state uses 0 for empty and the global state id otherwise, matching vanilla's OPTIONAL_BLOCK_STATE_CODEC
         Register(new EntityDataSerializer<int>(OptionalBlockStateId,
             buf => buf.ReadVarInt(), (buf, value) => buf.WriteVarInt(value < 0 ? 0 : value)));
+        Register(new EntityDataSerializer<ParticleOptions>(ParticleId,
+            buf => ParticleTypes.StreamCodec.Decode(buf),
+            (buf, value) => ParticleTypes.StreamCodec.Encode(buf, value)));
+        Register(new EntityDataSerializer<IReadOnlyList<ParticleOptions>>(ParticlesId,
+            buf =>
+            {
+                var size = buf.ReadVarInt();
+                var particles = new List<ParticleOptions>(Math.Min(size, 256));
+                for (var i = 0; i < size; i++) particles.Add(ParticleTypes.StreamCodec.Decode(buf));
+                return particles;
+            },
+            (buf, value) =>
+            {
+                buf.WriteVarInt(value.Count);
+                foreach (var particle in value) ParticleTypes.StreamCodec.Encode(buf, particle);
+            }));
         Register(new EntityDataSerializer<VillagerData>(VillagerDataId,
             buf => VillagerData.STREAM_CODEC.Decode(buf),
             (buf, value) => VillagerData.STREAM_CODEC.Encode(buf, value)));
@@ -156,6 +187,29 @@ public static class EntityDataSerializers
         Register(new EntityDataSerializer<Holder<NacreCraft.Registry.ChickenSoundVariant>>(ChickenSoundVariantId,
             buf => ReadRegistryHolder(buf, Registries.CHICKEN_SOUND_VARIANT),
             (buf, value) => WriteRegistryHolder(buf, Registries.CHICKEN_SOUND_VARIANT, value)));
+        Register(new EntityDataSerializer<Vector3>(Vector3Id,
+            buf => new Vector3(buf.ReadFloat(), buf.ReadFloat(), buf.ReadFloat()),
+            (buf, value) =>
+            {
+                buf.WriteFloat(value.X);
+                buf.WriteFloat(value.Y);
+                buf.WriteFloat(value.Z);
+            }));
+        Register(new EntityDataSerializer<Quaternion>(QuaternionId,
+            buf => new Quaternion(buf.ReadFloat(), buf.ReadFloat(), buf.ReadFloat(), buf.ReadFloat()),
+            (buf, value) =>
+            {
+                buf.WriteFloat(value.X);
+                buf.WriteFloat(value.Y);
+                buf.WriteFloat(value.Z);
+                buf.WriteFloat(value.W);
+            }));
+        Register(new EntityDataSerializer<ResolvableProfile>(ResolvableProfileId,
+            buf => ResolvableProfile.StreamCodec.Decode(buf),
+            (buf, value) => ResolvableProfile.StreamCodec.Encode(buf, value)));
+        Register(new EntityDataSerializer<HumanoidArm>(HumanoidArmId,
+            buf => buf.ReadVarInt() == (int)HumanoidArm.Right ? HumanoidArm.Right : HumanoidArm.Left,
+            (buf, value) => buf.WriteVarInt((int)value)));
     }
 
     //ReadRegistryHolder reads a registry element id and wraps it back as a holder, maps to vanilla holderRegistry decoding

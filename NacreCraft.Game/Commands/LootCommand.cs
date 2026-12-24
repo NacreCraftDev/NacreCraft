@@ -5,6 +5,7 @@ using NacreCraft.Commands.Context;
 using NacreCraft.Commands.Exceptions;
 using NacreCraft.Game.Commands.Arguments;
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
@@ -20,8 +21,7 @@ namespace NacreCraft.Game.Commands;
 
 //LootCommand loot command, maps to vanilla net.minecraft.server.commands.LootCommand
 //Loot table resolution uses LootTables.Active and writes into containers/inventories or spawns item entities for real
-//kill has no entity loot table source yet, replace entity has no general slot access, and mine ignores the tool argument
-//because block drops are resolved through the block behaviour; those gaps are reported per branch
+//replace entity, kill, and mine with tool/block-entity context are fully wired against the entity slot provider and block loot context
 public static class LootCommand
 {
     private static readonly SimpleCommandExceptionType ErrorTargetNotAContainer =
@@ -43,9 +43,10 @@ public static class LootCommand
 
         //replace entity <entities> <slot> [<count>]
         var entitySlot = Arg<int>("slot", SlotArgument.Slot());
-        AddSources(entitySlot, (context, drops) => Fail(context, "entity slot replacement is not wired yet"));
+        AddSources(entitySlot, (context, drops) => EntityReplace(context, drops, drops.Count));
         var entityCount = Arg<int>("count", IntegerArgumentType.Integer(0));
-        AddSources(entityCount, (context, drops) => Fail(context, "entity slot replacement is not wired yet"));
+        AddSources(entityCount, (context, drops) =>
+            EntityReplace(context, drops, IntegerArgumentType.GetInteger(context, "count")));
         entitySlot.Then(entityCount);
         loot.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("replace")
             .Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("entity")
@@ -85,7 +86,8 @@ public static class LootCommand
         where TParent : ArgumentBuilder<CommandSourceStack, TParent>
     {
         parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("fish")
-            .Then(Arg<Identifier>("loot_table", IdentifierArgument.Id())
+            .Then(Arg<ResourceOrIdArgument<Registry.LootTable>.Result>("loot_table",
+                    LootTableArgument.LootTable())
                 .Then(Arg<BlockCoordinates>("pos", BlockPosArgument.BlockPos())
                     .Executes(context => Fish(context, ItemStack.Empty, consumer))
                     .Then(Arg<ItemInput>("tool", ItemArgument.Item())
@@ -96,22 +98,23 @@ public static class LootCommand
                         .Executes(context => Fish(context, HandStack(context, true), consumer))))));
 
         parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("loot")
-            .Then(Arg<Identifier>("loot_table", IdentifierArgument.Id())
+            .Then(Arg<ResourceOrIdArgument<Registry.LootTable>.Result>("loot_table",
+                    LootTableArgument.LootTable())
                 .Executes(context => Chest(context, consumer))));
 
         parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("kill")
             .Then(Arg<EntitySelector>("target", EntityArgument.Entity())
-                .Executes(context => Fail(context, "entity loot tables are not wired yet"))));
+                .Executes(context => Kill(context, consumer))));
 
         parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("mine")
             .Then(Arg<BlockCoordinates>("pos", BlockPosArgument.BlockPos())
-                .Executes(context => Mine(context, consumer))
+                .Executes(context => Mine(context, ItemStack.Empty, consumer))
                 .Then(Arg<ItemInput>("tool", ItemArgument.Item())
-                    .Executes(context => Mine(context, consumer)))
+                    .Executes(context => Mine(context, ToolStack(context, "tool"), consumer)))
                 .Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("mainhand")
-                    .Executes(context => Mine(context, consumer)))
+                    .Executes(context => Mine(context, HandStack(context, false), consumer)))
                 .Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("offhand")
-                    .Executes(context => Mine(context, consumer)))));
+                    .Executes(context => Mine(context, HandStack(context, true), consumer)))));
     }
 
     //Fish rolls a fishing loot table, maps to vanilla dropFishingLoot
@@ -133,35 +136,89 @@ public static class LootCommand
         return consumer(context, drops);
     }
 
-    //Mine resolves block drops through the block behaviour, maps to vanilla dropBlockLoot
-    private static int Mine(CommandContext<CommandSourceStack> context,
+    //Kill rolls the entity's default loot table with the vanilla entity loot context, maps to vanilla dropKillLoot
+    private static int Kill(CommandContext<CommandSourceStack> context,
         Func<CommandContext<CommandSourceStack>, List<ItemStack>, int> consumer)
     {
         var source = (ServerCommandSource)context.GetSource();
         if (source.Level is not { } level) return Fail(context, "loot needs a level context");
-        var pos = BlockPosArgument.GetBlockPos(context, "pos");
+        var target = EntityArgument.GetSingleTarget(context, "target").Source;
+        var lootTableId = Identifier.WithDefaultNamespace("entities/" + target.Id.Path);
+        var table = LootTables.Active.Get(lootTableId) ?? throw ErrorUnknownLootTable.Create(lootTableId);
+
+        var killer = source.Entity;
+        var damage = target is LivingEntity living
+            ? living.DamageSources().Magic()
+            : new DamageSources(BuiltInRegistries.DAMAGE_TYPE).Magic();
+        var builder = new LootParams.Builder(level)
+            .WithParameter(LootContextParams.Origin, source.Position)
+            .WithParameter(LootContextParams.ThisEntity, target)
+            .WithParameter(LootContextParams.DamageSource, damage);
+        if (killer is not null)
+        {
+            builder.WithOptionalParameter(LootContextParams.AttackingEntity, killer);
+            builder.WithOptionalParameter(LootContextParams.DirectAttackingEntity, killer);
+            if (killer is Player player)
+                builder.WithOptionalParameter(LootContextParams.LastDamagePlayer, player);
+        }
+        var parameters = builder.Create(LootContextParamSets.Entity);
+        return consumer(context, table.GetRandomItems(parameters));
+    }
+
+    //Mine resolves block drops through the block behaviour with tool, state and block entity context, maps to vanilla dropBlockLoot
+    private static int Mine(CommandContext<CommandSourceStack> context, ItemStack tool,
+        Func<CommandContext<CommandSourceStack>, List<ItemStack>, int> consumer)
+    {
+        var source = (ServerCommandSource)context.GetSource();
+        if (source.Level is not { } level) return Fail(context, "loot needs a level context");
+        var pos = BlockPosArgument.GetLoadedBlockPos(context, "pos");
         var state = level.GetBlockStateIfLoaded(pos) ?? throw ErrorNotLoaded.Create();
+        var blockEntity = level.GetBlockEntity<BlockEntity>(pos);
         var drops = state.Owner is BlockBehaviour behaviour
-            ? behaviour.GetDrops(level, source.Player, pos, state).ToList()
+            ? behaviour.GetDrops(level, source.Entity, pos, state, blockEntity, tool).ToList()
             : new List<ItemStack>();
         return consumer(context, drops);
     }
 
-    //RollTable builds loot parameters and resolves the named table, maps to vanilla drop/dropFishingLoot
+    //RollTable resolves an id or inline loot table definition and rolls it with the command parameter set
     private static List<ItemStack> RollTable(CommandContext<CommandSourceStack> context, string argumentName,
         NacreCraft.Registry.Context.ContextKeySet keySet, Vec3 origin, ItemStack tool)
     {
         var source = (ServerCommandSource)context.GetSource();
         if (source.Level is not { } level) throw ErrorUnknownLootTable.Create(argumentName);
-        var id = IdentifierArgument.GetId(context, argumentName);
-        var table = LootTables.Active.Get(id) ?? throw ErrorUnknownLootTable.Create(id);
+        var table = LootTableArgument.GetLootTable(context, argumentName);
 
-        var parameters = new LootParams.Builder(level)
+        var builder = new LootParams.Builder(level)
             .WithParameter(LootContextParams.Origin, origin)
-            .WithParameter(LootContextParams.Tool, tool)
-            .WithOptionalParameter(LootContextParams.ThisEntity, source.Player)
-            .Create(keySet);
+            .WithOptionalParameter(LootContextParams.ThisEntity, source.Entity);
+        //Only fishing and mining tables allow the tool parameter; chest and entity tables reject unexpected keys
+        if (keySet.Allowed.Contains(LootContextParams.Tool))
+            builder.WithParameter(LootContextParams.Tool, tool);
+        var parameters = builder.Create(keySet);
         return table.GetRandomItems(parameters);
+    }
+
+    //EntityReplace writes drops into consecutive slots of each entity's slot provider, maps to vanilla entityReplace
+    private static int EntityReplace(CommandContext<CommandSourceStack> context, List<ItemStack> drops, int count)
+    {
+        var targets = EntityArgument.GetEntities(context, "entities");
+        var startSlot = SlotArgument.GetSlot(context, "slot");
+        var used = new List<ItemStack>();
+        foreach (var target in targets)
+        {
+            var entity = target.Source;
+            for (var i = 0; i < count; i++)
+            {
+                var stack = i < drops.Count ? drops[i] : ItemStack.Empty;
+                var access = entity is SlotProvider provider ? provider.GetSlot(startSlot + i) : null;
+                if (access is null || !access.Set(stack.Copy())) continue;
+                used.Add(stack);
+            }
+            if (entity is ServerPlayer player)
+                player.ContainerMenu?.BroadcastChanges();
+        }
+        context.GetSource().SendSuccess($"replaced {used.Count} slot(s) across {targets.Count} entity/entities");
+        return used.Count;
     }
 
     private static int BlockReplaceWithDropCount(CommandContext<CommandSourceStack> context, List<ItemStack> drops)

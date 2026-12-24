@@ -114,8 +114,8 @@ public class LecternBlock : BaseEntityBlock
     public virtual BlockState Mirror(BlockState state, StructureMirror mirror)
         => Rotate(state, StructureTransforms.GetRotation(mirror, state.GetValue(FacingProperty).ToPrimitive()));
 
-    //NewBlockEntity NC has no LecternBlockEntity yet; book storage, page data and the lectern menu are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the lectern block entity holding the book, page state and menu, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new LecternBlockEntity(pos);
 
     //TryPlaceBook places a book when the lectern is empty, maps to vanilla tryPlaceBook
     public static bool TryPlaceBook(NacreCraft.Registry.Entity? sourceEntity, ServerLevel level, BlockPos pos,
@@ -130,8 +130,7 @@ public class LecternBlock : BaseEntityBlock
     private static void PlaceBook(NacreCraft.Registry.Entity? sourceEntity, ServerLevel level, BlockPos pos,
         BlockState state, ItemStack book)
     {
-        if (level.GetBlockEntity<BlockEntity>(pos) is not { } blockEntity || blockEntity is not Container lectern
-            || lectern.Size <= 0) return;
+        if (level.GetBlockEntity<LecternBlockEntity>(pos) is not { } lectern) return;
         var inserted = book.CopyWithCount(1);
         lectern.SetItem(0, inserted);
         if (sourceEntity is not Player player || !player.HasInfiniteMaterials()) book.Shrink(1);
@@ -190,12 +189,10 @@ public class LecternBlock : BaseEntityBlock
     public override bool HasAnalogOutputSignal => true;
 
     //GetAnalogOutputSignal page-progress comparator output, maps to vanilla getAnalogOutputSignal
-    //With no LecternBlockEntity there is no page count; a container-data block entity is used when available
     public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
     {
         if (!state.GetValue(HasBookProperty)) return 0;
-        if (level.GetBlockEntity<BlockEntity>(pos) is not ContainerData data || data.Count <= 0) return 0;
-        return data.Get(0) + 1;
+        return level.GetBlockEntity<LecternBlockEntity>(pos) is { } lectern ? lectern.GetRedstoneSignal() : 0;
     }
 
     //UseOn item interaction places a book or opens the screen, maps to vanilla useItemOn

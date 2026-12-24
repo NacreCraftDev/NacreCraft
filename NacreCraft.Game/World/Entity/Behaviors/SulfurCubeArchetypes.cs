@@ -32,25 +32,69 @@ public static class SulfurCubeArchetypes
     //Bootstrap registers every archetype, maps to vanilla bootstrap
     public static void Bootstrap(BootstrapContext<NacreCraft.Registry.SulfurCubeArchetype> context)
     {
-        Register(context, Regular, "sulfur_cube_archetype_regular", 1f, 0.5f, 0.3f, 0.1f, true);
-        Register(context, Bouncy, "sulfur_cube_archetype_bouncy", 2f, 0.9f, 0.3f, 0.01f, true);
-        Register(context, SlowBouncy, "sulfur_cube_archetype_slow_bouncy", -0.4f, 0.6f, 0.3f, 0.05f, false);
-        Register(context, SlowFlat, "sulfur_cube_archetype_slow_flat", -0.5f, 0.4f, 0.4f, 0.1f, false);
-        Register(context, FastFlat, "sulfur_cube_archetype_fast_flat", 1f, 0.5f, 0.2f, 0.01f, false);
-        Register(context, Light, "sulfur_cube_archetype_light", 1f, 1f, 0.3f, 1.8f, true);
-        Register(context, FastSliding, "sulfur_cube_archetype_fast_sliding", -0.5f, 0.1f, 0.05f, 0.01f, false);
-        Register(context, SlowSliding, "sulfur_cube_archetype_slow_sliding", -0.8f, 0.1f, 0.05f, 0.01f, false);
-        Register(context, Sticky, "sulfur_cube_archetype_sticky", 2f, 0f, 2f, 0.01f, false);
-        Register(context, HighResistance, "sulfur_cube_archetype_high_resistance", -0.7f, 0.2f, 1f, 0.01f, false);
-        Register(context, Explosive, "sulfur_cube_archetype_explosive", 1f, 0.5f, 0.3f, 0.3f, true);
-        Register(context, Hot, "sulfur_cube_archetype_hot", 1f, 0.5f, 0.3f, 0.1f, true);
+        Register(context, Regular, "sulfur_cube_archetype_regular", 1f, 0.5f, 0.3f, 0.1f, true,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.09f, "regular", 0.2f, 0.5f);
+        Register(context, Bouncy, "sulfur_cube_archetype_bouncy", 2f, 0.9f, 0.3f, 0.01f, true,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.105f, "bouncy", 0.3f, 0.7f);
+        Register(context, SlowBouncy, "sulfur_cube_archetype_slow_bouncy", -0.4f, 0.6f, 0.3f, 0.05f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.24f, "slow_bouncy", 0.05f, 0.5f);
+        Register(context, SlowFlat, "sulfur_cube_archetype_slow_flat", -0.5f, 0.4f, 0.4f, 0.1f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.105f, "slow_flat", 0.03f, 0.9f);
+        Register(context, FastFlat, "sulfur_cube_archetype_fast_flat", 1f, 0.5f, 0.2f, 0.01f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.9125f, 0.09f, "fast_flat", 0.03f, 0.9f);
+        Register(context, Light, "sulfur_cube_archetype_light", 1f, 1f, 0.3f, 1.8f, true,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.18f, "light", 0.2f, 0.7f);
+        Register(context, FastSliding, "sulfur_cube_archetype_fast_sliding", -0.5f, 0.1f, 0.05f, 0.01f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.6625f, 0.09f, "fast_sliding", 0.05f, 1.0f);
+        Register(context, SlowSliding, "sulfur_cube_archetype_slow_sliding", -0.8f, 0.1f, 0.05f, 0.01f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.09f, "slow_sliding", 0.02f, 1.0f);
+        Register(context, Sticky, "sulfur_cube_archetype_sticky", 2f, 0f, 2f, 0.01f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.09f, "sticky", 0.05f, 0.5f);
+        Register(context, HighResistance, "sulfur_cube_archetype_high_resistance", -0.7f, 0.2f, 1f, 0.01f, false,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.09f, "high_resistance", 0.03f, 0.7f);
+        Register(context, Explosive, "sulfur_cube_archetype_explosive", 1f, 0.5f, 0.3f, 0.3f, true,
+            Optional<SulfurCubeArchetype.ExplosionData>.Of(new SulfurCubeArchetype.ExplosionData(3, false, 120)),
+            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
+            0.4125f, 0.09f, "explosive", 0.1f, 0.7f);
+        var hotDamage = BuiltInRegistries.DAMAGE_TYPE.GetOrCreateHolder(
+            DamageTypes.SULFUR_CUBE_HOT.Identifier);
+        Register(context, Hot, "sulfur_cube_archetype_hot", 1f, 0.5f, 0.3f, 0.1f, true,
+            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
+            Optional<SulfurCubeArchetype.ContactDamage>.Of(new SulfurCubeArchetype.ContactDamage(
+                hotDamage, NacreCraft.Game.World.Level.LevelGen.ConstantFloat.Of(1f), false)),
+            0.4125f, 0.09f, "hot", 0.2f, 0.7f);
     }
 
     private static void Register(BootstrapContext<NacreCraft.Registry.SulfurCubeArchetype> context,
         ResourceKey<NacreCraft.Registry.SulfurCubeArchetype> key, string tagName, float speed, float bounce,
-        float friction, float drag, bool floats)
+        float friction, float drag, bool floats,
+        Optional<SulfurCubeArchetype.ExplosionData> explosion,
+        Optional<SulfurCubeArchetype.ContactDamage> contactDamage,
+        float horizontalKnockback, float verticalKnockback, string soundName,
+        float pushSoundThreshold, float pushSoundCooldown)
     {
-        var tag = TagKey<Item>.Create(Registries.ITEM, Identifier.WithDefaultNamespace(tagName));
+        var tag = TagKey<Item>.Create(Registries.ITEM,
+            Identifier.WithDefaultNamespace("sulfur_cube_archetype/" + key.Identifier.Path));
         var items = BuiltInRegistries.ITEM.GetOrCreate(tag);
         var attributes = new List<SulfurCubeArchetype.AttributeEntry>
         {
@@ -60,11 +104,18 @@ public static class SulfurCubeArchetypes
             SulfurCubeArchetype.AttributeEntry.Multiply(Attribute("friction_modifier"), friction, key),
             SulfurCubeArchetype.AttributeEntry.Multiply(Attribute("air_drag_modifier"), drag, key),
         };
+        var soundSettings = new SulfurCubeArchetype.SoundSettings(
+            SoundHolder($"entity.sulfur_cube.{soundName}.hit"),
+            SoundHolder($"entity.sulfur_cube.{soundName}.push"),
+            pushSoundThreshold, pushSoundCooldown);
         context.Register(key, new SulfurCubeArchetype(items, attributes, floats,
-            Optional<SulfurCubeArchetype.ExplosionData>.Empty(),
-            Optional<SulfurCubeArchetype.ContactDamage>.Empty(),
-            SulfurCubeArchetype.DefaultKnockbackModifiers, SulfurCubeArchetype.DefaultSoundSettings));
+            explosion, contactDamage,
+            new SulfurCubeArchetype.KnockbackModifiers(horizontalKnockback, verticalKnockback),
+            soundSettings));
     }
+
+    private static Holder<SoundEvent> SoundHolder(string path)
+        => BuiltInRegistries.SOUND_EVENT.GetOrCreateHolder(Identifier.WithDefaultNamespace(path));
 
     private static Holder<EntityAttributeType> Attribute(string path)
         => BuiltInRegistries.ATTRIBUTE.GetOrCreateHolder(Identifier.WithDefaultNamespace(path));

@@ -47,7 +47,7 @@ public abstract class AbstractHurtingProjectile : Projectile
         {
             Pos = hit.Location;
             UpdateRotation();
-            OnHit(hit);
+            HitTargetOrDeflectSelf(hit, hit.Entity, ProjectileRandom);
             return;
         }
         Move(Velocity);

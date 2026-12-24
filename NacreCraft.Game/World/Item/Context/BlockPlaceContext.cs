@@ -26,7 +26,7 @@ public class BlockPlaceContext : UseOnContext
     {
     }
 
-    protected BlockPlaceContext(ServerLevel level, Player? player, InteractionHand hand, ItemStack itemStackInHand,
+    public BlockPlaceContext(ServerLevel level, Player? player, InteractionHand hand, ItemStack itemStackInHand,
         BlockHitResult hitResult)
         : base(level, player, hand, itemStackInHand, hitResult)
     {

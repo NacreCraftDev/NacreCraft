@@ -11,9 +11,15 @@ public sealed record AllOfCondition(IReadOnlyList<LootItemCondition> Terms) : Lo
 {
     public static readonly MapCodec<LootItemCondition> MAP_CODEC =
         RecordCodecBuilder.Of1<LootItemCondition, IReadOnlyList<LootItemCondition>>(
-            LootItemConditions.TYPED_CODEC.ListOf().FieldOf("terms")
+            LootItemConditions.DIRECT_CODEC.ListOf().FieldOf("terms")
                 .ForGetter<LootItemCondition, IReadOnlyList<LootItemCondition>>(c => ((AllOfCondition)c).Terms),
             terms => new AllOfCondition(terms));
+
+    //INLINE_CODEC accepts the bare condition list for an inline all-of predicate, maps to vanilla AllOfCondition.INLINE_CODEC
+    public static readonly Codec<AllOfCondition> INLINE_CODEC = new DeferredCodec<AllOfCondition>(() =>
+        LootItemConditions.DIRECT_CODEC.ListOf().ComapFlatMap(
+            terms => DataResult<AllOfCondition>.Success(new AllOfCondition(terms)),
+            condition => condition.Terms));
 
     public Identifier TypeId => Identifier.WithDefaultNamespace("all_of");
 
@@ -27,7 +33,7 @@ public sealed record AnyOfCondition(IReadOnlyList<LootItemCondition> Terms) : Lo
 {
     public static readonly MapCodec<LootItemCondition> MAP_CODEC =
         RecordCodecBuilder.Of1<LootItemCondition, IReadOnlyList<LootItemCondition>>(
-            LootItemConditions.TYPED_CODEC.ListOf().FieldOf("terms")
+            LootItemConditions.DIRECT_CODEC.ListOf().FieldOf("terms")
                 .ForGetter<LootItemCondition, IReadOnlyList<LootItemCondition>>(c => ((AnyOfCondition)c).Terms),
             terms => new AnyOfCondition(terms));
 
@@ -43,7 +49,7 @@ public sealed record InvertedCondition(LootItemCondition Term) : LootItemConditi
 {
     public static readonly MapCodec<LootItemCondition> MAP_CODEC =
         RecordCodecBuilder.Of1<LootItemCondition, LootItemCondition>(
-            LootItemConditions.TYPED_CODEC.FieldOf("term")
+            LootItemConditions.DIRECT_CODEC.FieldOf("term")
                 .ForGetter<LootItemCondition, LootItemCondition>(c => ((InvertedCondition)c).Term),
             term => new InvertedCondition(term));
 

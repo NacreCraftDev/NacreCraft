@@ -14,7 +14,7 @@ public abstract class StoredJsonList<TEntry> where TEntry : class
     protected StoredJsonList(string path)
     {
         _path = path;
-        Load();
+        LoadFromDisk();
     }
 
     //Path the list file path
@@ -27,17 +27,17 @@ public abstract class StoredJsonList<TEntry> where TEntry : class
     public IReadOnlyList<TEntry> Entries => _entries;
 
     //Clear removes every record and persists the empty list
-    public void Clear()
+    public virtual void Clear()
     {
         _entries.Clear();
-        Save();
+        SaveToDisk();
     }
 
     //AddEntry appends a record and persists it
     protected void AddEntry(TEntry entry)
     {
         _entries.Add(entry);
-        Save();
+        SaveToDisk();
     }
 
     //RemoveEntry removes the first matching record and persists it; returns whether one was hit
@@ -46,9 +46,15 @@ public abstract class StoredJsonList<TEntry> where TEntry : class
         var index = _entries.FindIndex(match);
         if (index < 0) return false;
         _entries.RemoveAt(index);
-        Save();
+        SaveToDisk();
         return true;
     }
+
+    //Load re-reads the list from disk, maps to vanilla StoredUserList.load
+    public void Load() => LoadFromDisk();
+
+    //Save writes the list to disk, maps to vanilla StoredUserList.save
+    public void Save() => SaveToDisk();
 
     //ReadEntry reads a record from a JSON object; a missing field returns null meaning skip that entry
     protected abstract TEntry? ReadEntry(JsonElement element);
@@ -59,14 +65,14 @@ public abstract class StoredJsonList<TEntry> where TEntry : class
     //FileName the list file name, for logging
     private string FileName => System.IO.Path.GetFileName(_path);
 
-    //Load reads the list; a missing file creates an empty list and a parse failure is treated as empty
-    private void Load()
+    //LoadFromDisk reads the list; a missing file creates an empty list and a parse failure is treated as empty
+    protected void LoadFromDisk()
     {
         _entries.Clear();
         if (!File.Exists(_path))
         {
             Log.Info($"{FileName} does not exist, generating an empty list at {_path}");
-            Save();
+            SaveToDisk();
             return;
         }
         try
@@ -90,8 +96,8 @@ public abstract class StoredJsonList<TEntry> where TEntry : class
         }
     }
 
-    //Save writes the list; a write failure only logs and does not affect running
-    private void Save()
+    //SaveToDisk writes the list; a write failure only logs and does not affect running
+    protected void SaveToDisk()
     {
         try
         {

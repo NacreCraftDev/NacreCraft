@@ -12,7 +12,7 @@ public sealed class LootPool
                 .ForGetter<LootPool, IReadOnlyList<LootPoolEntryContainer>>(p => p.Entries),
             LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
                 .ForGetter<LootPool, IReadOnlyList<LootItemCondition>>(p => p.Conditions),
-            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+            LootItemFunctions.ROOT_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
                 .ForGetter<LootPool, IReadOnlyList<LootItemFunction>>(p => p.Functions),
             NumberProviders.CODEC.FieldOf("rolls").ForGetter<LootPool, NumberProvider>(p => p.Rolls),
             NumberProviders.CODEC.OptionalFieldOf("bonus_rolls", ConstantValue.Exactly(0f))

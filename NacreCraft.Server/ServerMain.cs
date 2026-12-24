@@ -212,6 +212,22 @@ public static class ServerMain
             new RegistryData<NacreCraft.Registry.Enchantment>(
                 (WritableRegistry<NacreCraft.Registry.Enchantment>)BuiltInRegistries.ENCHANTMENT,
                 NacreCraft.Game.World.Items.Enchanting.Enchantment.ElementCodec),
+            //trial_spawner configs live under data/<namespace>/trial_spawner and are referenced by trial spawner blocks
+            new RegistryData<NacreCraft.Registry.TrialSpawnerConfig>(
+                (WritableRegistry<NacreCraft.Registry.TrialSpawnerConfig>)BuiltInRegistries.TRIAL_SPAWNER_CONFIG,
+                NacreCraft.Game.World.Level.Block.TrialSpawnerConfig.ELEMENT_CODEC),
+            //predicate entries are command/loot conditions referenced by id or loaded inline
+            new RegistryData<NacreCraft.Registry.LootItemCondition>(
+                (WritableRegistry<NacreCraft.Registry.LootItemCondition>)BuiltInRegistries.PREDICATE,
+                NacreCraft.Game.World.Loot.LootItemConditions.ELEMENT_CODEC),
+            //item_modifier entries are loot function trees referenced by id or loaded inline
+            new RegistryData<NacreCraft.Registry.LootItemFunction>(
+                (WritableRegistry<NacreCraft.Registry.LootItemFunction>)BuiltInRegistries.ITEM_MODIFIER,
+                NacreCraft.Game.World.Loot.LootItemFunctions.ELEMENT_CODEC),
+            //instrument entries are goat horn instruments referenced by the instrument component and loot table functions
+            new RegistryData<NacreCraft.Registry.Instrument>(
+                (WritableRegistry<NacreCraft.Registry.Instrument>)BuiltInRegistries.INSTRUMENT,
+                NacreCraft.Game.World.Items.Instruments.ElementCodec),
         });
         Log.Info($"Registry data loaded: {registryLoad.LoadedCount} elements, {registryLoad.Errors.Count} errors");
         foreach (var error in registryLoad.Errors) Log.Warning($"Registry element failed to load: {error}");
@@ -317,6 +333,7 @@ public static class ServerMain
             levelData: levelData,
             startWatch: bootWatch);
         BootMark("server-ctor");
+        NacreCraft.Game.World.Loot.LootStorageNbt.Resolver = _ => server.CommandStorage;
 
         //BuildFallbackOverworldGenerator, the overworld generator when there is no data pack
         //Equivalent to the data-driven path, only noise settings and the parameter list come from hardcoded constants

@@ -90,6 +90,17 @@ public sealed class Equippable : IEquatable<Equippable>
     //Builder starts an equippable builder for the given slot, maps to vanilla builder
     public static Builder CreateBuilder(EquipmentSlot slot) => new(slot);
 
+    //Saddle the saddle item component, maps to vanilla Equippable.saddle()
+    public static Equippable Saddle()
+        => CreateBuilder(EquipmentSlot.SADDLE)
+            .SetEquipSound(SoundEvents.HorseSaddle)
+            .SetAsset(EquipmentAssets.Saddle)
+            .SetAllowedEntities(BuiltInRegistries.ENTITY_TYPE.GetOrCreate(EntityTypeTags.CAN_EQUIP_SADDLE))
+            .SetEquipOnInteract(true)
+            .SetCanBeSheared(true)
+            .SetShearingSound(SoundEvents.SaddleUnequip)
+            .Build();
+
     public bool Equals(Equippable? other)
         => other is not null
            && Slot == other.Slot

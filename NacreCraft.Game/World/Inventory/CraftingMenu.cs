@@ -1,5 +1,6 @@
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Inventory;
 
@@ -16,10 +17,11 @@ public sealed class CraftingMenu : AbstractCraftingMenu
     public const int HotbarSlotStart = 37;
     public const int HotbarSlotEnd = 46;
 
-    public CraftingMenu(int containerId, PlayerInventory inventory)
+    public CraftingMenu(int containerId, PlayerInventory inventory, ServerLevel? level = null)
         : base(MenuTypes.CRAFTING, containerId, 3, 3)
     {
         OwnerInventory = inventory;
+        Level = level;
         //0 result slot, taking it consumes ingredients from the crafting grid
         AddSlot(new ResultSlot(this, ResultSlots, 0, 124, 35));
         //1-9 crafting grid, 3x3
@@ -44,8 +46,11 @@ public sealed class CraftingMenu : AbstractCraftingMenu
         var stack = slot.GetItem();
         if (slotIndex == ResultSlotIndex)
         {
+            var moving = slot.GetItem().Copy();
+            OnCraftedPostProcess(player, moving);
+            moved = moving.Copy();
             //Ingredients are only consumed when a move happened; an item that does not fit must not be charged, matching vanilla moveItemStackTo returning early on failure
-            if (MoveItemStackTo(stack, InvSlotStart, HotbarSlotEnd, true)) OnCraftingTaken();
+            if (MoveItemStackTo(moving, InvSlotStart, HotbarSlotEnd, true)) OnCraftingTaken();
         }
         else if (slotIndex < CraftSlotEnd)
             MoveItemStackTo(stack, InvSlotStart, HotbarSlotEnd, false);

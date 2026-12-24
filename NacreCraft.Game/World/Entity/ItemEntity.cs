@@ -17,7 +17,7 @@ namespace NacreCraft.Game.World.Entity;
 //Save field names and types align with vanilla Item/Age/PickupDelay/Health(short)/Owner/Thrower
 //This project has no fluid system, the water and lava motion branches are not wired up
 //The namespace segment shares a name with the entity base class, so the base class must be fully qualified
-public sealed class ItemEntity : NacreCraft.Registry.Entity
+public sealed class ItemEntity : NacreCraft.Registry.Entity, TraceableEntity
 {
     //InfinitePickupDelay sentinel for never pickable, maps to vanilla 32767
     public const int InfinitePickupDelay = 32767;
@@ -110,6 +110,17 @@ public sealed class ItemEntity : NacreCraft.Registry.Entity
 
     //Thrower the thrower, maps to vanilla thrower
     public Guid? Thrower { get; set; }
+
+    //GetOwner resolves the owner or thrower entity, maps to vanilla ItemEntity.getOwner for TraceableEntity
+    public NacreCraft.Registry.Entity? GetOwner()
+    {
+        if (Level is not ServerLevel level) return null;
+        var owner = Owner ?? Thrower;
+        return owner is { } ownerId ? level.GetEntity(ownerId) : null;
+    }
+
+    //TraceableEntity.GetOwner exposes the item owner to execute on relations
+    NacreCraft.Registry.Entity? TraceableEntity.GetOwner() => GetOwner();
 
     //BobOffset phase of the up-down bob, maps to vanilla bobOffs, decided by a random number at spawn
     public float BobOffset { get; }

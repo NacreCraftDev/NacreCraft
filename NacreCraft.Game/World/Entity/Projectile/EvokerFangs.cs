@@ -7,7 +7,7 @@ namespace NacreCraft.Game.World.Entity;
 //EvokerFangs the evoker's fang attack, maps to vanilla net.minecraft.world.entity.projectile.EvokerFangs
 //Warms up, damages every living entity in the fang box once, then disappears; NC has no client animation event, so the
 //animation progress is still queryable by the renderer
-public sealed class EvokerFangs : NacreCraft.Registry.Entity
+public sealed class EvokerFangs : NacreCraft.Registry.Entity, TraceableEntity
 {
     public const int AttackDuration = 20;
     public const int LifeOffset = 2;
@@ -41,6 +41,9 @@ public sealed class EvokerFangs : NacreCraft.Registry.Entity
     public void SetOwner(LivingEntity owner) => _owner = EntityReference<LivingEntity>.Of(owner);
 
     public LivingEntity? GetOwner() => Level is ServerLevel level ? _owner?.GetEntity(level) : _owner?.GetEntity();
+
+    //TraceableEntity.GetOwner exposes the evoker that owns the fangs
+    NacreCraft.Registry.Entity? TraceableEntity.GetOwner() => GetOwner();
 
     public override void Tick()
     {

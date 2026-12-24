@@ -205,7 +205,41 @@ public static class DefaultAttributes
             .Add(EntityAttributes.KnockbackResistance, 0.6)
             .Add(EntityAttributes.AttackKnockback, 1.0)
             .Add(EntityAttributes.AttackDamage, 6.0).Build();
+        Suppliers[EntityTypes.COD] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 3.0).Build();
+        Suppliers[EntityTypes.SALMON] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 3.0).Build();
+        Suppliers[EntityTypes.PUFFERFISH] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 3.0).Build();
+        Suppliers[EntityTypes.TROPICAL_FISH] = CreateMobAttributes()
+            .Add(EntityAttributes.MaxHealth, 3.0).Build();
+        Suppliers[EntityTypes.TADPOLE] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 6.0)
+            .Add(EntityAttributes.MovementSpeed, 1.0).Build();
+        Suppliers[EntityTypes.AXOLOTL] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 14.0)
+            .Add(EntityAttributes.MovementSpeed, 1.0)
+            .Add(EntityAttributes.AttackDamage, 2.0)
+            .Add(EntityAttributes.StepHeight, 1.0).Build();
+        Suppliers[EntityTypes.FROG] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 10.0)
+            .Add(EntityAttributes.MovementSpeed, 1.0)
+            .Add(EntityAttributes.AttackDamage, 10.0)
+            .Add(EntityAttributes.StepHeight, 1.0).Build();
+        Suppliers[EntityTypes.SULFUR_CUBE] = CreateMobAttributes()
+            .Add(EntityAttributes.TemptRange, 8.0).Build();
+        Suppliers[EntityTypes.SLIME] = CreateMonsterAttributes().Build();
+        Suppliers[EntityTypes.MAGMA_CUBE] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MovementSpeed, 0.2).Build();
+        Suppliers[EntityTypes.BREEZE] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MovementSpeed, 0.63)
+            .Add(EntityAttributes.MaxHealth, 30.0)
+            .Add(EntityAttributes.FollowRange, 24.0)
+            .Add(EntityAttributes.AttackDamage, 3.0).Build();
         Suppliers[EntityTypes.PLAYER] = CreatePlayerAttributes().Build();
+        Suppliers[EntityTypes.ARMOR_STAND] = CreateLivingAttributes()
+            .Add(EntityAttributes.StepHeight, 0.0).Build();
+        Suppliers[EntityTypes.MANNEQUIN] = CreateLivingAttributes().Build();
     }
 
     //CreateLivingAttributes living base table, maps to vanilla LivingEntity.createLivingAttributes

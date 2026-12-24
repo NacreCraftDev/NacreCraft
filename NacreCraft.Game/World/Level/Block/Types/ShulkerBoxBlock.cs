@@ -1,5 +1,6 @@
 using NacreCraft.Codec;
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Entity.Monster;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Phys.Collision;
@@ -35,6 +36,9 @@ public class ShulkerBoxBlock : BaseEntityBlock
 
     private readonly string _name;
     private readonly DyeColor? _color;
+
+    private static readonly Dictionary<Direction, VoxelShape> OpenSupportShapes =
+        Shapes.RotateAll(NacreCraft.Registry.Block.BoxZ(16.0, 0.0, 1.0));
 
     public ShulkerBoxBlock(string name) : this(name, ColorFromName(name)) { }
 
@@ -75,16 +79,36 @@ public class ShulkerBoxBlock : BaseEntityBlock
     //GetColor the dye color of the box, null for the uncolored shulker box, maps to vanilla getColor
     public DyeColor? GetColor() => _color;
 
-    //NewBlockEntity NC has no ShulkerBoxBlockEntity yet; lid animation, item storage and menu provider are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the shulker box block entity holding the 27 slots and lid animation, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new ShulkerBoxBlockEntity(pos);
 
-    //UseOn right-click opens the shulker box menu, maps to vanilla useWithoutItem
+    //UseOn right-click opens the shulker box menu when the lid can open, maps to vanilla useWithoutItem
     public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
     {
-        if (level.GetBlockEntity<BlockEntity>(pos) is MenuProvider provider)
+        if (level.GetBlockEntity<ShulkerBoxBlockEntity>(pos) is { } shulker && CanOpen(state, level, pos, shulker))
         {
-            player.OpenMenu(provider);
+            player.OpenMenu(shulker);
             player.AwardStat(GameStats.Custom.Get(GameStats.CustomStat("open_shulker_box")));
+        }
+        return true;
+    }
+
+    private static bool CanOpen(BlockState state, ServerLevel level, BlockPos pos, ShulkerBoxBlockEntity shulker)
+    {
+        if (shulker.Status != ShulkerBoxBlockEntity.AnimationStatus.Closed) return true;
+        var facing = state.GetValue(BlockStateProperties.FacingProperty).ToPrimitive();
+        var box = Shulker.GetProgressDeltaAabb(1.0f, facing, 0.0f, 0.5f,
+            new Vec3(pos.X, pos.Y, pos.Z)).Deflate(1.0e-6);
+        for (var x = (int)Math.Floor(box.Min.X); x <= (int)Math.Floor(box.Max.X); x++)
+        for (var y = (int)Math.Floor(box.Min.Y); y <= (int)Math.Floor(box.Max.Y); y++)
+        for (var z = (int)Math.Floor(box.Min.Z); z <= (int)Math.Floor(box.Max.Z); z++)
+        {
+            var cell = new BlockPos(x, y, z);
+            if (cell == pos) continue;
+            if (level.GetBlockState(cell) is not { } blockState) continue;
+            if (blockState.Owner is BlockBehaviour behaviour
+                && !behaviour.GetCollisionShape(blockState, EmptyBlockGetter.Instance, cell, CollisionContext.Empty).IsEmpty)
+                return false;
         }
         return true;
     }
@@ -99,13 +123,19 @@ public class ShulkerBoxBlock : BaseEntityBlock
         => GetStateForPlacement(level, pos, face, horizontalFacing);
 
     //GetBlockSupportShape uses a thin plate opposite the facing while the lid is open, maps to vanilla getBlockSupportShape
-    //With no block entity the lid is treated as closed and a full block is returned
     public override VoxelShape GetBlockSupportShape(BlockState state, BlockGetter level, BlockPos pos)
-        => Shapes.Block();
+        => GetShulker(level, pos) is { IsClosed: false }
+            ? OpenSupportShapes[state.GetValue(BlockStateProperties.FacingProperty).ToPrimitive().Opposite]
+            : Shapes.Block();
 
     //GetShape the moving lid bounding box, maps to vanilla getShape; the closed fallback is a full block
     public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
-        => Shapes.Block();
+        => GetShulker(level, pos) is { } shulker
+            ? Shapes.Create(shulker.GetBoundingBox(state))
+            : Shapes.Block();
+
+    private static ShulkerBoxBlockEntity? GetShulker(BlockGetter level, BlockPos pos)
+        => level is ServerLevel serverLevel ? serverLevel.GetBlockEntity<ShulkerBoxBlockEntity>(pos) : null;
 
     //AffectNeighborsAfterRemoval notifies neighbours so comparators recompute, maps to vanilla affectNeighborsAfterRemoval
     public override void AffectNeighborsAfterRemoval(ServerLevel level, BlockPos pos, BlockState state,

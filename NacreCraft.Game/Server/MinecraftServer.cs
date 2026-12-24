@@ -223,6 +223,22 @@ public abstract class MinecraftServer
             foreach (var player in PlayerList.Players)
                 player.Connection.Send(packet);
         };
+        //Explosion packet broadcast also needs the player list; each player receives their own knockback vector
+        NacreCraft.Game.World.Level.ServerExplosion.PacketBroadcastHook =
+            (explosion, blockCount, smallParticle, largeParticle, sound) =>
+            {
+                var explosionParticle = explosion.IsSmall() ? smallParticle : largeParticle;
+                foreach (var player in PlayerList.Players)
+                {
+                    if (player.Pos.DistanceToSqr(explosion.Center) >= 4096.0) continue;
+                    var hasKnockback = explosion.HitPlayers.TryGetValue(player, out var knockback);
+                    var packet = new NacreCraft.Game.Network.Protocol.Game.ClientboundExplodePacket(
+                        explosion.Center.X, explosion.Center.Y, explosion.Center.Z, explosion.Radius,
+                        blockCount, hasKnockback, knockback.X, knockback.Y, knockback.Z,
+                        explosionParticle, sound, Array.Empty<NacreCraft.Game.Network.Protocol.Game.ExplosionParticleInfo>());
+                    player.Connection.Send(packet);
+                }
+            };
     }
 
     //Running whether it is in the main loop

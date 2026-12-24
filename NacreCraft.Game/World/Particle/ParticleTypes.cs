@@ -28,6 +28,32 @@ public static class ParticleTypes
     public static SimpleParticleType Glow { get; private set; } = null!;
     public static SimpleParticleType Smoke { get; private set; } = null!;
     public static SimpleParticleType Explosion { get; private set; } = null!;
+    public static SimpleParticleType Cloud { get; private set; } = null!;
+    public static SimpleParticleType Flame { get; private set; } = null!;
+    public static SimpleParticleType Poof { get; private set; } = null!;
+    public static SimpleParticleType Portal { get; private set; } = null!;
+    public static SimpleParticleType HappyVillager { get; private set; } = null!;
+    public static SimpleParticleType Mycelium { get; private set; } = null!;
+    public static SimpleParticleType Splash { get; private set; } = null!;
+    public static SimpleParticleType ItemSlime { get; private set; } = null!;
+    public static SimpleParticleType SulfurCubeGoo { get; private set; } = null!;
+    public static SimpleParticleType SulfurBubbles { get; private set; } = null!;
+    public static ColorParticleType EntityEffect { get; private set; } = null!;
+    public static PowerParticleType DragonBreath { get; private set; } = null!;
+    public static BlockParticleType Block { get; private set; } = null!;
+    public static SimpleParticleType Gust { get; private set; } = null!;
+    public static SimpleParticleType SmallGust { get; private set; } = null!;
+    public static SimpleParticleType GustEmitterLarge { get; private set; } = null!;
+    public static SimpleParticleType GustEmitterSmall { get; private set; } = null!;
+    //Trial chamber particles read by the trial spawner state machine, vault display and ominous item spawner
+    public static SimpleParticleType SmallFlame { get; private set; } = null!;
+    public static SimpleParticleType SoulFireFlame { get; private set; } = null!;
+    public static SimpleParticleType TrialSpawnerDetection { get; private set; } = null!;
+    public static SimpleParticleType TrialSpawnerDetectionOminous { get; private set; } = null!;
+    public static SimpleParticleType VaultConnection { get; private set; } = null!;
+    public static SimpleParticleType OminousSpawning { get; private set; } = null!;
+    public static SimpleParticleType RaidOmen { get; private set; } = null!;
+    public static SimpleParticleType TrialOmen { get; private set; } = null!;
 
     //Bootstrap registers all built-in particle types in vanilla declaration order, idempotent
     public static void Bootstrap()
@@ -35,21 +61,21 @@ public static class ParticleTypes
         if (_bootstrapped) return;
         _bootstrapped = true;
         Simple("angry_villager", false);                                  //0
-        BlockType("block", false);                                        //1
+        Block = BlockType("block", false);                                //1
         BlockType("block_marker", true);                                  //2
         Bubble = Simple("bubble", false);                                          //3
-        Simple("sulfur_bubbles", false);                                  //4
+        SulfurBubbles = Simple("sulfur_bubbles", false);                 //4
         Simple("noxious_gas", false);                                     //5
         Simple("noxious_gas_cloud", false);                               //6
         GeyserType("geyser", true);                                       //7
         GeyserBaseType("geyser_base", true);                              //8
         GeyserBaseType("geyser_poof", true);                              //9
         GeyserType("geyser_plume", true);                                 //10
-        Simple("cloud", false);                                           //11
+        Cloud = Simple("cloud", false);                                   //11
         Simple("copper_fire_flame", false);                               //12
         Simple("crit", false);                                            //13
         Simple("damage_indicator", true);                                 //14
-        PowerType("dragon_breath", false);                                //15
+        DragonBreath = PowerType("dragon_breath", false);                 //15
         Simple("dripping_lava", false);                                   //16
         Simple("falling_lava", false);                                    //17
         Simple("landing_lava", false);                                    //18
@@ -62,18 +88,18 @@ public static class ParticleTypes
         Simple("enchanted_hit", false);                                   //25
         Simple("enchant", false);                                         //26
         Simple("end_rod", false);                                         //27
-        ColorType("entity_effect", false);                                //28
+        EntityEffect = ColorType("entity_effect", false);                 //28
         Simple("explosion_emitter", true);                                //29
         Explosion = Simple("explosion", true);                                        //30
-        Simple("gust", true);                                             //31
-        Simple("small_gust", false);                                      //32
-        Simple("gust_emitter_large", true);                               //33
-        Simple("gust_emitter_small", true);                               //34
+        Gust = Simple("gust", true);                                             //31
+        SmallGust = Simple("small_gust", false);                                      //32
+        GustEmitterLarge = Simple("gust_emitter_large", true);                               //33
+        GustEmitterSmall = Simple("gust_emitter_small", true);                               //34
         Simple("sonic_boom", true);                                       //35
         BlockType("falling_dust", false);                                 //36
         Simple("firework", false);                                        //37
         Simple("fishing", false);                                         //38
-        Simple("flame", false);                                           //39
+        Flame = Simple("flame", false);                                   //39
         Simple("infested", false);                                        //40
         Simple("cherry_leaves", false);                                   //41
         Simple("pale_oak_leaves", false);                                 //42
@@ -81,10 +107,10 @@ public static class ParticleTypes
         SculkSoul = Simple("sculk_soul", false);                          //44
         SculkChargeType("sculk_charge", true);                            //45
         Simple("sculk_charge_pop", true);                                 //46
-        Simple("soul_fire_flame", false);                                 //47
+        SoulFireFlame = Simple("soul_fire_flame", false);                 //47
         Simple("soul", false);                                            //48
         ColorType("flash", false);                                        //49
-        Simple("happy_villager", false);                                  //50
+        HappyVillager = Simple("happy_villager", false);                  //50
         Simple("composter", false);                                       //51
         Simple("heart", false);                                           //52
         SpellType("instant_effect", false);                               //53
@@ -93,15 +119,15 @@ public static class ParticleTypes
         TrailType("trail", false);                                        //56
         Simple("pause_mob_growth", false);                                //57
         Simple("reset_mob_growth", false);                                //58
-        Simple("item_slime", false);                                      //59
+        ItemSlime = Simple("item_slime", false);                          //59
         Simple("item_cobweb", false);                                     //60
         Simple("item_snowball", false);                                   //61
         Simple("large_smoke", false);                                     //62
         Simple("lava", false);                                            //63
-        Simple("mycelium", false);                                        //64
+        Mycelium = Simple("mycelium", false);                             //64
         Simple("note", false);                                            //65
-        Simple("poof", true);                                             //66
-        Simple("portal", false);                                          //67
+        Poof = Simple("poof", true);                                      //66
+        Portal = Simple("portal", false);                                 //67
         Simple("rain", false);                                            //68
         Smoke = Simple("smoke", false);                                           //69
         Simple("white_smoke", false);                                     //70
@@ -111,7 +137,7 @@ public static class ParticleTypes
         Simple("sweep_attack", true);                                     //74
         Simple("totem_of_undying", false);                                //75
         Simple("underwater", false);                                      //76
-        Simple("splash", false);                                          //77
+        Splash = Simple("splash", false);                                 //77
         Simple("witch", false);                                           //78
         Simple("bubble_pop", false);                                      //79
         Simple("current_down", false);                                    //80
@@ -134,7 +160,7 @@ public static class ParticleTypes
         Simple("landing_obsidian_tear", false);                           //97
         Simple("reverse_portal", false);                                  //98
         Simple("white_ash", false);                                       //99
-        Simple("small_flame", false);                                     //100
+        SmallFlame = Simple("small_flame", false);                        //100
         Simple("snowflake", false);                                       //101
         Simple("dripping_dripstone_lava", false);                         //102
         Simple("falling_dripstone_lava", false);                          //103
@@ -149,16 +175,16 @@ public static class ParticleTypes
         ShriekType("shriek", false);                                      //112
         Simple("egg_crack", false);                                       //113
         Simple("dust_plume", false);                                      //114
-        Simple("trial_spawner_detection", true);                          //115
-        Simple("trial_spawner_detection_ominous", true);                  //116
-        Simple("vault_connection", true);                                 //117
+        TrialSpawnerDetection = Simple("trial_spawner_detection", true);  //115
+        TrialSpawnerDetectionOminous = Simple("trial_spawner_detection_ominous", true); //116
+        VaultConnection = Simple("vault_connection", true);               //117
         BlockType("dust_pillar", false);                                  //118
-        Simple("ominous_spawning", true);                                 //119
-        Simple("raid_omen", false);                                       //120
-        Simple("trial_omen", false);                                      //121
+        OminousSpawning = Simple("ominous_spawning", true);               //119
+        RaidOmen = Simple("raid_omen", false);                            //120
+        TrialOmen = Simple("trial_omen", false);                          //121
         BlockType("block_crumble", false);                                //122
         Simple("firefly", false);                                         //123
-        Simple("sulfur_cube_goo", false);                                 //124
+        SulfurCubeGoo = Simple("sulfur_cube_goo", false);                 //124
     }
 
     //Find fetches the particle type by registry name; returns null when unregistered or not implemented by this subsystem

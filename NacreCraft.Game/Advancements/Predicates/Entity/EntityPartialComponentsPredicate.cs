@@ -5,7 +5,6 @@ using NacreCraft.Primitives;
 namespace NacreCraft.Game.Advancements.Predicates.Entity;
 
 //EntityPartialComponentsPredicate partial entity components predicate, maps to vanilla net.minecraft.advancements.predicates.entity.EntityPartialComponentsPredicate
-//Vanilla tests each component predicate against the entity; Registry.Entity does not expose components yet, so any predicate fails
 public sealed record EntityPartialComponentsPredicate(
     IReadOnlyDictionary<DataComponentPredicate.Type, DataComponentPredicate> Predicates) : EntitySubPredicate
 {
@@ -16,5 +15,10 @@ public sealed record EntityPartialComponentsPredicate(
             value => value.Predicates.ToDictionary(entry => entry.Key, entry => entry.Value));
 
     public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position)
-        => Predicates.Count == 0;
+    {
+        var components = new EntityComponentView(entity);
+        foreach (var (type, predicate) in Predicates)
+            if (!type.Matches(components, predicate)) return false;
+        return true;
+    }
 }

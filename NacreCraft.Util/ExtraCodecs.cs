@@ -39,6 +39,16 @@ public static class ExtraCodecs
             : DataResult<IReadOnlyList<T>>.Error(() => "List must not be empty"),
         value => value);
 
+    //RgbColorCodec integer RGB color or a three-float vector, maps to vanilla ExtraCodecs.RGB_COLOR_CODEC
+    public static readonly Codec<int> RgbColorCodec = new RgbColorCodec();
+
+    //StringLength string codec limited to a character count range, used by book component codecs
+    public static Codec<string> StringLength(int min, int max) => Codecs.String.ComapFlatMap(
+        value => value.Length >= min && value.Length <= max
+            ? DataResult<string>.Success(value)
+            : DataResult<string>.Error(() => $"String length {value.Length} is outside the range [{min}; {max}]"),
+        value => value);
+
     //CompactList accepts a single element or a list, maps to vanilla ExtraCodecs.compactListCodec
     public static Codec<IReadOnlyList<T>> CompactList<T>(Codec<T> elementCodec) => new CompactListCodec<T>(elementCodec);
 
@@ -84,4 +94,31 @@ internal sealed class CompactListCodec<T>(Codec<T> elementCodec) : ScalarCodec<I
 
     public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, IReadOnlyList<T> value)
         => elementCodec.ListOf().EncodeStart(ops, value);
+}
+
+//RgbColorCodec accepts an integer color or a three-float RGB vector, maps to vanilla ExtraCodecs.RGB_COLOR_CODEC
+internal sealed class RgbColorCodec : ScalarCodec<int>
+{
+    public override DataResult<int> Parse<U>(DynamicOps<U> ops, U input)
+    {
+        var intResult = Codecs.Int.Parse(ops, input);
+        if (intResult.Result().IsPresent) return intResult;
+        var stream = ops.GetStream(input);
+        if (!stream.Result().IsPresent)
+            return DataResult<int>.Error(() => "RGB color must be an integer or a three-float list");
+        var values = stream.GetOrThrow().ToList();
+        if (values.Count != 3) return DataResult<int>.Error(() => "RGB color list must contain three values");
+        var channels = new float[3];
+        for (var i = 0; i < 3; i++)
+        {
+            var channel = Codecs.Float.Parse(ops, values[i]);
+            if (!channel.Result().IsPresent)
+                return DataResult<int>.Error(() => $"RGB channel {i} is not a number");
+            channels[i] = channel.GetOrThrow();
+        }
+        return DataResult<int>.Success(ARGB.ColorFromFloat(1f, channels[0], channels[1], channels[2]));
+    }
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, int value)
+        => Codecs.Int.EncodeStart(ops, value);
 }

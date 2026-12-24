@@ -1,10 +1,11 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.World.Entity.Raid;
 using NacreCraft.Primitives;
 
 namespace NacreCraft.Game.Advancements.Predicates.Entity;
 
 //RaiderPredicate raider predicate, maps to vanilla net.minecraft.advancements.predicates.entity.RaiderPredicate
-//Vanilla reads the raid state and captain flag of a Raider; the raid subsystem is not ported
+//The entity must be a Raider whose active raid and captain state both equal the configured flags
 public sealed record RaiderPredicate(bool HasRaid, bool IsCaptain) : EntitySubPredicate
 {
     public static readonly RaiderPredicate CaptainWithoutRaid = new(false, true);
@@ -16,5 +17,6 @@ public sealed record RaiderPredicate(bool HasRaid, bool IsCaptain) : EntitySubPr
             .ForGetter((RaiderPredicate predicate) => predicate.IsCaptain),
         (hasRaid, isCaptain) => new RaiderPredicate(hasRaid, isCaptain));
 
-    public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position) => false;
+    public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position)
+        => entity is Raider raider && raider.HasRaid() == HasRaid && raider.IsCaptain() == IsCaptain;
 }

@@ -1,4 +1,5 @@
 using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 
 namespace NacreCraft.Game.World.Inventory;
@@ -20,27 +21,16 @@ public abstract class SlotAccess
     public static SlotAccess ForContainer(Container container, int index)
         => (uint)index < (uint)container.Size ? new ContainerAccess(container, index) : Null;
 
-    //ForPlayer resolves a player slot by vanilla entity slot index, maps to vanilla Player.getSlot and LivingEntity.getSlot
-    //0..40 is the inventory itself (0..8 hotbar, 9..35 inventory, 36..39 armor, 40 offhand)
-    //98 main hand maps to the current hotbar slot, 101..104 armor goes feet->legs->chest->head mapping to inventory 36..39
-    //103 is both weapon.offhand and armor.chest; vanilla hits OFFHAND first per EquipmentSlot declaration order, same here
-    //499 is player.cursor, resolving to the current menu's carried item
-    //Remaining ranges (ender chest / mob inventory / riding / saddle) have no container here and always give an empty slot
-    public static SlotAccess ForPlayer(ServerPlayer player, int slotId)
-    {
-        var inventory = player.Inventory;
-        if (slotId is >= 0 and <= PlayerInventory.TotalSize - 1) return ForContainer(inventory, slotId);
-        return slotId switch
-        {
-            SlotRanges.MainHand => ForContainer(inventory, inventory.SelectedSlot),
-            SlotRanges.Feet => ForContainer(inventory, 36),
-            SlotRanges.Legs => ForContainer(inventory, 37),
-            SlotRanges.OffHand => ForContainer(inventory, 40),
-            SlotRanges.Head => ForContainer(inventory, 39),
-            499 => player.ContainerMenu is { } menu ? new CarriedAccess(menu) : Null,
-            _ => Null,
-        };
-    }
+    //Of builds a slot access from a getter and setter, maps to vanilla SlotAccess.of
+    public static SlotAccess Of(Func<ItemStack> getter, Action<ItemStack> setter)
+        => new DelegateAccess(getter, setter);
+
+    //ForEquipmentSlot exposes one equipment slot of a living entity, with an optional validator, maps to vanilla SlotAccess.forEquipmentSlot
+    public static SlotAccess ForEquipmentSlot(LivingEntity entity, EquipmentSlot slot, Predicate<ItemStack>? validator = null)
+        => new EquipmentAccess(entity, slot, validator);
+
+    //ForPlayer resolves a player slot through the entity's SlotProvider, maps to vanilla Player.getSlot
+    public static SlotAccess ForPlayer(ServerPlayer player, int slotId) => player.GetSlot(slotId) ?? Null;
 
     //NullAccess empty implementation
     private sealed class NullAccess : SlotAccess
@@ -71,18 +61,27 @@ public abstract class SlotAccess
         }
     }
 
-    //CarriedAccess menu carried item reference
-    private sealed class CarriedAccess : SlotAccess
+    //DelegateAccess getter/setter slot reference
+    private sealed class DelegateAccess(Func<ItemStack> getter, Action<ItemStack> setter) : SlotAccess
     {
-        private readonly AbstractContainerMenu _menu;
-
-        public CarriedAccess(AbstractContainerMenu menu) => _menu = menu;
-
-        public override ItemStack Get() => _menu.Carried;
+        public override ItemStack Get() => getter();
 
         public override bool Set(ItemStack stack)
         {
-            _menu.SetCarried(stack);
+            setter(stack);
+            return true;
+        }
+    }
+
+    //EquipmentAccess living entity equipment slot reference with optional validation
+    private sealed class EquipmentAccess(LivingEntity entity, EquipmentSlot slot, Predicate<ItemStack>? validator) : SlotAccess
+    {
+        public override ItemStack Get() => entity.GetItemBySlot(slot);
+
+        public override bool Set(ItemStack stack)
+        {
+            if (validator is not null && !validator(stack)) return false;
+            entity.SetItemSlot(slot, stack);
             return true;
         }
     }

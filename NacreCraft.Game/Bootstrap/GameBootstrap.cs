@@ -76,6 +76,7 @@ public static class GameBootstrap
 
             Blocks.Bootstrap();
             BlockTypes.Bootstrap(BuiltInRegistries.BLOCK_TYPE);
+            NacreCraft.Game.World.Maps.MapDecorationTypes.Bootstrap();
             Mark("blocks");
             RegisterFluids();
             Mark("fluids");
@@ -196,6 +197,10 @@ public static class GameBootstrap
                 new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.ChickenSoundVariant>(
                     BuiltInRegistries.CHICKEN_SOUND_VARIANT));
             Mark("chicken-sound-variants");
+            NacreCraft.Game.World.Entity.Animal.Frog.FrogVariants.Bootstrap(
+                new NacreCraft.Game.Data.WorldGen.BuiltInBootstrapContext<NacreCraft.Registry.FrogVariant>(
+                    BuiltInRegistries.FROG_VARIANT));
+            Mark("frog-variants");
             //Dialog input controls are registered by name for the input control dispatch codec
             NacreCraft.Game.Server.Dialog.InputControlTypes.Bootstrap(BuiltInRegistries.INPUT_CONTROL_TYPE);
             Mark("input-control-types");

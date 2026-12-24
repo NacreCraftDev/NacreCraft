@@ -95,9 +95,6 @@ public class Pig : Animal, ItemSteerable, Leashable
 
     public override SoundEvent? GetStepSound() => GetSoundSet().StepSound;
 
-    //IsSaddled whether the saddle slot holds a saddle, maps to vanilla isSaddled
-    public bool IsSaddled() => GetItemBySlot(EquipmentSlot.SADDLE).Is(ItemTags.Saddles);
-
     public override bool IsFood(ItemStack stack) => stack.Is(ItemTags.PigFood);
 
     public override AgeableMob? GetBreedOffspring(ServerLevel level, AgeableMob partner)
@@ -118,6 +115,17 @@ public class Pig : Animal, ItemSteerable, Leashable
         }
         var result = base.MobInteract(player, hand);
         return result.ConsumesAction ? result : InteractionResult.Pass;
+    }
+
+    //GetControllingPassenger a saddled pig is steered by a player holding a carrot on a stick, maps to vanilla Pig.getControllingPassenger
+    public override LivingEntity? GetControllingPassenger()
+    {
+        if (IsSaddled() && GetFirstPassenger() is Player player)
+        {
+            var carrot = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("carrot_on_a_stick"));
+            if (carrot is not null && player.IsHolding(carrot)) return player;
+        }
+        return base.GetControllingPassenger();
     }
 
     public override void OnSyncedDataUpdated<T>(EntityDataAccessor<T> accessor)

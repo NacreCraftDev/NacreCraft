@@ -20,6 +20,9 @@ public abstract class EntityType<T> where T : class
     //Height hitbox height (in blocks), maps to vanilla EntityType.Builder.sized height
     public virtual float Height => 1.8f;
 
+    //EyeHeight eye height of the base dimensions, maps to vanilla EntityType.Builder.eyeHeight, defaulting to 85% of height
+    public virtual float EyeHeight => Height * 0.85f;
+
     //MobCategory spawn category, maps to vanilla EntityType.getCategory; defaults to Misc for non-mob entities
     public virtual MobCategory MobCategory => MobCategory.Misc;
 
@@ -28,6 +31,9 @@ public abstract class EntityType<T> where T : class
 
     //CanSpawnFarFromPlayer whether natural spawning may place it past the category despawn distance, maps to vanilla EntityType.canSpawnFarFromPlayer
     public virtual bool CanSpawnFarFromPlayer => false;
+
+    //FireImmune whether entities of this type ignore fire damage, maps to vanilla EntityType.fireImmune
+    public virtual bool FireImmune => false;
 
     //Factory entity factory, maps to vanilla EntityType.EntityFactory
     //level uses object as a placeholder, consistent with Entity.Level

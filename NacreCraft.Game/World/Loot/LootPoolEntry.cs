@@ -152,7 +152,7 @@ public sealed class EmptyEntry : LootPoolSingletonContainer
             Codecs.Int.OptionalFieldOf("quality", 0).ForGetter<LootPoolEntryContainer, int>(e => ((EmptyEntry)e).Quality),
             LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => e.Conditions),
-            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+            LootItemFunctions.ROOT_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((EmptyEntry)e).Functions),
             (weight, quality, conditions, functions) => new EmptyEntry(weight, quality, conditions, functions));
 
@@ -204,42 +204,80 @@ public sealed class EmptyEntry : LootPoolSingletonContainer
     }
 }
 
-//LootTableEntry draws from another loot table, maps to vanilla LootTableReference
+//LootTableReference a nested loot table value, either a reference by identifier or an inline table, maps to vanilla Either<ResourceKey, LootTable>
+public sealed record LootTableReference(Identifier? Id, LootTable? Table)
+{
+    public static LootTableReference ById(Identifier id) => new(id, null);
+    public static LootTableReference Inline(LootTable table) => new(null, table);
+}
+
+//LootTableReferenceCodec reads either an identifier string or an inline loot table, maps to vanilla Codec.either(LootTable.KEY_CODEC, LootTable.DIRECT_CODEC)
+internal sealed class LootTableReferenceCodec : ScalarCodec<LootTableReference>
+{
+    public override DataResult<LootTableReference> Parse<U>(DynamicOps<U> ops, U input)
+    {
+        var id = IdentifierCodec.Instance.Parse(ops, input);
+        if (id.Result().IsPresent)
+            return DataResult<LootTableReference>.Success(LootTableReference.ById(id.GetOrThrow()));
+        var table = LootTable.CODEC.Parse(ops, input);
+        return table.Result().IsPresent
+            ? DataResult<LootTableReference>.Success(LootTableReference.Inline(table.GetOrThrow()))
+            : DataResult<LootTableReference>.Error(() => "loot_table value must be an identifier or an inline loot table");
+    }
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, LootTableReference value)
+    {
+        if (value.Id is { } id) return IdentifierCodec.Instance.EncodeStart(ops, id);
+        if (value.Table is { } table) return LootTable.CODEC.EncodeStart(ops, table);
+        return DataResult<U>.Error(() => "loot_table reference has neither id nor inline table");
+    }
+}
+
+//LootTableEntry draws from another loot table, maps to vanilla NestedLootTable
 public sealed class LootTableEntry : LootPoolSingletonContainer
 {
+    private static readonly LootTableReferenceCodec ReferenceCodec = new();
+
     public static readonly MapCodec<LootPoolEntryContainer> MAP_CODEC =
-        RecordCodecBuilder.Of5<LootPoolEntryContainer, Identifier, int, int, IReadOnlyList<LootItemCondition>,
-            IReadOnlyList<LootItemFunction>>(
-            IdentifierCodec.Instance.FieldOf("value")
-                .ForGetter<LootPoolEntryContainer, Identifier>(e => ((LootTableEntry)e).Value),
+        RecordCodecBuilder.Of5<LootPoolEntryContainer, LootTableReference, int, int,
+            IReadOnlyList<LootItemCondition>, IReadOnlyList<LootItemFunction>>(
+            ReferenceCodec.FieldOf("value")
+                .ForGetter<LootPoolEntryContainer, LootTableReference>(e => ((LootTableEntry)e).Reference),
             Codecs.Int.OptionalFieldOf("weight", 1).ForGetter<LootPoolEntryContainer, int>(e => ((LootTableEntry)e).Weight),
             Codecs.Int.OptionalFieldOf("quality", 0)
                 .ForGetter<LootPoolEntryContainer, int>(e => ((LootTableEntry)e).Quality),
             LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => e.Conditions),
-            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+            LootItemFunctions.ROOT_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((LootTableEntry)e).Functions),
-            (value, weight, quality, conditions, functions) =>
-                new LootTableEntry(value, weight, quality, conditions, functions));
+            (reference, weight, quality, conditions, functions) =>
+                new LootTableEntry(reference, weight, quality, conditions, functions));
 
-    private LootTableEntry(Identifier value, int weight, int quality, IReadOnlyList<LootItemCondition> conditions,
-        IReadOnlyList<LootItemFunction> functions) : base(weight, quality, conditions, functions) => Value = value;
+    private LootTableEntry(LootTableReference reference, int weight, int quality,
+        IReadOnlyList<LootItemCondition> conditions, IReadOnlyList<LootItemFunction> functions)
+        : base(weight, quality, conditions, functions) => Reference = reference;
 
-    public static Builder Create(Identifier value) => new(value);
+    public static Builder Create(Identifier value) => new(LootTableReference.ById(value));
 
-    public Identifier Value { get; }
+    public static Builder Create(LootTable table) => new(LootTableReference.Inline(table));
+
+    public LootTableReference Reference { get; }
+
+    public Identifier? Value => Reference.Id;
+
+    public LootTable? InlineTable => Reference.Table;
 
     public override Identifier TypeId => Identifier.WithDefaultNamespace("loot_table");
 
     public sealed class Builder
     {
-        private readonly Identifier _value;
+        private readonly LootTableReference _reference;
         private readonly List<LootItemCondition> _conditions = new();
         private readonly List<LootItemFunction> _functions = new();
         private int _weight = 1;
         private int _quality;
 
-        internal Builder(Identifier value) => _value = value;
+        internal Builder(LootTableReference reference) => _reference = reference;
 
         public Builder SetWeight(int weight)
         {
@@ -265,11 +303,15 @@ public sealed class LootTableEntry : LootPoolSingletonContainer
             return this;
         }
 
-        public LootTableEntry Build() => new(_value, _weight, _quality, _conditions.ToArray(), _functions.ToArray());
+        public LootTableEntry Build() => new(_reference, _weight, _quality, _conditions.ToArray(), _functions.ToArray());
     }
 
     protected override void CreateItemStack(Action<ItemStack> output, LootContext context)
-        => LootTables.Active.Get(Value)?.GetRandomItems(context, stack => output(stack));
+    {
+        var table = Reference.Table
+                    ?? (Reference.Id is { } id ? LootTables.Active.Get(id) : null);
+        table?.GetRandomItems(context, output);
+    }
 }
 
 //DynamicLoot lets the loot context supply drops under a named key, maps to vanilla DynamicLoot
@@ -282,7 +324,7 @@ public sealed class DynamicLoot : LootPoolSingletonContainer
             Codecs.Int.OptionalFieldOf("quality", 0).ForGetter<LootPoolEntryContainer, int>(e => ((DynamicLoot)e).Quality),
             LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => e.Conditions),
-            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+            LootItemFunctions.ROOT_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((DynamicLoot)e).Functions),
             (name, weight, quality, conditions, functions) => new DynamicLoot(name, weight, quality, conditions, functions));
 
@@ -308,7 +350,7 @@ public sealed class LootTagEntry : LootPoolSingletonContainer
             Codecs.Int.OptionalFieldOf("quality", 0).ForGetter<LootPoolEntryContainer, int>(e => ((LootTagEntry)e).Quality),
             LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => e.Conditions),
-            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+            LootItemFunctions.ROOT_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((LootTagEntry)e).Functions),
             (tag, expand, weight, quality, conditions, functions) => new LootTagEntry(tag, expand, weight, quality, conditions, functions));
 

@@ -117,6 +117,7 @@ public sealed class PlayerDataStorage
         player.RecipeBook.WriteNbt(recipeBook);
         tag.Put(ServerRecipeBook.RecipeBookTag, recipeBook);
         tag.Put("Inventory", InventoryToTag(player.Inventory));
+        tag.Put("EnderItems", player.EnderChestInventory.StoreAsSlots());
         return tag;
     }
 
@@ -148,10 +149,10 @@ public sealed class PlayerDataStorage
         if (tag.GetCompound(ServerRecipeBook.RecipeBookTag) is { } recipeBook)
             player.RecipeBook.ReadNbt(recipeBook, id => RecipeManager.Active is null || RecipeManager.Active.GetRecipe(id) is not null);
         ApplyInventory(tag.GetList("Inventory"), player.Inventory);
+        player.EnderChestInventory.FromSlots(tag.GetList("EnderItems"));
     }
 
-    //InventoryToTag converts the player inventory to the vanilla 1.20.5+ structure id + count + Slot
-    //Components are all empty for now; add the components layer here once component-bearing items are wired up
+    //InventoryToTag converts the player inventory to the vanilla 1.20.5+ id + count + components + Slot structure
     private static ListTag InventoryToTag(PlayerInventory inventory)
     {
         var list = new ListTag();
@@ -159,10 +160,8 @@ public sealed class PlayerDataStorage
         {
             var stack = inventory.GetItem(slot);
             if (stack.IsEmpty()) continue;
-            var entry = new CompoundTag();
+            if (ItemStack.ToNbt(stack) is not { } entry) continue;
             entry.PutByte("Slot", (byte)slot);
-            entry.PutString("id", stack.GetItem().Id.ToString());
-            entry.PutInt("count", stack.GetCount());
             list.Add(entry);
         }
         return list;
@@ -174,22 +173,12 @@ public sealed class PlayerDataStorage
         if (list is null) return;
         for (var i = 0; i < list.Count; i++)
         {
-            var entry = list.GetCompound(i);
-            if (entry is null) continue;
-            var idText = entry.GetStringValue("id");
-            var count = entry.GetIntValue("count");
-            var slot = entry.GetByteValue("Slot");
-            if (idText.Length == 0 || count <= 0) continue;
-            //The item name carries a namespace; without a colon TryParse adds the default namespace, aligned with vanilla Identifier parsing
-            var itemId = Identifier.TryParse(idText);
-            if (itemId is null) continue;
-            var holder = BuiltInRegistries.ITEM.Get(itemId.Value);
-            if (holder is null)
-            {
-                Log.Warning($"Player save item is not registered, skipped {idText}");
-                continue;
-            }
-            inventory.SetItem(slot, new ItemStack(holder, count, DataComponentPatch.Empty));
+            if (list.GetCompound(i) is not { } entry) continue;
+            var slot = entry.GetByteValue("Slot") & 255;
+            if (slot >= inventory.Size) continue;
+            var stack = ItemStack.ReadNbt(entry);
+            if (stack.IsEmpty()) continue;
+            inventory.SetItem(slot, stack);
         }
     }
 

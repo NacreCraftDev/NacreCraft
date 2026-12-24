@@ -1,7 +1,9 @@
 using NacreCraft.Game.Network.Protocol.Game;
+using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Food;
+using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -29,10 +31,14 @@ public sealed class BottleItem(string name) : Item, IItemBehaviour
 }
 
 //PotionItem a drinkable potion, maps to vanilla net.minecraft.world.item.PotionItem
-//Drinking effects are not applied yet; Use consumes the action
+//Drinking applies the potion contents effects and leaves an empty glass bottle; water bottles convert dirt to mud
 public sealed class PotionItem(string name) : Item, IItemBehaviour
 {
+    private static readonly SoundEvent SplashSound = new(Identifier.WithDefaultNamespace("entity.generic.splash"));
+    private static readonly SoundEvent EmptySound = new(Identifier.WithDefaultNamespace("item.bottle.empty"));
+
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    public override int GetDefaultMaxStackSize() => 1;
 
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
         => InteractionResult.Consume;
@@ -40,6 +46,47 @@ public sealed class PotionItem(string name) : Item, IItemBehaviour
     public int GetUseDuration(ItemStack stack, LivingEntity user) => 32;
 
     public ItemUseAnimation GetUseAnimation(ItemStack stack) => ItemUseAnimation.Drink;
+
+    public ItemStack FinishUsing(ServerLevel level, Player player, ItemStack stack)
+    {
+        var contents = stack.Get<object>(DataComponents.POTION_CONTENTS) as PotionContents ?? PotionContents.Empty;
+        foreach (var effect in contents.GetAllEffects()) player.AddEffect(new MobEffectInstance(effect));
+        if (!player.HasInfiniteMaterials())
+        {
+            stack.Shrink(1);
+            if (stack.IsEmpty())
+            {
+                var bottle = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("glass_bottle"));
+                return bottle is null ? ItemStack.Empty
+                    : new ItemStack(bottle.BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
+            }
+        }
+        return stack;
+    }
+
+    public InteractionResult UseOn(ServerLevel level, Player player, BlockPos pos, Direction face,
+        InteractionHand hand, ItemStack stack)
+    {
+        if (face == Direction.Down || level.GetBlockState(pos) is not { } state) return InteractionResult.Pass;
+        var path = state.Owner.Id.Path;
+        if (path is not ("dirt" or "coarse_dirt" or "rooted_dirt")) return InteractionResult.Pass;
+        var contents = stack.Get<object>(DataComponents.POTION_CONTENTS) as PotionContents
+                       ?? PotionContents.Empty;
+        if (!contents.Is(Potions.WATER)) return InteractionResult.Pass;
+        if (!Blocks.TryGetBlock("mud", out var mud)) return InteractionResult.Pass;
+        level.PlaySound(SplashSound, SoundSource.Blocks, pos, 1f, 1f);
+        level.PlaySound(EmptySound, SoundSource.Blocks, pos, 1f, 1f);
+        level.GameEvent(player, GameEvent.FluidPlace, pos);
+        level.SetBlock(pos, mud.DefaultBlockState, NacreCraft.Storage.Updates.BlockUpdateFlags.All);
+        var glass = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("glass_bottle"));
+        if (glass is not null)
+        {
+            var result = ItemUtils.CreateFilledResult(stack, player,
+                new ItemStack(glass.BuiltInRegistryHolder, 1, DataComponentPatch.Empty));
+            player.SetItemInHand(hand, result);
+        }
+        return InteractionResult.SuccessServer;
+    }
 }
 
 //EnderEyeItem an eye of ender, maps to vanilla net.minecraft.world.item.EnderEyeItem
@@ -74,37 +121,77 @@ public sealed class EnderEyeItem(string name) : Item, IItemBehaviour
 //The class name keeps vanilla's lowercase p; the older EnderPearlItem stays for compatibility
 public sealed class EnderpearlItem(string name) : ProjectileItemBase(name)
 {
+    public override int GetDefaultMaxStackSize() => 16;
+
     protected override Projectile CreateProjectile() => new ThrownEnderpearl(EntityTypes.ENDER_PEARL);
 }
 
 //FishingRodItem a fishing rod, maps to vanilla net.minecraft.world.item.FishingRodItem
-//Casting spawns a bobber; reeling and durability are not ported
+//Casting spawns a fishing bobber; using again reels the owner's bobber in and damages the rod
 public sealed class FishingRodItem(string name) : Item, IItemBehaviour
 {
+    private static readonly SoundEvent ThrowSound = new(Identifier.WithDefaultNamespace("entity.fishing_bobber.throw"));
+    private static readonly SoundEvent RetrieveSound = new(Identifier.WithDefaultNamespace("entity.fishing_bobber.retrieve"));
+    private DataComponentMap? _components;
+
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    public override int GetDefaultMaxStackSize() => 1;
+    public override DataComponentMap Components
+        => _components ??= DataComponentMap.Builder().Set<object>(DataComponents.MAX_DAMAGE, 64).Build();
 
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
     {
-        var hook = new FishingHook(EntityTypes.FISHING_BOBBER, player, 0, 0) { Level = level };
-        level.AddEntity(hook);
+        var existing = level.GetAllEntities().OfType<FishingHook>()
+            .FirstOrDefault(hook => ReferenceEquals(hook.GetPlayerOwner(), player));
+        if (existing is not null)
+        {
+            var damage = existing.Retrieve(stack);
+            if (damage > 0) ItemUtils.HurtAndBreak(stack, damage, player);
+            level.PlaySound(RetrieveSound, SoundSource.Neutral, player.BlockPosition(), 1f, 0.4f / (level.Random.NextFloat() * 0.4f + 0.8f));
+            return InteractionResult.SuccessServer;
+        }
+        level.PlaySound(ThrowSound, SoundSource.Neutral, player.BlockPosition(), 0.5f, 0.4f / (level.Random.NextFloat() * 0.4f + 0.8f));
+        var frog = new FishingHook(EntityTypes.FISHING_BOBBER, player, 0, 0) { Level = level };
+        level.AddEntity(frog);
+        if (player is ServerPlayer serverPlayer)
+            serverPlayer.AwardStat(NacreCraft.Game.Stats.Stats.ItemUsed.Get(this));
         return InteractionResult.SuccessServer;
     }
 }
 
 //FoodOnAStickItem food on a stick, maps to vanilla net.minecraft.world.item.FoodOnAStickItem
-//Eating uses one durability when not creative; the boost path is not ported
-public sealed class FoodOnAStickItem(string name, FoodProperties food, int maxDamage) : Item, IItemBehaviour
+//Using while riding the matching ItemSteerable entity boosts it and damages the stick, breaking into a fishing rod
+public sealed class FoodOnAStickItem(string name, EntityType<object> canInteractWith, int consumeItemDamage,
+    int maxDamage) : Item, IItemBehaviour
 {
+    private DataComponentMap? _components;
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    public override int GetDefaultMaxStackSize() => 1;
+    public override DataComponentMap Components
+        => _components ??= DataComponentMap.Builder().Set<object>(DataComponents.MAX_DAMAGE, maxDamage).Build();
 
-    public FoodProperties Food => food;
-
-    public int MaxDamage => maxDamage;
+    public EntityType<object> CanInteractWith => canInteractWith;
+    public int ConsumeItemDamage => consumeItemDamage;
 
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
     {
-        player.Eat(food);
-        if (player.GameMode != NacreCraft.Game.World.Level.GameType.Creative.Id) stack.Shrink(1);
-        return InteractionResult.SuccessServer;
+        if (player.IsPassenger && player.Vehicle is { } vehicle
+            && ReferenceEquals(vehicle.Type, canInteractWith)
+            && vehicle is ItemSteerable steerable && steerable.Boost())
+        {
+            var broke = ItemUtils.HurtAndBreak(stack, consumeItemDamage, player);
+            if (broke)
+            {
+                var rod = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("fishing_rod"));
+                if (rod is not null)
+                    player.SetItemInHand(hand, new ItemStack(rod.BuiltInRegistryHolder, 1, DataComponentPatch.Empty));
+            }
+            if (player is ServerPlayer sp)
+                sp.AwardStat(NacreCraft.Game.Stats.Stats.ItemUsed.Get(this));
+            return InteractionResult.SuccessServer;
+        }
+        if (player is ServerPlayer serverPlayer)
+            serverPlayer.AwardStat(NacreCraft.Game.Stats.Stats.ItemUsed.Get(this));
+        return InteractionResult.Pass;
     }
 }

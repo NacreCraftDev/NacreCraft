@@ -3,7 +3,9 @@ using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.Material;
+using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
+using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
@@ -15,11 +17,34 @@ namespace NacreCraft.Game.World.Level.Block;
 //Properties and states still come from the embedded block table; this class adds the item interaction dispatch
 public class AbstractCauldronBlock : BlockBehaviour
 {
+    public const int FLOOR_LEVEL = 4;
+
+    protected static readonly VoxelShape SHAPE_INSIDE = NacreCraft.Registry.Block.Column(12.0, 4.0, 16.0);
+
+    protected static readonly VoxelShape SHAPE = Shapes.Join(Shapes.Block(),
+        Shapes.Or(NacreCraft.Registry.Block.Column(16.0, 0.0, 3.0),
+            NacreCraft.Registry.Block.Column(8.0, 16.0, 0.0, 3.0),
+            NacreCraft.Registry.Block.Column(12.0, 0.0, 3.0),
+            SHAPE_INSIDE), BooleanOps.OnlyFirst);
+
     private readonly string _name;
 
     public AbstractCauldronBlock(string name) => _name = name;
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
+
+    //GetContentHeight fluid surface height inside the cauldron, maps to vanilla getContentHeight
+    protected virtual double GetContentHeight(BlockState state) => 0.0;
+
+    public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
+        => SHAPE;
+
+    public override VoxelShape GetInteractionShape(BlockState state, BlockGetter level, BlockPos pos)
+        => SHAPE_INSIDE;
+
+    public override bool HasAnalogOutputSignal => true;
+
+    public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
 
     //InteractionMap the per-cauldron-type item interaction dispatcher, maps to vanilla interactionMap
     public virtual CauldronInteraction.Dispatcher InteractionMap() => CauldronInteractions.EMPTY;

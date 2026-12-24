@@ -107,8 +107,8 @@ public class HopperBlock : BaseEntityBlock
         Direction horizontalFacing, Direction lookingDirection)
         => GetStateForPlacement(level, pos, face, horizontalFacing);
 
-    //NewBlockEntity NC has no HopperBlockEntity yet; item transfer, cooldowns and the hopper menu are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the hopper block entity holding the five slots and the transfer cooldown, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new HopperBlockEntity(pos);
 
     //OnPlace checks the powered state when the block is newly placed, maps to vanilla onPlace
     public override void OnPlace(ServerLevel level, BlockPos pos, BlockState state, BlockState oldState,
@@ -121,9 +121,9 @@ public class HopperBlock : BaseEntityBlock
     //UseOn right-click opens the hopper menu, maps to vanilla useWithoutItem
     public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
     {
-        if (level.GetBlockEntity<BlockEntity>(pos) is MenuProvider provider)
+        if (level.GetBlockEntity<HopperBlockEntity>(pos) is { } hopper)
         {
-            player.OpenMenu(provider);
+            player.OpenMenu(hopper);
             player.AwardStat(GameStats.Custom.Get(GameStats.CustomStat("inspect_hopper")));
         }
         return true;
@@ -164,17 +164,12 @@ public class HopperBlock : BaseEntityBlock
             state.GetValue(FacingHopperProperty).ToPrimitive()));
 
     //OnEntityInside pulls item entities into the hopper container, maps to HopperBlockEntity.entityInside
-    //When a hopper block entity is present it is a Container; without one this is a no-op
     public override void OnEntityInside(ServerLevel level, BlockPos pos, BlockState state,
         NacreCraft.Registry.Entity? entity)
     {
-        if (entity is not ItemEntity itemEntity || itemEntity.IsRemoved) return;
-        if (level.GetBlockEntity<Container>(pos) is not { } container) return;
-        var stack = itemEntity.Item;
-        if (stack.IsEmpty()) return;
-        var remaining = ContainerHelper.AddItem(container, stack);
-        itemEntity.Item = remaining;
-        if (itemEntity.Item.IsEmpty()) itemEntity.Discard();
+        if (entity is null) return;
+        if (level.GetBlockEntity<HopperBlockEntity>(pos) is { } hopper)
+            HopperBlockEntity.EntityInside(level, pos, state, entity, hopper);
     }
 
     //IsPathfindable hoppers are not passable for path finding, maps to vanilla isPathfindable returning false

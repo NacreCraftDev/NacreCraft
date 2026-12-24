@@ -17,6 +17,7 @@ public abstract class AgeableMob : PathfinderMob
     protected int _forcedAge = DefaultForcedAge;
     protected int _forcedAgeTimer;
     protected int _ageLockParticleTimer;
+    protected bool _ageLocked;
 
     protected AgeableMob(NacreCraft.Registry.EntityType<object> type) : base(type)
     {
@@ -35,6 +36,15 @@ public abstract class AgeableMob : PathfinderMob
     public int GetAge() => _age;
 
     public int GetBabyStartAge() => BabyStartAge;
+
+    //IsAgeLocked whether natural growth is paused by a golden dandelion, maps to vanilla isAgeLocked
+    public bool IsAgeLocked() => _ageLocked;
+
+    //SetAgeLocked sets the age lock flag, maps to vanilla setAgeLocked
+    public void SetAgeLocked(bool locked) => _ageLocked = locked;
+
+    //GetSpeedUpSecondsWhenFeeding bonus seconds one feeding item grants toward adulthood, maps to vanilla getSpeedUpSecondsWhenFeeding
+    public static int GetSpeedUpSecondsWhenFeeding(int ticksUntilAdult) => (int)(ticksUntilAdult / 20 * 0.1f);
 
     public void SetAge(int newAge)
     {
@@ -77,6 +87,17 @@ public abstract class AgeableMob : PathfinderMob
         }
     }
 
+    //Tick runs the base tick and the natural aging countdown, maps to vanilla AgeableMob.tick
+    public override void Tick()
+    {
+        base.Tick();
+        TickAge();
+        if (Level is not ServerLevel || IsAgeLocked()) return;
+        var age = GetAge();
+        if (age < 0) SetAge(age + 1);
+        else if (age > 0) SetAge(age - 1);
+    }
+
     protected virtual bool CanBeABaby() => true;
 
     protected override void AddAdditionalSaveData(CompoundTag tag)
@@ -85,6 +106,7 @@ public abstract class AgeableMob : PathfinderMob
         if (!CanBeABaby()) return;
         tag.PutInt("Age", GetAge());
         tag.PutInt("ForcedAge", _forcedAge);
+        tag.PutBoolean("AgeLocked", _ageLocked);
     }
 
     protected override void ReadAdditionalSaveData(CompoundTag tag)
@@ -93,11 +115,12 @@ public abstract class AgeableMob : PathfinderMob
         if (!CanBeABaby()) return;
         SetAge(tag.GetIntValue("Age"));
         _forcedAge = tag.GetIntValue("ForcedAge");
+        _ageLocked = tag.GetBooleanOr("AgeLocked", false);
     }
 }
 
 //AgeableMobGroupData shared baby/child data for a spawn group, maps to vanilla net.minecraft.world.entity.AgeableMob.AgeableMobGroupData
-public sealed class AgeableMobGroupData : SpawnGroupData
+public class AgeableMobGroupData : SpawnGroupData
 {
     public bool ShouldSpawnBaby { get; }
     public float ChildSpawnPercentage { get; }

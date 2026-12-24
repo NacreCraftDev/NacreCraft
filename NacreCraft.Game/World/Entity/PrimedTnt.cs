@@ -9,7 +9,7 @@ namespace NacreCraft.Game.World.Entity;
 //PrimedTnt primed TNT, maps to vanilla net.minecraft.world.entity.item.PrimedTnt
 //Tossed slightly on spawn, falls under gravity and blasts when the fuse runs out
 //The fuse only lives on the server; vanilla also syncs it for the client flashing, which is not wired up here
-public sealed class PrimedTnt : NacreCraft.Registry.Entity
+public sealed class PrimedTnt : NacreCraft.Registry.Entity, TraceableEntity
 {
     //DefaultFuseTime ticks from ignition to blast, maps to vanilla DEFAULT_FUSE_TIME
     public const int DefaultFuseTime = 80;
@@ -60,6 +60,9 @@ public sealed class PrimedTnt : NacreCraft.Registry.Entity
 
     //Owner the entity credited for the ignition, maps to vanilla getOwner
     public NacreCraft.Registry.Entity? Owner { get; set; }
+
+    //TraceableEntity.GetOwner exposes the igniting entity to execute on relations
+    NacreCraft.Registry.Entity? TraceableEntity.GetOwner() => Owner;
 
     //_lastTraceTick throttles the motion trace to one line per 20 ticks per TNT
     private int _lastTraceTick = int.MinValue;

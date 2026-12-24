@@ -14,6 +14,8 @@ public sealed class OminousBottleItem(string name) : Item, IItemBehaviour
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
+    public override int GetDefaultMaxStackSize() => 1;
+
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
         => InteractionResult.Consume;
 

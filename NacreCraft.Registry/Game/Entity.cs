@@ -256,7 +256,7 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
 
     //StartRiding puts this entity on the vehicle, maps to vanilla startRiding
     //NC has no passenger position sync yet, so only the relationship is tracked
-    public bool StartRiding(Entity vehicle, bool force = false, bool suppressEvents = false)
+    public virtual bool StartRiding(Entity vehicle, bool force = false, bool suppressEvents = false)
     {
         if (ReferenceEquals(_vehicle, vehicle)) return false;
         _vehicle?.RemovePassengerInternal(this);
@@ -266,7 +266,7 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     }
 
     //StopRiding leaves the current vehicle, maps to vanilla stopRiding
-    public void StopRiding()
+    public virtual void StopRiding()
     {
         var vehicle = _vehicle;
         _vehicle = null;
@@ -307,8 +307,91 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     //OnGround whether it is touching the ground, default false
     public bool OnGround { get; set; }
 
-    //IsOnFire whether it is on fire, maps to vanilla isOnFire
-    public bool IsOnFire { get; set; }
+    //IsFireImmune whether this entity's type is immune to fire, maps to vanilla Entity.fireImmune
+    public virtual bool IsFireImmune => Type?.FireImmune ?? false;
+
+    //IsOnFire whether it is on fire, maps to vanilla isOnFire; fire-immune entities never report burning
+    private bool _isOnFire;
+    public bool IsOnFire
+    {
+        get => !IsFireImmune && _isOnFire;
+        set => _isOnFire = value;
+    }
+
+    //NoGravity whether gravity is skipped for this entity, maps to vanilla isNoGravity/setNoGravity
+    public bool NoGravity { get; set; }
+
+    //Silent whether sounds from this entity are suppressed, maps to vanilla isSilent/setSilent
+    public bool Silent { get; set; }
+
+    //Glowing whether the entity has the glowing outline tag, maps to vanilla hasGlowingTag/setGlowingTag
+    public bool Glowing { get; set; }
+
+    //Invulnerable whether damage is ignored, maps to vanilla isInvulnerable/setInvulnerable
+    public bool Invulnerable { get; set; }
+
+    private bool _invisible;
+
+    //IsInvisible whether the entity is hidden from renderers and targeting, maps to vanilla isInvisible
+    //ArmorStand and ItemFrame carry their own persisted invisible flag; the base stores the shared state
+    public virtual bool IsInvisible
+    {
+        get => _invisible;
+        set => _invisible = value;
+    }
+
+    //SetInvisible sets the visibility flag, maps to vanilla setInvisible
+    public virtual void SetInvisible(bool invisible) => IsInvisible = invisible;
+
+    //IsEffectiveAi whether server-side AI may drive this entity, maps to vanilla isEffectiveAi
+    public virtual bool IsEffectiveAi() => true;
+
+    //HandleEntityEvent reacts to a broadcast entity event, maps to vanilla handleEntityEvent
+    public virtual void HandleEntityEvent(byte id) { }
+
+    //Get reads an implicit entity component, maps to vanilla Entity.get(DataComponentType)
+    //The base entity carries no components; Mannequin and similar entities override for their implicit components
+    public virtual T? Get<T>(DataComponentType<T> type) where T : class => null;
+
+    //ApplyImplicitComponents applies item components onto a freshly created entity, maps to vanilla Entity.applyImplicitComponents
+    public virtual void ApplyImplicitComponents(DataComponentGetter components) { }
+
+    //GetLightProbePosition eye position used for light probing, maps to vanilla Entity.getLightProbePosition
+    public virtual Vec3 GetLightProbePosition(float partialTickTime) => GetEyePosition();
+
+    //ShouldRenderAtSqrDistance whether the entity renders at the given squared distance, maps to vanilla shouldRenderAtSqrDistance
+    public virtual bool ShouldRenderAtSqrDistance(double distance) => true;
+
+    //GetViewScale render scale factor used by render distance calculations, maps to vanilla Entity.getViewScale
+    public virtual float GetViewScale() => 1f;
+
+    //GetAddEntityData extra data field carried by the add entity packet, maps to vanilla Entity's getAddEntityPacket data argument
+    public virtual int GetAddEntityData() => 0;
+
+    //RecreateFromPacketData applies the add entity packet data back onto the entity, maps to vanilla recreateFromPacket
+    public virtual void RecreateFromPacketData(int data) { }
+
+    //HurtMarked whether a damage pulse should be sent to clients, maps to vanilla hurtMarked
+    public bool HurtMarked { get; protected set; }
+
+    //MarkHurt marks the entity for a hurt pulse, maps to vanilla markHurt
+    public virtual void MarkHurt() => HurtMarked = true;
+
+    public bool IsNoGravity() => NoGravity;
+
+    public void SetNoGravity(bool noGravity) => NoGravity = noGravity;
+
+    public bool IsSilent() => Silent;
+
+    public void SetSilent(bool silent) => Silent = silent;
+
+    public bool HasGlowingTag() => Glowing;
+
+    public void SetGlowingTag(bool glowing) => Glowing = glowing;
+
+    public bool IsInvulnerable() => Invulnerable;
+
+    public void SetInvulnerable(bool invulnerable) => Invulnerable = invulnerable;
 
     //IsInPowderSnow whether the entity is inside powder snow, maps to vanilla isInPowderSnow
     public bool IsInPowderSnow { get; set; }
@@ -333,7 +416,13 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     public virtual void ClearFire() => IsOnFire = false;
 
     //LavaIgnite sets the entity on fire from lava, maps to vanilla lavaIgnite
-    public virtual void LavaIgnite() => IsOnFire = true;
+    public virtual void LavaIgnite()
+    {
+        if (!IsFireImmune) IsOnFire = true;
+    }
+
+    //GetFluidJumpThreshold minimum fluid depth before a jump request becomes a swim stroke, maps to vanilla Entity.getFluidJumpThreshold
+    public virtual double GetFluidJumpThreshold() => EyeHeight < 0.4 ? 0.0 : 0.4;
 
     //IsCrouching whether it is sneaking, maps to vanilla isCrouching
     public bool IsCrouching { get; set; }
@@ -353,6 +442,9 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
 
     //TickCount ticks the entity has lived, maps to vanilla tickCount; dropped items use it to decide merge frequency and despawn
     public int TickCount { get; private set; }
+
+    //SetTickCount restores the persisted age of an entity, maps to vanilla reading the Age field into tickCount
+    protected void SetTickCount(int tickCount) => TickCount = tickCount;
 
     //PreviousPos position before this tick, maps to vanilla xo/yo/zo, used to tell whether a block cell was crossed this tick
     public Vec3 PreviousPos { get; private set; } = Vec3.Zero;
@@ -404,11 +496,20 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     //Push adds an impulse to the velocity, maps to vanilla push
     public virtual void Push(Vec3 impulse) => Velocity = Velocity.Add(impulse);
 
+    //Push overload by components, maps to vanilla push(double, double, double)
+    public void Push(double xa, double ya, double za) => Push(new Vec3(xa, ya, za));
+
     //CanBeHitByProjectile whether projectiles may hit this entity, maps to vanilla canBeHitByProjectile
     public virtual bool CanBeHitByProjectile => true;
 
     //IsPickable whether the entity can be targeted by attacks/interactions, maps to vanilla isPickable
     public virtual bool IsPickable => false;
+
+    //CanControlVehicle whether this entity may steer a vehicle it rides, maps to vanilla Entity.canControlVehicle
+    public virtual bool CanControlVehicle()
+        => Type is not { } type
+           || BuiltInRegistries.ENTITY_TYPE.Get(EntityTypeTags.NON_CONTROLLING_RIDER)?.Contains(
+               BuiltInRegistries.ENTITY_TYPE.WrapAsHolder(type)) != true;
 
     //IsIgnoringBlockTriggers whether stepping on blocks does not trigger them, maps to vanilla isIgnoringBlockTriggers
     public virtual bool IsIgnoringBlockTriggers => false;
@@ -442,7 +543,7 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
 
     //EyeHeight height of the eyes above the feet, maps to vanilla EntityDimensions.eyeHeight, which defaults to 0.85 of the height
     //Subclasses whose dimensions declare a different value override it
-    public virtual double EyeHeight => Height * 0.85;
+    public virtual double EyeHeight => Type?.EyeHeight ?? Height * 0.85;
 
     //GetEyePosition eye position, sampled as the ray origin when working out how much of the blast the entity can see
     //Maps to vanilla getEyePosition, which sits at the eye height above the feet
@@ -517,6 +618,10 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
         if (_tags.Count > 0) tag.Put(TagsTag, StringList(_tags));
         if (CustomName is not null) tag.PutString("CustomName", CustomName);
         if (CustomNameVisible) tag.PutBoolean("CustomNameVisible", true);
+        if (NoGravity) tag.PutBoolean("NoGravity", true);
+        if (Silent) tag.PutBoolean("Silent", true);
+        if (Glowing) tag.PutBoolean("Glowing", true);
+        if (Invulnerable) tag.PutBoolean("Invulnerable", true);
         AddAdditionalSaveData(tag);
     }
 
@@ -541,6 +646,10 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
                 if (tagList.GetString(i) is { } entry) _tags.Add(entry.Value);
         SetCustomName(tag.GetString("CustomName")?.Value);
         CustomNameVisible = tag.GetBooleanOr("CustomNameVisible", false);
+        NoGravity = tag.GetBooleanOr("NoGravity", false);
+        Silent = tag.GetBooleanOr("Silent", false);
+        Glowing = tag.GetBooleanOr("Glowing", false);
+        Invulnerable = tag.GetBooleanOr("Invulnerable", false);
         ReadAdditionalSaveData(tag);
     }
 
@@ -647,6 +756,9 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     //It only sets a flag instead of removing immediately, to avoid mutating collections during entity tick iteration; EntityManager removes them at the end of the tick
     public void Discard() => IsRemoved = true;
 
+    //Remove removes the entity with a reason, maps to vanilla Entity.remove
+    public virtual void Remove(RemovalReason reason) => ((EntityAccess)this).SetRemoved(reason);
+
     //SetPos sets Pos and angles together, aligning with vanilla moveTo/moveTo
     public void SetPos(Vec3 pos, float yRot, float xRot)
     {
@@ -658,11 +770,21 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     }
 
     //SetPos sets only the position, maps to the vanilla setPos(double, double, double)
-    public void SetPos(double x, double y, double z)
+    public virtual void SetPos(double x, double y, double z)
     {
         Pos = new Vec3(x, y, z);
         _levelCallback?.OnMove();
     }
+
+    //SetRot sets yaw and pitch together, maps to vanilla Entity.setRot
+    public virtual void SetRot(float yRot, float xRot)
+    {
+        YRot = yRot;
+        XRot = xRot;
+    }
+
+    //GetTeamColor the team color override used by display entities, maps to vanilla Entity.getTeamColor
+    public virtual int GetTeamColor() => 0;
 
     //SetPos sets only the position, maps to the vanilla setPos(Vec3)
     public void SetPos(Vec3 pos) => SetPos(pos.X, pos.Y, pos.Z);
@@ -693,11 +815,11 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     }
 
     //ApplyDefaultPhysics default physics: gravity reduces vertical speed, horizontal speed decays by drag, then position advances by velocity
-    protected void ApplyDefaultPhysics()
+    protected virtual void ApplyDefaultPhysics()
     {
         Velocity = new Vec3(
             Velocity.X * HorizontalDrag,
-            (Velocity.Y - DefaultGravity) * VerticalDrag,
+            (Velocity.Y - (NoGravity ? 0.0 : DefaultGravity)) * VerticalDrag,
             Velocity.Z * HorizontalDrag);
         Move(Velocity);
     }
@@ -752,7 +874,7 @@ public abstract class Entity : ITrackedEntity, SyncedDataHolder, EntityAccess
     //Move advances position by the delta, maps to vanilla Entity.move
     //Collision follows vanilla collideBoundingBox, taking collision shapes in the swept region of the whole movement then clipping axis by axis
     //Blocked axes get their velocity zeroed while the others keep theirs; standing is set only when blocked downward, matching vanilla restituteMovementAfterCollisions with default restitution 0
-    public void Move(Vec3 delta)
+    public virtual void Move(Vec3 delta)
     {
         if (NoPhysics)
         {

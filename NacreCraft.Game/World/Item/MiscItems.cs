@@ -1,5 +1,6 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World;
+using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Network.Chat;
@@ -16,6 +17,8 @@ public sealed class ShieldItem(string name) : Item, IItemBehaviour
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
+    public override int GetDefaultMaxStackSize() => 1;
+
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
         => InteractionResult.Consume;
 
@@ -24,6 +27,14 @@ public sealed class ShieldItem(string name) : Item, IItemBehaviour
     public ItemUseAnimation GetUseAnimation(ItemStack stack) => ItemUseAnimation.Block;
 
     public ItemStack FinishUsing(ServerLevel level, Player player, ItemStack stack) => stack;
+
+    public ChatComponent GetName(ItemStack stack)
+    {
+        if (stack.Get<object>(DataComponents.BASE_COLOR) is DyeColor baseColor)
+            return ChatComponent.Translatable(DescriptionId + "." + baseColor.Name);
+        if (stack.Get<object>(DataComponents.CUSTOM_NAME) is ChatComponent custom) return custom;
+        return ChatComponent.Translatable(DescriptionId);
+    }
 }
 
 //NameTagItem a name tag, maps to vanilla net.minecraft.world.item.NameTagItem
@@ -52,6 +63,8 @@ public sealed class SpyglassItem(string name) : Item, IItemBehaviour
 
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
+    public override int GetDefaultMaxStackSize() => 1;
+
     //Use starts the zoom action; the client-side zoom and sounds are not ported
     public InteractionResult Use(ServerLevel level, Player player, InteractionHand hand, ItemStack stack)
         => InteractionResult.Consume;
@@ -62,20 +75,37 @@ public sealed class SpyglassItem(string name) : Item, IItemBehaviour
 //ShearsItem shears, maps to vanilla net.minecraft.world.item.ShearsItem
 public sealed class ShearsItem(string name) : Item, IItemBehaviour
 {
+    private DataComponentMap? _components;
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    public override int GetDefaultMaxStackSize() => 1;
+    public override DataComponentMap Components
+        => _components ??= DataComponentMap.Builder().Set<object>(DataComponents.MAX_DAMAGE, 238).Build();
 
     //CreateToolProperties the cobweb/plant mining rules, maps to vanilla createToolProperties
     public static Tool CreateToolProperties() => new(Array.Empty<Tool.Rule>(), 1f, 1, true);
 
-    //Growing-plant trimming waits for GrowingPlantHeadBlock
+    //UseOn trims a growing plant head to its max-age state and damages the shears, maps to vanilla ShearsItem.useOn
     public InteractionResult UseOn(ServerLevel level, Player player, NacreCraft.Primitives.BlockPos pos,
-        NacreCraft.Primitives.Direction face, InteractionHand hand, ItemStack stack) => InteractionResult.Pass;
+        NacreCraft.Primitives.Direction face, InteractionHand hand, ItemStack stack)
+    {
+        if (level.GetBlockState(pos) is not { } state
+            || state.Owner is not GrowingPlantHeadBlock plant
+            || plant.IsMaxAge(state)) return InteractionResult.Pass;
+        level.PlaySound(SoundEvents.GrowingPlantCrop, SoundSource.Blocks, pos, 1f, 1f);
+        var next = plant.GetMaxAgeState(state);
+        level.SetBlock(pos, next, NacreCraft.Storage.Updates.BlockUpdateFlags.All);
+        level.GameEvent(player, GameEvent.BlockChange, pos);
+        ItemUtils.HurtAndBreak(stack, 1, player);
+        return InteractionResult.SuccessServer;
+    }
 }
 
 //InstrumentItem a goat horn, maps to vanilla net.minecraft.world.item.InstrumentItem
 public sealed class InstrumentItem(string name) : Item, IItemBehaviour
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
+
+    public override int GetDefaultMaxStackSize() => 1;
 
     //Create builds a stack carrying the instrument component, maps to vanilla create
     public static ItemStack Create(Item item, Holder<NacreCraft.Registry.Instrument> instrument)

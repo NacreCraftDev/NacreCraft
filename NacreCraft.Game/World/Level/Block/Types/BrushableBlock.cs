@@ -34,7 +34,7 @@ public class BrushableBlock : BaseEntityBlock, Fallable
     //CODEC block type codec carrying the revealed block and brush sounds, maps to vanilla BrushableBlock.CODEC
     public static readonly MapCodec<RegBlock> CODEC = BlockCodecs.Wrap(
         RecordCodecBuilder.Of4<BrushableBlock, RegBlock, SoundEvent, SoundEvent, BlockPropertiesUnit>(
-            BlockRefCodec.FieldOf("turns_into").ForGetter<BrushableBlock, RegBlock>(b => b._turnsInto),
+            BlockRefCodec.FieldOf("turns_into").ForGetter<BrushableBlock, RegBlock>(b => b.GetTurnsInto()),
             BlockCodecs.SoundEventCodec.FieldOf("brush_sound")
                 .ForGetter<BrushableBlock, SoundEvent>(b => b._brushSound),
             BlockCodecs.SoundEventCodec.FieldOf("brush_completed_sound")
@@ -44,7 +44,7 @@ public class BrushableBlock : BaseEntityBlock, Fallable
                 new BrushableBlock("brushable", turnsInto, brushSound, brushCompletedSound)));
 
     private readonly string _name;
-    private readonly NacreCraft.Registry.Block _turnsInto;
+    private readonly NacreCraft.Registry.Block? _turnsInto;
     private readonly SoundEvent _brushSound;
     private readonly SoundEvent _brushCompletedSound;
 
@@ -52,7 +52,7 @@ public class BrushableBlock : BaseEntityBlock, Fallable
     {
         _name = name;
         var gravel = name == "suspicious_gravel";
-        _turnsInto = Blocks.GetBlock(gravel ? "gravel" : "sand");
+        _turnsInto = null;
         //Vanilla Blocks.java passes the same brushing sound for both brush and completion
         _brushSound = new SoundEvent(Identifier.WithDefaultNamespace(gravel
             ? "item.brush.brushing.gravel"
@@ -92,7 +92,8 @@ public class BrushableBlock : BaseEntityBlock, Fallable
         NacreCraft.Registry.Enums.PushReaction.destroy;
 
     //GetTurnsInto the block revealed after brushing completes, maps to vanilla getTurnsInto
-    public NacreCraft.Registry.Block GetTurnsInto() => _turnsInto;
+    public NacreCraft.Registry.Block GetTurnsInto()
+        => _turnsInto ?? Blocks.GetBlock(_name == "suspicious_gravel" ? "gravel" : "sand");
 
     //GetBrushSound sound played while brushing, maps to vanilla getBrushSound
     public SoundEvent GetBrushSound() => _brushSound;
@@ -100,8 +101,8 @@ public class BrushableBlock : BaseEntityBlock, Fallable
     //GetBrushCompletedSound sound played when brushing completes, maps to vanilla getBrushCompletedSound
     public SoundEvent GetBrushCompletedSound() => _brushCompletedSound;
 
-    //NewBlockEntity NC has no BrushableBlockEntity yet; hidden item storage and brushing state reset are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the block entity holding the hidden item and brushing state, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new BrushableBlockEntity(pos);
 
     //OnPlace schedules the falling support check, maps to vanilla onPlace
     public override void OnPlace(ServerLevel level, BlockPos pos, BlockState state, BlockState oldState,
@@ -119,6 +120,7 @@ public class BrushableBlock : BaseEntityBlock, Fallable
     //Tick checks whether the block should fall and turns into a falling block entity, maps to vanilla tick
     public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
     {
+        if (level.GetBlockEntity<BrushableBlockEntity>(pos) is { } blockEntity) blockEntity.CheckReset(level);
         if (pos.Y < level.MinBuildHeight) return;
         var below = level.GetBlockState(pos.Offset(Direction.Down)) ?? Blocks.AIR.DefaultBlockState;
         if (!IsFree(below)) return;

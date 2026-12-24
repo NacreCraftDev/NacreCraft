@@ -4,26 +4,22 @@ namespace NacreCraft.Game.World.Inventory;
 
 //SlotRanges maps slot names to slot indices, maps to vanilla net.minecraft.world.inventory.SlotRanges
 //Names and values are copied from vanilla's initialization order, the command slot parsing and completion both read this table
-//This project only has the player inventory, 0..40 are actually writable; names like ender chest / riding / mob inventory are kept as-is
-//So that parsing and completion match vanilla; whether they resolve to an entity is decided by SlotAccess
+//Player slot ranges resolve through Player.GetSlot, with inventory, ender chest, crafting grid and cursor slots backed by the player
 public static class SlotRanges
 {
     //MainHand main hand, vanilla EquipmentSlot.MAINHAND.getIndex(98) = 98 + 0
     public const int MainHand = 98;
-    //OffHand offhand, vanilla EquipmentSlot.OFFHAND.getIndex(98) = 98 + 5
-    //Note it shares a value with Chest, as in vanilla; reverse lookup hits OFFHAND first per EquipmentSlot declaration order
-    public const int OffHand = 103;
-    //Feet/Legs armor, vanilla EquipmentSlot.FEET/LEGS.getIndex(100) = 100 + 1/2
-    public const int Feet = 101;
-    public const int Legs = 102;
-    //Chest chestplate, vanilla EquipmentSlot.CHEST.getIndex(100) = 100 + 3, same value as offhand
-    public const int Chest = 103;
-    //Head helmet, vanilla EquipmentSlot.HEAD.getIndex(100) = 100 + 4
-    public const int Head = 104;
-    //Body animal armor, vanilla EquipmentSlot.BODY.getIndex(105) = 105 + 6
-    public const int Body = 111;
-    //Saddle saddle, vanilla EquipmentSlot.SADDLE.getIndex(106) = 106 + 7
-    public const int Saddle = 113;
+    //OffHand offhand, vanilla EquipmentSlot.OFFHAND.getIndex(98) = 98 + 1
+    public const int OffHand = 99;
+    //Feet/Legs/Chest/Head humanoid armor, vanilla EquipmentSlot.*.getIndex(100) = 100 + 0/1/2/3
+    public const int Feet = 100;
+    public const int Legs = 101;
+    public const int Chest = 102;
+    public const int Head = 103;
+    //Body animal armor, vanilla EquipmentSlot.BODY.getIndex(105) = 105 + 0
+    public const int Body = 105;
+    //Saddle saddle, vanilla EquipmentSlot.SADDLE.getIndex(106) = 106 + 0
+    public const int Saddle = 106;
 
     private static readonly Dictionary<string, int[]> Ranges;
     private static readonly string[] SingleNames;
@@ -59,7 +55,6 @@ public static class SlotRanges
         Range("inventory.", 9, 27);
         Range("enderchest.", 200, 27);
         Range("mob.inventory.", 300, 8);
-        Range("horse.", 500, 15);
         Single("weapon", MainHand);
         Single("weapon.mainhand", MainHand);
         Single("weapon.offhand", OffHand);

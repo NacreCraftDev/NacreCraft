@@ -6,7 +6,7 @@ using MemoryModuleType = NacreCraft.Game.World.Entity.Ai.Memory.MemoryModuleType
 namespace NacreCraft.Game.World.Entity.Ai.Sensing;
 
 //BreezeAttackEntitySensor extends the living entity scan with the nearest attackable non-creative target
-//Maps to vanilla net.minecraft.world.entity.ai.sensing.BreezeAttackEntitySensor; Breeze species logic itself is P5
+//Maps to vanilla net.minecraft.world.entity.ai.sensing.BreezeAttackEntitySensor
 public sealed class BreezeAttackEntitySensor : NearestLivingEntitySensor<LivingEntity>
 {
     public override IReadOnlyCollection<MemoryModuleType> Requires()

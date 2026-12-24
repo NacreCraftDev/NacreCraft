@@ -1,3 +1,4 @@
+using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Crafting;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Inventory;
@@ -34,6 +35,9 @@ public abstract class AbstractCraftingMenu : RecipeBookMenu
     //ResultSlots result container with a single slot
     protected SimpleContainer ResultSlots { get; }
 
+    //Level level context for recipe matching that inspects saved data, set by the server when the menu opens
+    public ServerLevel? Level { get; set; }
+
     //BuildCraftingInput reads the crafting grid into recipe input, indices are row-major
     private CraftingInput BuildCraftingInput()
     {
@@ -47,7 +51,16 @@ public abstract class AbstractCraftingMenu : RecipeBookMenu
     public void UpdateCraftingResult()
     {
         var recipes = RecipeManager.Active;
-        ResultSlots.SetItem(0, recipes is null ? ItemStack.Empty : recipes.GetCraftingResult(BuildCraftingInput()));
+        ResultSlots.SetItem(0, recipes is null ? ItemStack.Empty : recipes.GetCraftingResult(BuildCraftingInput(), Level));
+    }
+
+    //OnCraftedPostProcess applies item post-processing such as map scaling/locking after a crafting result is taken
+    public void OnCraftedPostProcess(ServerPlayer? player, ItemStack stack)
+    {
+        if (stack.IsEmpty() || stack.GetItem() is not MapItem map) return;
+        var level = player?.Level as ServerLevel ?? Level;
+        if (level is null) return;
+        map.OnCraftedPostProcess(stack, level);
     }
 
     //OnCraftingTaken consumes ingredients from the crafting grid and recomputes after the result is taken, maps to vanilla ResultSlot.onTake

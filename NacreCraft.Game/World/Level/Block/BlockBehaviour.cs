@@ -148,20 +148,33 @@ public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBe
     public virtual void SetPlacedBy(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) { }
 
     //GetDrops drops on break, defaults to the block's own block item, maps to vanilla blocks without a special loot table
-    //Differences like grass dropping dirt or stone dropping cobblestone are handled by overriding this per block later
-    public virtual IEnumerable<ItemStack> GetDrops(ServerLevel level, ServerPlayer? player, BlockPos pos, BlockState state)
+    //The tool-less overload keeps existing callers and delegates to the context-aware overload
+    public virtual IEnumerable<ItemStack> GetDrops(ServerLevel level, NacreCraft.Registry.Entity? breaker, BlockPos pos,
+        BlockState state)
+        => GetDrops(level, breaker, pos, state, null, ItemStack.Empty);
+
+    //GetDrops with the full block loot context (block entity, tool and breaker), maps to vanilla BlockBehaviour.getDrops
+    //explosionRadius feeds the explosion_decay function when a blast with decay destroys the block
+    public virtual IEnumerable<ItemStack> GetDrops(ServerLevel level, NacreCraft.Registry.Entity? breaker, BlockPos pos,
+        BlockState state, BlockEntity? blockEntity, ItemStack tool, float? explosionRadius = null)
     {
         //A block's loot table sits at blocks/<id> in its own namespace; a block without one drops its own block item
         var table = NacreCraft.Game.World.Loot.LootTables.Active.Get(
             Identifier.FromNamespaceAndPath(Id.Namespace, $"blocks/{Id.Path}"));
         if (table is not null)
         {
-            var parameters = new NacreCraft.Game.World.Loot.LootParams.Builder(level)
+            var builder = new NacreCraft.Game.World.Loot.LootParams.Builder(level)
                 .WithParameter(NacreCraft.Game.World.Loot.LootContextParams.Origin,
                     new Vec3(pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5))
-                .WithParameter(NacreCraft.Game.World.Loot.LootContextParams.Tool, ItemStack.Empty)
-                .WithParameter(NacreCraft.Game.World.Loot.LootContextParams.BlockState, state)
-                .Create(NacreCraft.Game.World.Loot.LootContextParamSets.Block);
+                .WithParameter(NacreCraft.Game.World.Loot.LootContextParams.Tool, tool ?? ItemStack.Empty)
+                .WithParameter(NacreCraft.Game.World.Loot.LootContextParams.BlockState, state);
+            if (blockEntity is not null)
+                builder.WithOptionalParameter(NacreCraft.Game.World.Loot.LootContextParams.BlockEntity, blockEntity);
+            if (breaker is not null)
+                builder.WithOptionalParameter(NacreCraft.Game.World.Loot.LootContextParams.ThisEntity, breaker);
+            if (explosionRadius is { } radius)
+                builder.WithParameter(NacreCraft.Game.World.Loot.LootContextParams.ExplosionRadius, radius);
+            var parameters = builder.Create(NacreCraft.Game.World.Loot.LootContextParamSets.Block);
             return table.GetRandomItems(parameters);
         }
         //The namespace segment Items clashes with the registry class, it must be fully qualified or it resolves to the namespace
@@ -428,7 +441,12 @@ public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBe
         if (state.Owner.IsAir || explosion.Interaction == BlockInteraction.TriggerBlock) return;
         if (DropFromExplosion(explosion))
         {
-            foreach (var drop in GetDrops(level, null, pos, state)) onHit(drop, pos);
+            var blockEntity = HasBlockEntity ? level.GetBlockEntity<BlockEntity>(pos) : null;
+            var explosionRadius = explosion.Interaction == BlockInteraction.DestroyWithDecay
+                ? explosion.Radius
+                : (float?)null;
+            foreach (var drop in GetDrops(level, explosion.DirectSourceEntity, pos, state, blockEntity,
+                         ItemStack.Empty, explosionRadius)) onHit(drop, pos);
         }
         level.SetBlock(pos, Blocks.AIR.DefaultBlockState, BlockUpdateFlags.All);
         WasExploded(level, pos, explosion);

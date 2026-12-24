@@ -71,8 +71,6 @@ public class Strider : AnimalBase, ItemSteerable
     public override bool IsInLava
         => Level is ServerLevel level && level.GetFluidState(BlockPosition()).IsLava;
 
-    public bool IsSaddled() => GetItemBySlot(EquipmentSlot.SADDLE).Is(ItemTags.Saddles);
-
     public override bool IsFood(ItemStack stack) => stack.Is(ItemTags.StriderFood);
 
     public override AgeableMob? GetBreedOffspring(ServerLevel level, AgeableMob partner)
@@ -88,6 +86,18 @@ public class Strider : AnimalBase, ItemSteerable
         }
         var result = base.MobInteract(player, hand);
         return result.ConsumesAction ? result : InteractionResult.Pass;
+    }
+
+    //GetControllingPassenger a saddled strider is steered by a player holding a warped fungus on a stick, maps to vanilla Strider.getControllingPassenger
+    public override LivingEntity? GetControllingPassenger()
+    {
+        if (IsSaddled() && GetFirstPassenger() is Player player)
+        {
+            var fungus = BuiltInRegistries.ITEM.GetValue(
+                Identifier.WithDefaultNamespace("warped_fungus_on_a_stick"));
+            if (fungus is not null && player.IsHolding(fungus)) return player;
+        }
+        return base.GetControllingPassenger();
     }
 
     public override void OnSyncedDataUpdated<T>(EntityDataAccessor<T> accessor)

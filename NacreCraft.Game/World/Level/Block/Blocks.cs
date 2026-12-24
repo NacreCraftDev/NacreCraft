@@ -1,9 +1,15 @@
 using System.Diagnostics;
 using NacreCraft.Game.Core.Cauldron;
 using NacreCraft.Logging;
+using NacreCraft.Game.World.Level.Material;
+using NacreCraft.Game.World.Phys.Collision;
+using NacreCraft.Primitives;
+using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
+using NacreCraft.Storage;
 using NacreCraft.Storage.Paletted;
+using NacreCraft.Util.Random;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -34,6 +40,12 @@ public static partial class Blocks
         public override bool IsAir => true;
         //Air does not take part in collisions
         public override bool HasCollision => false;
+        public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
+            => Shapes.Empty();
+        public override VoxelShape GetCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) => Shapes.Empty();
+        public override VoxelShape GetOcclusionShape(BlockState state, BlockGetter level, BlockPos pos)
+            => Shapes.Empty();
     }
 
     //StoneBlock stone block, a basic building material
@@ -43,6 +55,7 @@ public static partial class Blocks
         //Vanilla stone hardness 1.5 needs a pickaxe, 150 ticks bare-handed
         public override float DestroySpeed => 1.5f;
         public override bool RequiresCorrectToolForDrops => true;
+        public override NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.Stone;
     }
 
     //DirtBlock dirt block
@@ -51,16 +64,62 @@ public static partial class Blocks
         public override Identifier Id => Identifier.WithDefaultNamespace("dirt");
         //Vanilla dirt hardness 0.5, mineable bare-handed in 15 ticks
         public override float DestroySpeed => 0.5f;
+        public override NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.Dirt;
     }
 
-    //GrassBlock grass block, the snowy property takes 2 state slots matching vanilla
-    public sealed class GrassBlock : BlockBehaviour
+    //GrassBlock grass block, spreads over dirt and supports bone meal, maps to vanilla GrassBlock
+    public sealed class GrassBlock : SpreadingSnowyBlock, BonemealableBlock
     {
+        public GrassBlock() : base("grass_block", "dirt")
+        {
+        }
+
         public override Identifier Id => Identifier.WithDefaultNamespace("grass_block");
         //Vanilla grass hardness 0.6, drops dirt
         public override float DestroySpeed => 0.6f;
-        public override IDictionary<string, PropertyBase> Properties
-            => new Dictionary<string, PropertyBase> { ["snowy"] = new BooleanProperty("snowy") };
+        public override NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.Grass;
+
+        public bool IsValidBonemealTarget(ServerLevel level, BlockPos pos, BlockState state)
+            => level.GetBlockState(pos.Offset(Direction.Up)) is { IsAir: true }
+                && pos.Y + 1 < level.MaxBuildHeight;
+
+        public bool IsBonemealSuccess(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) => true;
+
+        public void PerformBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state)
+        {
+            var above = pos.Offset(Direction.Up);
+            var grassState = Blocks.SHORT_GRASS.DefaultBlockState;
+            for (var attempt = 0; attempt < 128; attempt++)
+            {
+                var testPos = above;
+                var steps = 0;
+                while (steps < attempt / 16)
+                {
+                    testPos = testPos.Offset(random.NextInt(3) - 1,
+                        (random.NextInt(3) - 1) * random.NextInt(3) / 2,
+                        random.NextInt(3) - 1);
+                    var belowPos = testPos.Offset(Direction.Down);
+                    var belowState = level.GetBlockState(belowPos);
+                    var testState = level.GetBlockState(testPos);
+                    var collisionGetter = level as BlockGetter ?? EmptyBlockGetter.Instance;
+                    if (belowState is not { } belowBlock || belowBlock.Owner is not GrassBlock
+                        || testState is not { } current
+                        || current.Owner is not BlockBehaviour currentBehaviour
+                        || currentBehaviour.IsCollisionShapeFullBlock(current, collisionGetter, testPos))
+                        break;
+                    steps++;
+                }
+                if (steps < attempt / 16) continue;
+                if (level.GetBlockState(testPos) is not { } targetState) continue;
+                if (targetState.IsAir && testPos.Y < level.MaxBuildHeight)
+                {
+                    if (grassState.Owner is BlockBehaviour behaviour && behaviour.CanSurvive(level, testPos, grassState))
+                        level.SetBlock(testPos, grassState, 3);
+                }
+            }
+        }
+
+        public BonemealableBlock.Type GetType() => BonemealableBlock.Type.NeighborSpreader;
     }
 
     //WaterBlock water block, level 0-15, 16 states total, 0 is the source
@@ -70,6 +129,7 @@ public static partial class Blocks
         public WaterBlock() : base(Material.Fluids.Water) { }
 
         public override Identifier Id => Identifier.WithDefaultNamespace("water");
+        public override NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.Water;
         //Water does not occlude light and the occlusion shape is empty, but sky light still does not pass through, attenuation is 1 per block
         public override bool CanOcclude => false;
         //Water can be replaced by block placement, matching the vanilla fluid canBeReplaced semantics
@@ -84,6 +144,7 @@ public static partial class Blocks
         public LavaBlock() : base(Material.Fluids.Lava) { }
 
         public override Identifier Id => Identifier.WithDefaultNamespace("lava");
+        public override NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.Fire;
         public override int LightEmission => 15;
         //Lava does not occlude light, attenuating 1 per block like water
         public override bool CanOcclude => false;
@@ -95,6 +156,7 @@ public static partial class Blocks
     public sealed class BedrockBlock : BlockBehaviour
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("bedrock");
+        public override NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.Stone;
         public override float DestroySpeed => -1f;
         public override bool RequiresCorrectToolForDrops => true;
     }
@@ -182,6 +244,12 @@ public static partial class Blocks
     //PowderSnowCauldron powder snow layered cauldron, maps to vanilla Blocks.POWDER_SNOW_CAULDRON
     public static BlockBehaviour PowderSnowCauldron => Lookup("powder_snow_cauldron");
 
+    //TRIAL_SPAWNER trial spawner block, maps to vanilla Blocks.TRIAL_SPAWNER
+    public static TrialSpawnerBlock TRIAL_SPAWNER => (TrialSpawnerBlock)Lookup("trial_spawner");
+
+    //VAULT vault block, maps to vanilla Blocks.VAULT
+    public static VaultBlock VAULT => (VaultBlock)Lookup("vault");
+
     //Lookup returns a registered block by registry name, falls back to air before the block table has bootstrapped
     private static BlockBehaviour Lookup(string path)
         => BuiltInRegistries.BLOCK.GetValue(Identifier.WithDefaultNamespace(path)) as BlockBehaviour ?? AIR;
@@ -203,8 +271,13 @@ public static partial class Blocks
     //Bootstrap registers all blocks in vanilla order
     //Both the order and each block's state count align with vanilla 26.2, the client decodes the palette with the same global BlockState ids
     //The implemented ones use real classes, the rest become placeholder blocks from the embedded block table, see BlockTable
+    private static bool _bootstrapped;
+
     public static void Bootstrap()
     {
+        //Repeated calls are idempotent so callers such as Items.Bootstrap can ensure blocks exist regardless of startup order
+        if (_bootstrapped) return;
+        _bootstrapped = true;
         var real = new Dictionary<string, BlockBehaviour>(StringComparer.Ordinal)
         {
             ["air"] = AIR,

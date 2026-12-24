@@ -1,4 +1,6 @@
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.GameEvents.Vibrations;
+using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -298,11 +300,13 @@ public static partial class Blocks
 
     //SculkShriekerBlock sculk shrieker, maps to vanilla net.minecraft.world.level.block.SculkShriekerBlock
     //It hears vibrations and screams, which is the path to summoning a warden; the scream runs for SHRIEKING_TICKS
-    //The step-on trigger is not wired up: this port's entity-inside hook carries no entity, so only the vibration path fires
-    public sealed class SculkShriekerBlock : BlockBehaviour
+    //Step-on triggering, waterlogging, collision and light occlusion match vanilla
+    public sealed class SculkShriekerBlock : BlockBehaviour, SimpleWaterloggedBlock
     {
         //ShriekingTicks how long the scream holds, maps to vanilla SHRIEKING_TICKS
         public const int ShriekingTicks = 90;
+
+        private static readonly VoxelShape ShapeCollision = NacreCraft.Registry.Block.Column(16.0, 0.0, 8.0);
 
         public override Identifier Id => Identifier.WithDefaultNamespace("sculk_shrieker");
 
@@ -313,16 +317,57 @@ public static partial class Blocks
             ["waterlogged"] = BlockStateProperties.Waterlogged,
         };
 
+        protected override BlockState CreateDefaultState()
+            => base.CreateDefaultState()
+                .SetValue(BlockStateProperties.Shrieking, false)
+                .SetValue(BlockStateProperties.CanSummon, false)
+                .SetValue(BlockStateProperties.Waterlogged, false);
+
         //CreateBlockEntity the shrieker carries a vibration system, maps to vanilla newBlockEntity
         public override BlockEntity? CreateBlockEntity(BlockPos pos, BlockState state)
             => new SculkShriekerBlockEntity(pos);
+
+        //StepOn a player stepping on the shrieker triggers a shriek, maps to vanilla stepOn
+        public override void StepOn(ServerLevel level, BlockPos pos, BlockState state, NacreCraft.Registry.Entity entity)
+        {
+            if (entity is Player && level.GetBlockEntity<SculkShriekerBlockEntity>(pos) is { } shrieker)
+                shrieker.TryShriek(level, entity);
+            base.StepOn(level, pos, state, entity);
+        }
 
         //Tick ends the scream and lets the block answer, maps to vanilla tick
         public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
         {
             if (!state.GetValue(BlockStateProperties.Shrieking)) return;
-            level.SetBlock(pos, state.SetValue(BlockStateProperties.Shrieking, false));
+            level.SetBlock(pos, state.SetValue(BlockStateProperties.Shrieking, false), 3);
             if (level.GetBlockEntity<SculkShriekerBlockEntity>(pos) is { } shrieker) shrieker.TryRespond(level);
         }
+
+        public override VoxelShape GetCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+            CollisionContext context) => ShapeCollision;
+
+        public override VoxelShape GetOcclusionShape(BlockState state, BlockGetter level, BlockPos pos)
+            => ShapeCollision;
+
+        public override bool UseShapeForLightOcclusion => true;
+
+        public override bool HasFluidState => true;
+
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing)
+            => DefaultBlockState.SetValue(BlockStateProperties.Waterlogged, level.GetFluidState(pos).IsWater);
+
+        public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
+            Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
+        {
+            if (state.GetValue(BlockStateProperties.Waterlogged))
+                level.ScheduleTick(pos, Fluids.Water, Fluids.Water.GetTickDelay(level));
+            return base.UpdateShape(level, pos, state, directionToNeighbour, neighbourPos, neighbourState);
+        }
+
+        public override FluidState GetFluidState(BlockState state)
+            => state.GetValue(BlockStateProperties.Waterlogged)
+                ? Fluids.Water.GetSourceState(false)
+                : base.GetFluidState(state);
     }
 }

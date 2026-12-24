@@ -1,7 +1,9 @@
+using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Loot;
 using NacreCraft.Nbt;
+using NacreCraft.Network;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
 
@@ -17,6 +19,15 @@ public class MushroomCow : AbstractCow, Shearable
         Red,
         Brown,
     }
+
+    //VariantCodec persistence codec encoding the variant by its lowercase name, maps to vanilla Variant.CODEC
+    public static readonly Codec<Variant> VariantCodec = new StringEnumCodec<Variant>(
+        (Variant.Red, "red"), (Variant.Brown, "brown"));
+
+    //VariantStreamCodec network codec by variant id, maps to vanilla Variant.STREAM_CODEC
+    public static readonly StreamCodec<FriendlyByteBuf, Variant> VariantStreamCodec =
+        ByteBufCodecs.IdMapper(id => id == 1 ? Variant.Brown : Variant.Red,
+            variant => variant == Variant.Brown ? 1 : 0);
 
     private const int MutateChance = 1024;
 

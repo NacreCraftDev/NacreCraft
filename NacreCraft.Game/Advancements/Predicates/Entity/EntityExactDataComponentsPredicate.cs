@@ -5,7 +5,6 @@ using NacreCraft.Primitives;
 namespace NacreCraft.Game.Advancements.Predicates.Entity;
 
 //EntityExactDataComponentsPredicate exact entity components predicate, maps to vanilla net.minecraft.advancements.predicates.entity.EntityExactDataComponentsPredicate
-//Vanilla tests the entity's component set; Registry.Entity does not expose components yet, so a non-empty expectation never matches
 public sealed record EntityExactDataComponentsPredicate(DataComponentExactPredicate Predicate) : EntitySubPredicate
 {
     public static readonly Codec<EntityExactDataComponentsPredicate> Codec =
@@ -15,5 +14,5 @@ public sealed record EntityExactDataComponentsPredicate(DataComponentExactPredic
             value => value.Predicate);
 
     public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position)
-        => Predicate.AlwaysMatches;
+        => Predicate.AlwaysMatches || Predicate.Test(new EntityComponentView(entity));
 }

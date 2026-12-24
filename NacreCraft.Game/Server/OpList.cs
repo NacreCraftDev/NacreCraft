@@ -1,5 +1,7 @@
 ﻿using System.Text.Json;
 using NacreCraft.Network.Protocol.Login;
+using NacreCraft.Network.Protocol.Status;
+using NacreCraft.Registry;
 using NacreCraft.Logging;
 
 namespace NacreCraft.Game.Server;
@@ -22,20 +24,51 @@ public class OpList
     //Path the list file path
     public string Path => _path;
 
+    //File the list file path, maps to vanilla getFile
+    public string File => _path;
+
+    public string GetFile() => _path;
+
     //Count the number of list entries
     public int Count => _byName.Count;
+
+    //IsEmpty whether the list has no entries, maps to vanilla isEmpty
+    public bool IsEmpty => _byName.Count == 0;
 
     //Names a snapshot of list names, for diagnostics
     public IReadOnlyList<string> Names => _byName.Values.Select(e => e.Name).ToList();
 
+    //GetUserList the operator names, maps to vanilla getUserList
+    public string[] GetUserList() => _byName.Values.Select(e => e.Name).ToArray();
+
+    //GetEntries the operator records, maps to vanilla getEntries
+    public IReadOnlyList<OpEntry> GetEntries() => Entries;
+
+    //Get looks up one operator record by profile, maps to vanilla get
+    public OpEntry? Get(GameProfile profile) => Find(profile);
+
+    //Get looks up one operator record by name and id, maps to vanilla get
+    public OpEntry? Get(NameAndId user) => Find(ToProfile(user));
+
+    //Contains whether the profile is on the list, maps to vanilla contains
+    public bool Contains(GameProfile profile) => Find(profile) is not null;
+
+    public bool Contains(NameAndId user) => Find(ToProfile(user)) is not null;
+
     //GetPermissionLevel gets a player's permission level; 0 when not on the list, maps to vanilla getProfilePermissions
     public int GetPermissionLevel(GameProfile profile) => Find(profile)?.Level ?? 0;
+
+    public int GetPermissionLevel(NameAndId user) => GetPermissionLevel(ToProfile(user));
 
     //IsOp whether it is on the list
     public bool IsOp(GameProfile profile) => Find(profile) is not null;
 
+    public bool IsOp(NameAndId user) => IsOp(ToProfile(user));
+
     //CanBypassPlayerLimit whether the operator may join a full server, maps to vanilla OpList.canBypassPlayerLimit
     public bool CanBypassPlayerLimit(GameProfile profile) => Find(profile)?.BypassesPlayerLimit ?? false;
+
+    public bool CanBypassPlayerLimit(NameAndId user) => CanBypassPlayerLimit(ToProfile(user));
 
     //Entries a snapshot of the operator records, used by the management RPC
     public IReadOnlyList<OpEntry> Entries => _byName.Values.ToList();
@@ -50,6 +83,14 @@ public class OpList
 
     //Add writes or updates the list and persists it; returns whether an entry was added
     public bool Add(GameProfile profile, int level) => Add(profile, level, false);
+
+    //Add writes or updates the list with the given name and id, maps to vanilla add(ServerOpListEntry) style callers
+    public bool Add(NameAndId user, int level, bool bypassesPlayerLimit = false)
+        => Add(ToProfile(user), level, bypassesPlayerLimit);
+
+    //Add with the vanilla permission level enum, maps to vanilla ServerOpListEntry permissions
+    public bool Add(NameAndId user, PermissionLevel level, bool bypassesPlayerLimit = false)
+        => Add(ToProfile(user), (int)level, bypassesPlayerLimit);
 
     //Add with the bypass flag, maps to the vanilla op entry fields
     public bool Add(GameProfile profile, int level, bool bypassesPlayerLimit)
@@ -72,6 +113,16 @@ public class OpList
         return true;
     }
 
+    //Remove by name and id, maps to vanilla remove(NameAndId)
+    public bool Remove(NameAndId user) => Remove(ToProfile(user));
+
+    //Reload re-reads ops.json from disk, maps to vanilla load
+    public void Reload() => Load();
+
+    //ToProfile converts a NameAndId to the profile key used by the id and name indices
+    private static GameProfile ToProfile(NameAndId user)
+        => new(Guid.TryParse(user.Id, out var id) ? id : Guid.Empty, user.Name);
+
     //Find looks up by uuid then by name; the two indexes may point to the same player
     private OpEntry? Find(GameProfile profile)
     {
@@ -89,11 +140,11 @@ public class OpList
     }
 
     //Load reads the list; a missing file creates an empty list, and a parse failure is treated as an empty list without blocking startup
-    private void Load()
+    public void Load()
     {
         _byId.Clear();
         _byName.Clear();
-        if (!File.Exists(_path))
+        if (!System.IO.File.Exists(_path))
         {
             Log.Info($"ops.json does not exist, generating an empty list at {_path}");
             Save();
@@ -102,7 +153,7 @@ public class OpList
 
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(_path));
+            using var document = JsonDocument.Parse(System.IO.File.ReadAllText(_path));
             if (document.RootElement.ValueKind != JsonValueKind.Array)
             {
                 Log.Warning($"ops.json top level is not an array, treating it as empty {_path}");
@@ -138,7 +189,7 @@ public class OpList
     }
 
     //Save writes the list; a write failure only logs and does not affect running
-    private void Save()
+    public void Save()
     {
         try
         {
@@ -159,7 +210,7 @@ public class OpList
                 }
                 writer.WriteEndArray();
             }
-            File.WriteAllText(_path, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+            System.IO.File.WriteAllText(_path, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
         }
         catch (Exception e)
         {

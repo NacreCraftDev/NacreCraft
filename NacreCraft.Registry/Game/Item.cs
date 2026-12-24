@@ -30,6 +30,9 @@ public abstract class Item
     //Id the item's registry name, must be implemented by subclasses
     public abstract Identifier Id { get; }
 
+    //DescriptionId translation key of the item name, maps to vanilla getDescriptionId
+    public virtual string DescriptionId => "item." + Id.Namespace + "." + Id.Path;
+
     //CODEC references an item by registry name, maps to vanilla Item.CODEC
     public static readonly Codec<Holder<Item>> CODEC = new HolderRefCodec<Item>(BuiltInRegistries.ITEM);
 

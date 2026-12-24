@@ -23,6 +23,9 @@ public sealed class PotionContents : IEquatable<PotionContents>
     public static readonly StreamCodec<RegistryFriendlyByteBuf, PotionContents> StreamCodec =
         new PotionContentsStreamCodec();
 
+    //BasePotionColor fallback color when no visible effect contributes, maps to vanilla BASE_POTION_COLOR
+    public const int BasePotionColor = -13083194;
+
     //Empty empty potion contents, maps to vanilla EMPTY
     public static readonly PotionContents Empty = new(
         Optional<Holder<NacreCraft.Registry.Potion>>.Empty(), Optional<int>.Empty(),
@@ -59,6 +62,66 @@ public sealed class PotionContents : IEquatable<PotionContents>
 
     //HasEffects whether any effect would be applied
     public bool HasEffects => GetAllEffects().Count > 0;
+
+    //ForEachEffect visits every effect with the duration scaled, maps to vanilla forEachEffect
+    public void ForEachEffect(Action<MobEffectInstance> consumer, float durationScale)
+    {
+        foreach (var effect in GetAllEffects()) consumer(effect.WithScaledDuration(durationScale));
+    }
+
+    //WithPotion replaces the base potion, maps to vanilla withPotion
+    public PotionContents WithPotion(Holder<NacreCraft.Registry.Potion> potion)
+        => new(Optional<Holder<NacreCraft.Registry.Potion>>.Of(potion), CustomColor, CustomEffects, CustomName);
+
+    //WithEffectAdded appends a custom effect, maps to vanilla withEffectAdded
+    public PotionContents WithEffectAdded(MobEffectInstance effect)
+    {
+        var effects = new List<MobEffectInstance>(CustomEffects) { effect };
+        return new PotionContents(Potion, CustomColor, effects, CustomName);
+    }
+
+    //GetColor resolves the display color, maps to vanilla getColor
+    public int GetColor() => GetColorOr(BasePotionColor);
+
+    //GetColorOr resolves custom color or the weighted effect color, maps to vanilla getColorOr
+    public int GetColorOr(int defaultColor)
+        => CustomColor.IsPresent ? CustomColor.Get() : GetColorOptional(GetAllEffects()).OrElse(defaultColor);
+
+    //GetColorOptional weighted average color of visible effects, maps to vanilla getColorOptional
+    public static Optional<int> GetColorOptional(IReadOnlyList<MobEffectInstance> effects)
+    {
+        var red = 0;
+        var green = 0;
+        var blue = 0;
+        var totalWeight = 0;
+        foreach (var effect in effects)
+        {
+            if (!effect.IsVisible) continue;
+            if (effect.Effect.Value is not NacreCraft.Game.World.Effect.MobEffect mobEffect) continue;
+            var color = mobEffect.Color;
+            var amplifier = effect.Amplifier + 1;
+            red += amplifier * NacreCraft.Util.ARGB.Red(color);
+            green += amplifier * NacreCraft.Util.ARGB.Green(color);
+            blue += amplifier * NacreCraft.Util.ARGB.Blue(color);
+            totalWeight += amplifier;
+        }
+        if (totalWeight == 0) return Optional<int>.Empty();
+        return Optional<int>.Of(NacreCraft.Util.ARGB.Color(red / totalWeight, green / totalWeight, blue / totalWeight));
+    }
+
+    //ApplyToLivingEntity applies all effects to the living entity, maps to vanilla applyToLivingEntity
+    public void ApplyToLivingEntity(NacreCraft.Game.World.Entity.LivingEntity entity, float durationScale)
+    {
+        if (entity.Level is not NacreCraft.Storage.ServerLevel level) return;
+        var player = entity as NacreCraft.Game.World.Entity.Player;
+        ForEachEffect(effect =>
+        {
+            if (effect.Effect.Value is NacreCraft.Game.World.Effect.MobEffect mobEffect && mobEffect.IsInstantaneous)
+                mobEffect.ApplyInstantaneousEffect(level, player, player, entity, effect.Amplifier, 1.0);
+            else
+                entity.AddEffect(effect);
+        }, durationScale);
+    }
 
     //CreateItemStack builds a stack of the given item carrying the potion, maps to vanilla createItemStack
     public static ItemStack CreateItemStack(Item item, Holder<NacreCraft.Registry.Potion> potion)

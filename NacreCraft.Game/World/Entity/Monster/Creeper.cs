@@ -140,15 +140,13 @@ public class Creeper : Monster
     private void SpawnLingeringCloud(ServerLevel level)
     {
         if (!GetActiveEffects().Any()) return;
-        var cloud = new AreaEffectCloud
-        {
-            Level = level,
-            Pos = Pos,
-            Radius = 2.5f,
-            WaitTime = 10,
-            Duration = 300,
-            RadiusPerTick = -2.5f / 300f,
-        };
+        var cloud = new AreaEffectCloud(level, Pos.X, Pos.Y, Pos.Z);
+        cloud.SetRadius(2.5f);
+        cloud.SetRadiusOnUse(-0.5f);
+        cloud.SetWaitTime(10);
+        cloud.SetDuration(300);
+        cloud.SetPotionDurationScale(0.25f);
+        cloud.SetRadiusPerTick(-cloud.GetRadius() / cloud.GetDuration());
         foreach (var effect in GetActiveEffects()) cloud.AddEffect(new MobEffectInstance(effect));
         level.AddEntity(cloud);
     }

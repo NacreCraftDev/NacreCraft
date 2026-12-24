@@ -124,8 +124,8 @@ public class ChiseledBookShelfBlock : BaseEntityBlock, SelectableSlotContainer
         return Mth.Clamp(Mth.Floor(relativeCoordinate * 16.0f / sectionSize), 0, maxSections - 1);
     }
 
-    //NewBlockEntity NC has no ChiseledBookShelfBlockEntity yet; book storage and last-interacted-slot output are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the chiseled bookshelf block entity holding the six book slots and interaction state, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new ChiseledBookShelfBlockEntity(pos);
 
     //UseOn item interaction inserts a book into an empty slot, maps to vanilla useItemOn
     public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face,
@@ -137,8 +137,14 @@ public class ChiseledBookShelfBlock : BaseEntityBlock, SelectableSlotContainer
         if (level.GetBlockEntity<BlockEntity>(pos) is not { } blockEntity || blockEntity is not Container shelf
             || shelf.Size < MaxBooksInStorage) return false;
         if (face != state.GetValue(FacingProperty).ToPrimitive()) return false;
-        var slot = 0;
-        if (state.GetValue(SlotOccupiedProperties[slot])) return false;
+        var slot = -1;
+        for (var i = 0; i < MaxBooksInStorage; i++)
+        {
+            if (state.GetValue(SlotOccupiedProperties[i])) continue;
+            slot = i;
+            break;
+        }
+        if (slot < 0) return false;
         AddBook(level, pos, player, shelf, state, held, slot);
         return true;
     }
@@ -149,8 +155,14 @@ public class ChiseledBookShelfBlock : BaseEntityBlock, SelectableSlotContainer
         if (level.GetBlockEntity<BlockEntity>(pos) is not { } blockEntity || blockEntity is not Container shelf
             || shelf.Size < MaxBooksInStorage) return false;
         if (face != state.GetValue(FacingProperty).ToPrimitive()) return false;
-        var slot = 0;
-        if (!state.GetValue(SlotOccupiedProperties[slot])) return true;
+        var slot = -1;
+        for (var i = 0; i < MaxBooksInStorage; i++)
+        {
+            if (!state.GetValue(SlotOccupiedProperties[i])) continue;
+            slot = i;
+            break;
+        }
+        if (slot < 0) return true;
         RemoveBook(level, pos, player, shelf, state, slot);
         return true;
     }
@@ -210,9 +222,11 @@ public class ChiseledBookShelfBlock : BaseEntityBlock, SelectableSlotContainer
     public override bool HasAnalogOutputSignal => true;
 
     //GetAnalogOutputSignal comparator returns last interacted slot plus one, maps to vanilla getAnalogOutputSignal
-    //NC has no ChiseledBookShelfBlockEntity yet, so no last-interacted-slot value is stored and zero is returned
     public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
-        => 0;
+        => level.GetBlockEntity<ChiseledBookShelfBlockEntity>(pos) is { } shelf
+           && shelf.GetLastInteractedSlot() >= 0
+            ? shelf.GetLastInteractedSlot() + 1
+            : 0;
 
     //IsBookshelfBook whether the stack belongs to the bookshelf books tag, with a fallback for unbound tags
     private static bool IsBookshelfBook(ItemStack stack)

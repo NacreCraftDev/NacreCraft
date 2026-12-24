@@ -15,6 +15,11 @@ public sealed class PotionBrewing
     public static readonly PotionBrewing Empty =
         new(new List<Ingredient>(), new List<BrewingMix<Potion>>(), new List<BrewingMix<Item>>());
 
+    private static PotionBrewing? _default;
+
+    //Default the built-in brewing recipe table, created lazily after the item registry is filled
+    public static PotionBrewing Default => _default ??= Bootstrap();
+
     private readonly List<Ingredient> _containers;
     private readonly List<BrewingMix<Potion>> _potionMixes;
     private readonly List<BrewingMix<Item>> _containerMixes;

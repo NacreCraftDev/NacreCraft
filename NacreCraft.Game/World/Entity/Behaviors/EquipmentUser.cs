@@ -6,8 +6,6 @@ using NacreCraft.Game.World.Loot;
 namespace NacreCraft.Game.World.Entity;
 
 //EquipmentUser an entity that can wear equipment from a loot table, maps to vanilla net.minecraft.world.entity.EquipmentUser
-//Equip is degraded: NC has no reloadable registry lookup for a loot table key, so the slot resolution is implemented and the
-//loot-table roll is left to the caller. The interface still gives mobs the vanilla equipment hooks
 public interface EquipmentUser
 {
     void SetItemSlot(EquipmentSlot slot, ItemStack stack);
@@ -17,11 +15,23 @@ public interface EquipmentUser
     void SetDropChance(EquipmentSlot slot, float dropChance);
 
     //Equip applies a rolled equipment table, maps to vanilla equip(EquipmentTable, LootParams)
-    //The loot roll needs a loot table registry entry; when NC gains one this method resolves it and calls ResolveSlot per item
     void Equip(EquipmentTable equipment, LootParams lootParams)
     {
-        _ = equipment;
-        _ = lootParams;
+        var table = LootTables.Active.Get(equipment.Table.Identifier);
+        if (table is null) return;
+        var randomItems = table.GetRandomItems(lootParams);
+        var alreadyInsertedIntoSlots = new List<EquipmentSlot>();
+        foreach (var toEquip in randomItems)
+        {
+            var resolved = ResolveSlot(toEquip, alreadyInsertedIntoSlots);
+            if (resolved is not { } slot) continue;
+            var limit = slot.GetCountLimit();
+            var equipped = limit > 0 && toEquip.GetCount() > limit ? toEquip.CopyWithCount(limit) : toEquip;
+            SetItemSlot(slot, equipped);
+            if (equipment.SlotDropChances.TryGetValue(slot, out var dropChance))
+                SetDropChance(slot, dropChance);
+            alreadyInsertedIntoSlots.Add(slot);
+        }
     }
 
     //ResolveSlot picks the slot an item should be equipped into, maps to vanilla resolveSlot

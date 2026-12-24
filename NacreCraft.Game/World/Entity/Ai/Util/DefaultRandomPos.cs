@@ -29,6 +29,19 @@ public static class DefaultRandomPos
         });
     }
 
+    //GetPosAway picks a reachable random position roughly moving away from avoidPos, maps to vanilla getPosAway
+    public static Vec3? GetPosAway(PathfinderMob mob, int horizontalDist, int verticalDist, Vec3 avoidPos)
+    {
+        var dirAway = mob.Pos.Subtract(avoidPos);
+        var restrict = GoalUtils.MobRestricted(mob, horizontalDist);
+        return RandomPos.GenerateRandomPos(mob, () =>
+        {
+            var direction = RandomPos.GenerateRandomDirectionWithinRadians(mob.GetRandom(), 0.0, horizontalDist,
+                verticalDist, 0, dirAway.X, dirAway.Z, Math.PI / 2.0);
+            return direction is { } d ? GenerateRandomPosTowardDirection(mob, horizontalDist, restrict, d) : null;
+        });
+    }
+
     private static BlockPos? GenerateRandomPosTowardDirection(PathfinderMob mob, int horizontalDist, bool restrict,
         BlockPos direction)
     {

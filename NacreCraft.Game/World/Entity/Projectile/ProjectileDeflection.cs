@@ -4,8 +4,8 @@ using NacreCraft.Util.Random;
 namespace NacreCraft.Game.World.Entity;
 
 //ProjectileDeflection how a projectile reacts to a deflector, maps to vanilla net.minecraft.world.entity.projectile.ProjectileDeflection
-//The deflector may reverse the projectile, aim it along the defender's look or keep its momentum; NC has no per-entity deflection
-//callback yet, so projectiles hold the deflection themselves
+//The deflector may reverse the projectile, aim it along the defender's look or keep its momentum; Projectile.HitTargetOrDeflectSelf
+//asks the struck entity through Entity.deflection and applies the returned deflection
 public interface ProjectileDeflection
 {
     //None no deflection, the projectile keeps flying, maps to vanilla NONE

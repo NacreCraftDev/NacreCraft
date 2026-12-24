@@ -6,6 +6,7 @@ using NacreCraft.Nbt;
 using NacreCraft.Network.Chat;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
+using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -64,8 +65,11 @@ public class ChestBlockEntity : BlockEntity, Container, MenuProvider
     //StartOpen increments the viewer count and plays the open sound when the first viewer arrives, maps to vanilla ChestBlockEntity.startOpen
     public void StartOpen(Player? player)
     {
+        var previous = _openCount;
         _openCount++;
         if (_openCount == 1 && Level is ServerLevel level) PlayOpenCloseSound(level, opening: true);
+        if (previous != _openCount && Level is ServerLevel openLevel && openLevel.GetBlockState(Pos) is { } state)
+            SignalOpenCount(openLevel, Pos, state, previous, _openCount);
     }
 
     //StopOpen decrements the viewer count clamped at zero and plays the close sound when the last viewer leaves, maps to vanilla ChestBlockEntity.stopOpen
@@ -76,8 +80,17 @@ public class ChestBlockEntity : BlockEntity, Container, MenuProvider
             _openCount = 0;
             return;
         }
+        var previous = _openCount;
         _openCount--;
         if (_openCount == 0 && Level is ServerLevel level) PlayOpenCloseSound(level, opening: false);
+        if (previous != _openCount && Level is ServerLevel closeLevel && closeLevel.GetBlockState(Pos) is { } state)
+            SignalOpenCount(closeLevel, Pos, state, previous, _openCount);
+    }
+
+    //SignalOpenCount notifies subclasses when the active viewer count changes, maps to vanilla ChestBlockEntity.signalOpenCount
+    //Trapped chests override this to update their neighbours so comparators see the new signal
+    protected virtual void SignalOpenCount(ServerLevel level, BlockPos pos, BlockState state, int previous, int current)
+    {
     }
 
     //PlayOpenCloseSound uses the copper chest variant's sound when this block is a copper chest, otherwise the vanilla chest sound

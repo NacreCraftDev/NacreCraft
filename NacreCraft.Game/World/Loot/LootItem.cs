@@ -16,7 +16,7 @@ public sealed class LootItem : LootPoolSingletonContainer
             Codecs.Int.OptionalFieldOf("quality", 0).ForGetter<LootPoolEntryContainer, int>(e => ((LootItem)e).Quality),
             LootItemConditions.TYPED_CODEC.ListOf().OptionalFieldOf("conditions", Array.Empty<LootItemCondition>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemCondition>>(e => ((LootItem)e).Conditions),
-            LootItemFunctions.TYPED_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
+            LootItemFunctions.ROOT_CODEC.ListOf().OptionalFieldOf("functions", Array.Empty<LootItemFunction>())
                 .ForGetter<LootPoolEntryContainer, IReadOnlyList<LootItemFunction>>(e => ((LootItem)e).Functions),
             (item, weight, quality, conditions, functions) => new LootItem(item, weight, quality, conditions, functions));
 

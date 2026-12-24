@@ -1,11 +1,15 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.Advancements.Triggers;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Food;
 using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Registry;
 using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Primitives;
+using NacreCraft.Registry.State;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
 using NacreCraft.Storage.Updates;
@@ -19,7 +23,12 @@ public class BucketItem(string name, Fluid content) : Item, IItemBehaviour, Disp
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
+    public override int GetDefaultMaxStackSize() => content.IsEmpty ? 16 : 1;
+
     public Fluid Content => content;
+
+    //CanPickupFluid whether an empty bucket may pick up a fluid in the clicked cell; mob buckets reuse the empty bucket item but never pick up fluid
+    protected virtual bool CanPickupFluid => true;
 
     //CraftingRemainder filled buckets return an empty bucket, maps to the vanilla bucket item properties
     public override Item? CraftingRemainder
@@ -38,7 +47,7 @@ public class BucketItem(string name, Fluid content) : Item, IItemBehaviour, Disp
         var pos = hit.BlockPos;
         if (level.GetBlockState(pos) is not { } clicked) return InteractionResult.Pass;
 
-        if (content.IsEmpty)
+        if (content.IsEmpty && CanPickupFluid)
         {
             if (clicked.Owner is not BucketPickup pickup) return InteractionResult.Pass;
             var taken = pickup.PickupBlock(player, persistent, pos, clicked);
@@ -54,6 +63,7 @@ public class BucketItem(string name, Fluid content) : Item, IItemBehaviour, Disp
             ? pos
             : pos.Offset(hit.Direction);
         if (!EmptyContents(player, persistent, placePos, hit)) return InteractionResult.Pass;
+        CheckExtraContent(player, persistent, stack, placePos);
         return InteractionResult.SuccessServer.HeldItemTransformedTo(
             ItemUtils.CreateFilledResult(stack, player, GetEmptySuccessItem()));
     }
@@ -63,7 +73,7 @@ public class BucketItem(string name, Fluid content) : Item, IItemBehaviour, Disp
     public virtual InteractionResult UseOn(ServerLevel level, Player player, NacreCraft.Primitives.BlockPos pos,
         Direction face, InteractionHand hand, ItemStack stack)
     {
-        if (content.IsEmpty)
+        if (content.IsEmpty && CanPickupFluid)
         {
             if (level.GetBlockState(pos) is not { } clicked || clicked.Owner is not BucketPickup pickup)
                 return InteractionResult.Pass;
@@ -80,8 +90,14 @@ public class BucketItem(string name, Fluid content) : Item, IItemBehaviour, Disp
             : pos.Offset(face);
         if (!EmptyContents(player, level, target, new BlockHitResult(pos, face, Vec3.Zero, false)))
             return InteractionResult.Pass;
+        CheckExtraContent(player, level, stack, target);
         return InteractionResult.SuccessServer.HeldItemTransformedTo(
             ItemUtils.CreateFilledResult(stack, player, GetEmptySuccessItem()));
+    }
+
+    //CheckExtraContent additional content spawned after an empty succeeds, maps to vanilla DispensibleContainerItem.checkExtraContent
+    public virtual void CheckExtraContent(LivingEntity? user, ServerLevel level, ItemStack stack, BlockPos pos)
+    {
     }
 
     //EmptyContents pours the bucket's fluid into the target cell, maps to vanilla BucketItem.emptyContents
@@ -148,21 +164,70 @@ public class BucketItem(string name, Fluid content) : Item, IItemBehaviour, Disp
 }
 
 //MobBucketItem a bucket carrying a mob, maps to vanilla net.minecraft.world.item.MobBucketItem
-public sealed class MobBucketItem(string name, EntityType<object> type, Fluid content)
+//Emptying places the fluid first, then spawns the mob carrying the bucket's entity data and variant components
+public sealed class MobBucketItem(string name, EntityType<object> type, Fluid content, SoundEvent emptySound,
+    FoodProperties? food = null)
     : BucketItem(name, content)
 {
+    private DataComponentMap? _components;
+
     public EntityType<object> EntityType => type;
 
+    public SoundEvent EmptySound => emptySound;
+
+    public override int GetDefaultMaxStackSize() => 1;
+
+    public override Item? CraftingRemainder => null;
+
+    public override DataComponentMap Components => _components ??= BuildComponents();
+
+    private DataComponentMap BuildComponents()
+    {
+        var builder = DataComponentMap.Builder().Set<object>(DataComponents.BUCKET_ENTITY_DATA, CustomData.Empty);
+        if (food is not null) builder.Set<object>(DataComponents.FOOD, food);
+        return builder.Build();
+    }
+
+    //CanPickupFluid mob buckets never pick up fluid; the sulfur cube bucket holds no fluid at all
+    protected override bool CanPickupFluid => false;
+
+    //EmptyContents for a fluid mob bucket places the fluid; an empty-content mob bucket only plays its empty sound
     public override bool EmptyContents(LivingEntity? user, ServerLevel level, BlockPos pos, BlockHitResult? hitResult)
     {
-        if (!base.EmptyContents(user, level, pos, hitResult)) return false;
-        if (type.Create(level) is { } entity)
+        if (Content.IsEmpty)
         {
-            entity.Pos = new Vec3(pos.X + 0.5, pos.Y, pos.Z + 0.5);
-            level.AddEntity(entity);
+            PlayEmptySound(user, level, pos);
+            return true;
         }
-        return true;
+        return base.EmptyContents(user, level, pos, hitResult);
     }
+
+    //CheckExtraContent spawns the mob and posts the entity place game event, maps to vanilla MobBucketItem.checkExtraContent
+    public override void CheckExtraContent(LivingEntity? user, ServerLevel level, ItemStack stack, BlockPos pos)
+    {
+        Spawn(level, stack, pos);
+        level.GameEvent(user, GameEvent.EntityPlace, pos);
+    }
+
+    //Spawn creates the mob, applies the bucket's implicit components, loads the bucket entity tag, marks it from-bucket and adds it
+    private void Spawn(ServerLevel level, ItemStack itemStack, BlockPos pos)
+    {
+        if (type.Create(level) is not Mob mob) return;
+        mob.Pos = new Vec3(pos.X + 0.5, pos.Y, pos.Z + 0.5);
+        mob.ApplyImplicitComponents(itemStack);
+        if (mob is Bucketable bucketable)
+        {
+            var entityData = itemStack.Get(DataComponents.BUCKET_ENTITY_DATA) as CustomData ?? CustomData.Empty;
+            bucketable.LoadFromBucketTag(entityData.CopyTag());
+            bucketable.SetFromBucket(true);
+        }
+        level.AddEntity(mob);
+        mob.PlayAmbientSound();
+    }
+
+    //PlayEmptySound plays the bucket's own empty sound rather than the fluid empty sound, maps to vanilla MobBucketItem.playEmptySound
+    protected override void PlayEmptySound(LivingEntity? user, ServerLevel level, BlockPos pos)
+        => level.PlaySound(emptySound, SoundSource.Neutral, pos, 1f, 1f);
 }
 
 //SolidBucketItem a bucket holding a block, maps to vanilla net.minecraft.world.item.SolidBucketItem
@@ -189,26 +254,172 @@ public sealed class SolidBucketItem(string name, NacreCraft.Registry.Block conte
 }
 
 //AxeItem an axe, maps to vanilla net.minecraft.world.item.AxeItem
-//Stripping/wax removal and combat attributes wait for the block interaction and Item.Properties layers
-public sealed class AxeItem(string name, ToolMaterial material) : Item
+//UseOn strips bark, scrapes oxidation and removes wax from copper, copying matching block properties and damaging the axe
+public sealed class AxeItem(string name, ToolMaterial material) : Item, IItemBehaviour
 {
-    public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    private static readonly Dictionary<string, string> Strippables = new(StringComparer.Ordinal)
+    {
+        ["oak_wood"] = "stripped_oak_wood", ["oak_log"] = "stripped_oak_log",
+        ["spruce_wood"] = "stripped_spruce_wood", ["spruce_log"] = "stripped_spruce_log",
+        ["birch_wood"] = "stripped_birch_wood", ["birch_log"] = "stripped_birch_log",
+        ["jungle_wood"] = "stripped_jungle_wood", ["jungle_log"] = "stripped_jungle_log",
+        ["acacia_wood"] = "stripped_acacia_wood", ["acacia_log"] = "stripped_acacia_log",
+        ["dark_oak_wood"] = "stripped_dark_oak_wood", ["dark_oak_log"] = "stripped_dark_oak_log",
+        ["pale_oak_wood"] = "stripped_pale_oak_wood", ["pale_oak_log"] = "stripped_pale_oak_log",
+        ["cherry_wood"] = "stripped_cherry_wood", ["cherry_log"] = "stripped_cherry_log",
+        ["mangrove_wood"] = "stripped_mangrove_wood", ["mangrove_log"] = "stripped_mangrove_log",
+        ["warped_hyphae"] = "stripped_warped_hyphae", ["warped_stem"] = "stripped_warped_stem",
+        ["crimson_hyphae"] = "stripped_crimson_hyphae", ["crimson_stem"] = "stripped_crimson_stem",
+        ["bamboo_block"] = "stripped_bamboo_block",
+    };
 
+    private DataComponentMap? _components;
+    public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    public override int GetDefaultMaxStackSize() => 1;
+    public override DataComponentMap Components
+        => _components ??= DataComponentMap.Builder().Set<object>(DataComponents.MAX_DAMAGE, material.Durability).Build();
     public ToolMaterial Material => material;
+
+    public InteractionResult UseOn(ServerLevel level, Player player, BlockPos pos, Direction face,
+        InteractionHand hand, ItemStack stack)
+    {
+        if (level.GetBlockState(pos) is not { } state) return InteractionResult.Pass;
+        var next = EvaluateNewState(level, pos, player, state);
+        if (next is null) return InteractionResult.Pass;
+        if (player is ServerPlayer serverPlayer)
+            CriteriaTriggers.ItemUsedOnBlock.Trigger(serverPlayer, pos, stack);
+        level.SetBlock(pos, next.Value, BlockUpdateFlags.All);
+        level.GameEvent(player, GameEvent.BlockChange, pos);
+        ItemUtils.HurtAndBreak(stack, 1, player);
+        return InteractionResult.SuccessServer;
+    }
+
+    //EvaluateNewState checks stripping, oxidation scraping and wax removal in vanilla AxeItem order
+    private static BlockState? EvaluateNewState(ServerLevel level, BlockPos pos, Player player, BlockState state)
+    {
+        if (Strippables.TryGetValue(state.Owner.Id.Path, out var strippedPath)
+            && Blocks.TryGetBlock(strippedPath, out var stripped))
+        {
+            level.PlaySound(SoundEvents.AxeStrip, SoundSource.Blocks, pos, 1f, 1f);
+            return CopyMatchingProperties(state, stripped.DefaultBlockState);
+        }
+        var previous = WeatheringCopper.GetPrevious(state);
+        if (previous.IsPresent)
+        {
+            level.LevelEvent(3005, pos, 0);
+            level.PlaySound(SoundEvents.AxeScrape, SoundSource.Blocks, pos, 1f, 1f);
+            return previous.Get();
+        }
+        var path = state.Owner.Id.Path;
+        if (path.StartsWith("waxed_", StringComparison.Ordinal)
+            && Blocks.TryGetBlock(path["waxed_".Length..], out var unwaxed))
+        {
+            level.LevelEvent(3004, pos, 0);
+            level.PlaySound(SoundEvents.AxeWaxOff, SoundSource.Blocks, pos, 1f, 1f);
+            return CopyMatchingProperties(state, unwaxed.DefaultBlockState);
+        }
+        return null;
+    }
+
+    //CopyMatchingProperties copies values of properties with the same name and value type onto the target state
+    internal static BlockState CopyMatchingProperties(BlockState source, BlockState target)
+    {
+        foreach (var binding in source.GetValues())
+        {
+            var property = target.GetProperties().FirstOrDefault(p => p.Name == binding.Property.Name);
+            if (property is null || property.ValueClass != binding.Property.ValueClass) continue;
+            target = target.SetValue(property, binding.Value);
+        }
+        return target;
+    }
 }
 
 //HoeItem a hoe, maps to vanilla net.minecraft.world.item.HoeItem
-public sealed class HoeItem(string name, ToolMaterial material) : Item
+//UseOn tills dirt/grass into farmland, coarse dirt and rooted dirt into dirt and drops hanging roots from rooted dirt
+public sealed class HoeItem(string name, ToolMaterial material) : Item, IItemBehaviour
 {
+    private DataComponentMap? _components;
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
-
+    public override int GetDefaultMaxStackSize() => 1;
+    public override DataComponentMap Components
+        => _components ??= DataComponentMap.Builder().Set<object>(DataComponents.MAX_DAMAGE, material.Durability).Build();
     public ToolMaterial Material => material;
+
+    public InteractionResult UseOn(ServerLevel level, Player player, BlockPos pos, Direction face,
+        InteractionHand hand, ItemStack stack)
+    {
+        if (level.GetBlockState(pos) is not { } state) return InteractionResult.Pass;
+        var path = state.Owner.Id.Path;
+        string? targetPath = path switch
+        {
+            "grass_block" or "dirt_path" or "dirt" => "farmland",
+            "coarse_dirt" => "dirt",
+            "rooted_dirt" => "dirt",
+            _ => null,
+        };
+        if (targetPath is null) return InteractionResult.Pass;
+        var requiresAirAbove = path is not "rooted_dirt";
+        if (requiresAirAbove && (face == Direction.Down
+            || level.GetBlockState(pos.Offset(Direction.Up)) is not { IsAir: true })) return InteractionResult.Pass;
+        if (!Blocks.TryGetBlock(targetPath, out var targetBlock)) return InteractionResult.Pass;
+        if (player is ServerPlayer serverPlayer)
+            CriteriaTriggers.ItemUsedOnBlock.Trigger(serverPlayer, pos, stack);
+        level.PlaySound(SoundEvents.HoeTill, SoundSource.Blocks, pos, 1f, 1f);
+        level.SetBlock(pos, targetBlock.DefaultBlockState, BlockUpdateFlags.All);
+        level.GameEvent(player, GameEvent.BlockChange, pos);
+        if (path == "rooted_dirt")
+        {
+            var roots = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("hanging_roots"));
+            if (roots is not null)
+                level.AddEntity(new ItemEntity(EntityTypes.ITEM, pos.X + 0.5, pos.Y + 1.0, pos.Z + 0.5,
+                    new ItemStack(roots.BuiltInRegistryHolder, 1, DataComponentPatch.Empty)));
+        }
+        ItemUtils.HurtAndBreak(stack, 1, player);
+        return InteractionResult.SuccessServer;
+    }
 }
 
 //ShovelItem a shovel, maps to vanilla net.minecraft.world.item.ShovelItem
-public sealed class ShovelItem(string name, ToolMaterial material) : Item
+//UseOn flattens dirt/grass into dirt paths and extinguishes lit campfires
+public sealed class ShovelItem(string name, ToolMaterial material) : Item, IItemBehaviour
 {
-    public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    private static readonly HashSet<string> Flattenables = new(StringComparer.Ordinal)
+    {
+        "grass_block", "dirt", "podzol", "coarse_dirt", "mycelium", "rooted_dirt",
+    };
 
+    private DataComponentMap? _components;
+    public override Identifier Id => Identifier.WithDefaultNamespace(name);
+    public override int GetDefaultMaxStackSize() => 1;
+    public override DataComponentMap Components
+        => _components ??= DataComponentMap.Builder().Set<object>(DataComponents.MAX_DAMAGE, material.Durability).Build();
     public ToolMaterial Material => material;
+
+    public InteractionResult UseOn(ServerLevel level, Player player, BlockPos pos, Direction face,
+        InteractionHand hand, ItemStack stack)
+    {
+        if (face == Direction.Down || level.GetBlockState(pos) is not { } state) return InteractionResult.Pass;
+        BlockState? updated = null;
+        if (Flattenables.Contains(state.Owner.Id.Path)
+            && level.GetBlockState(pos.Offset(Direction.Up)) is { IsAir: true }
+            && Blocks.TryGetBlock("dirt_path", out var pathBlock))
+        {
+            level.PlaySound(SoundEvents.ShovelFlatten, SoundSource.Blocks, pos, 1f, 1f);
+            updated = pathBlock.DefaultBlockState;
+        }
+        else if (state.Owner is NacreCraft.Game.World.Level.Block.Blocks.CampfireBlock
+                 && state.HasProperty(BlockStateProperties.Lit) && state.GetValue(BlockStateProperties.Lit))
+        {
+            level.LevelEvent(1009, pos, 0);
+            level.PlaySound(SoundEvents.FireExtinguish, SoundSource.Blocks, pos, 1f, 1f);
+            updated = state.SetValue(BlockStateProperties.Lit, false);
+        }
+        if (updated is null) return InteractionResult.Pass;
+        if (player is ServerPlayer serverPlayer)
+            CriteriaTriggers.ItemUsedOnBlock.Trigger(serverPlayer, pos, stack);
+        level.SetBlock(pos, updated.Value, BlockUpdateFlags.All);
+        level.GameEvent(player, GameEvent.BlockChange, pos);
+        ItemUtils.HurtAndBreak(stack, 1, player);
+        return InteractionResult.SuccessServer;
+    }
 }

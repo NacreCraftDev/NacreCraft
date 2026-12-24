@@ -1,5 +1,6 @@
 using NacreCraft.Codec;
 using NacreCraft.Network;
+using NacreCraft.Util;
 
 namespace NacreCraft.Game.World.Items.Component;
 
@@ -17,11 +18,20 @@ public sealed class WritableBookContent : IEquatable<WritableBookContent>
     public static readonly WritableBookContent Empty = new(Array.Empty<Filterable<string>>());
 
     //PageCodec single page codec, maps to vanilla PAGE_CODEC
-    private static readonly Codec<Filterable<string>> PageCodec = Filterable<string>.CodecOf(Codecs.String);
+    private static readonly Codec<Filterable<string>> PageCodec =
+        Filterable<string>.CodecOf(ExtraCodecs.StringLength(0, PageEditLength));
+
+    //PagesCodec page list codec limited to MaxPages entries, exposed for the written-book loot functions
+    public static readonly Codec<IReadOnlyList<Filterable<string>>> PagesCodec =
+        PageCodec.ListOf().ComapFlatMap(
+            pages => pages.Count <= MaxPages
+                ? DataResult<IReadOnlyList<Filterable<string>>>.Success(pages)
+                : DataResult<IReadOnlyList<Filterable<string>>>.Error(() => $"page count {pages.Count} exceeds the limit {MaxPages}"),
+            pages => pages);
 
     //Codec persistence codec, only a pages field, maps to vanilla CODEC
     public static readonly Codec<WritableBookContent> Codec = RecordCodecBuilder.Of1(
-        PageCodec.ListOf().OptionalFieldOf("pages", Array.Empty<Filterable<string>>())
+        PagesCodec.OptionalFieldOf("pages", Array.Empty<Filterable<string>>())
             .ForGetter((WritableBookContent content) => content.Pages),
         pages => new WritableBookContent(pages));
 
@@ -39,6 +49,9 @@ public sealed class WritableBookContent : IEquatable<WritableBookContent>
 
     //GetPages returns the text of each page, the filter flag selects which copy is read
     public IEnumerable<string> GetPages(bool filterEnabled) => Pages.Select(page => page.Get(filterEnabled));
+
+    //WithReplacedPages swaps the page list, maps to vanilla withReplacedPages
+    public WritableBookContent WithReplacedPages(IReadOnlyList<Filterable<string>> pages) => new(pages);
 
     public bool Equals(WritableBookContent? other) => other is not null && Pages.SequenceEqual(other.Pages);
 

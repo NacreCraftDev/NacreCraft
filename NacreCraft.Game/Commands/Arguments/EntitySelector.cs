@@ -104,7 +104,10 @@ public sealed class EntitySelector
         var absoluteAabb = GetAbsoluteAabb(pos);
         if (_currentEntity)
         {
-            var self = CommandTarget.OfPlayer(source.PlayerOrThrow);
+            if (source.Entity is not { } target) return new List<CommandTarget>();
+            var self = target is ServerPlayer player
+                ? CommandTarget.OfPlayer(player)
+                : CommandTarget.OfEntity(target);
             var selfPredicate = GetPredicate(pos, absoluteAabb);
             return selfPredicate(self) ? new List<CommandTarget> { self } : new List<CommandTarget>();
         }
@@ -140,10 +143,9 @@ public sealed class EntitySelector
         var absoluteAabb = GetAbsoluteAabb(pos);
         var predicate = GetPlayerPredicate(pos, absoluteAabb);
         if (_currentEntity)
-        {
-            var self = source.PlayerOrThrow;
-            return predicate(self) ? new List<ServerPlayer> { self } : new List<ServerPlayer>();
-        }
+            return source.Entity is ServerPlayer self && predicate(self)
+                ? new List<ServerPlayer> { self }
+                : new List<ServerPlayer>();
         var limit = GetResultLimit();
         var result = new List<ServerPlayer>();
         foreach (var player in source.Server.PlayerList.Players)

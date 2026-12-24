@@ -31,17 +31,20 @@ public sealed record CustomData(CompoundTag Tag)
     public bool MatchedBy(CompoundTag expectedTag) => NbtUtils.CompareNbt(expectedTag, Tag, true);
 
     //Update modifies the component on an item stack, removing it entirely when it becomes empty, maps to vanilla static update
-    public static void Update(DataComponentType<CustomData> component, ItemStack itemStack, Action<CompoundTag> consumer)
+    public static void Update(DataComponentType<object> component, ItemStack itemStack, Action<CompoundTag> consumer)
     {
-        var updated = itemStack.GetOrDefault(component, Empty).Update(consumer);
+        if (itemStack.IsEmpty()) return;
+        var current = itemStack.Get<object>(component) as CustomData ?? Empty;
+        var updated = current.Update(consumer);
         if (updated.Tag.IsEmpty) itemStack.Remove(component);
-        else itemStack.Set(component, updated);
+        else itemStack.Set<object>(component, updated);
     }
 
     //Set replaces the component on an item stack directly, an empty tag is equivalent to removing, maps to vanilla static set
-    public static void Set(DataComponentType<CustomData> component, ItemStack itemStack, CompoundTag tag)
+    public static void Set(DataComponentType<object> component, ItemStack itemStack, CompoundTag tag)
     {
-        if (!tag.IsEmpty) itemStack.Set(component, Of(tag));
+        if (itemStack.IsEmpty()) return;
+        if (!tag.IsEmpty) itemStack.Set<object>(component, Of(tag));
         else itemStack.Remove(component);
     }
 

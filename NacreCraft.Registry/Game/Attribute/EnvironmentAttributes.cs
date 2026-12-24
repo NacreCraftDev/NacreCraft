@@ -95,6 +95,11 @@ public static class EnvironmentAttributes
     public static readonly EnvironmentAttribute<float> SkyLightLevel = EnvironmentAttribute<float>.CreateBuilder(FloatType)
         .DefaultValue(15.0f).ValueRange(AttributeRange<float>.OfFloat(0.0f, 15.0f)).NotPositional().Syncable().Build();
 
+    //SurfaceSlimeSpawnChance chance for daytime swamp surface slimes, maps to vanilla SURFACE_SLIME_SPAWN_CHANCE
+    public static readonly EnvironmentAttribute<float> SurfaceSlimeSpawnChance =
+        EnvironmentAttribute<float>.CreateBuilder(FloatType)
+            .DefaultValue(0.0f).ValueRange(AttributeRange<float>.UnitFloat).Build();
+
     //Codec resolves an environment attribute by id in the registry
     public static readonly Codec<IEnvironmentAttribute> Codec = new EnvironmentAttributeByIdCodec();
 
@@ -126,6 +131,7 @@ public static class EnvironmentAttributes
         Register(BeesStayInHive, "gameplay/bees_stay_in_hive");
         Register(CanPillagerPatrolSpawn, "gameplay/can_pillager_patrol_spawn");
         Register(SkyLightLevel, "gameplay/sky_light_level");
+        Register(SurfaceSlimeSpawnChance, "gameplay/surface_slime_spawn_chance");
     }
 
     private static void Register(IEnvironmentAttribute attribute, string name)

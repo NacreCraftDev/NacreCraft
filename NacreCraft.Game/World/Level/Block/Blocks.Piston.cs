@@ -389,12 +389,12 @@ public static partial class Blocks
 
         //GetDrops drops come from the moved block, maps to vanilla getDrops
         //Without the override, mining it mid-move would drop the moving piston itself
-        public override IEnumerable<ItemStack> GetDrops(ServerLevel level, ServerPlayer? player, BlockPos pos,
-            BlockState state)
+        public override IEnumerable<ItemStack> GetDrops(ServerLevel level, NacreCraft.Registry.Entity? breaker,
+            BlockPos pos, BlockState state, BlockEntity? blockEntity, ItemStack tool, float? explosionRadius = null)
         {
             if (level.GetBlockEntity<PistonMovingBlockEntity>(pos) is not { } entity) return [];
             return entity.MovedState.Owner is BlockBehaviour behaviour
-                ? behaviour.GetDrops(level, player, pos, entity.MovedState)
+                ? behaviour.GetDrops(level, breaker, pos, entity.MovedState, entity, tool, explosionRadius)
                 : [];
         }
 

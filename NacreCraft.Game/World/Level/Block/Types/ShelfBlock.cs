@@ -100,8 +100,8 @@ public class ShelfBlock : BaseEntityBlock, SimpleWaterloggedBlock, SideChainPart
     public override bool IsPathfindable(BlockState state, PathComputationType type)
         => type == PathComputationType.WATER && state.FluidState.IsWater;
 
-    //NewBlockEntity NC has no ShelfBlockEntity yet; the three item slots and swap storage are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the shelf block entity holding the three item slots, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new ShelfBlockEntity(pos);
 
     //AffectNeighborsAfterRemoval notifies neighbours and breaks any side chain, maps to vanilla affectNeighborsAfterRemoval
     public override void AffectNeighborsAfterRemoval(ServerLevel level, BlockPos pos, BlockState state,

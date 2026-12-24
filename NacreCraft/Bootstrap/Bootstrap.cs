@@ -85,9 +85,11 @@ public static class Bootstrap
         totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.BLOCK, "block");
         totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.ITEM, "item");
         totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.ENTITY_TYPE, "entity_type");
+        totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.DAMAGE_TYPE, "damage_type");
         totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.FLUID, "fluid");
         totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.GAME_EVENT, "game_event");
         totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.BIOME, "worldgen/biome");
+        totalTags += LoadTagsForRegistry(tagManager, resourceManager, BuiltInRegistries.INSTRUMENT, "instrument");
         Log.Info($"Scanned built-in tags: {totalTags} tag files registered to TagManager");
         //Log.Debug("LoadBuiltinTags exit");
     }

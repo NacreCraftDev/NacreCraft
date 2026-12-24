@@ -62,7 +62,7 @@ public static class Containers
 {
     //DropContents drops the container contents slot by slot at the block position, maps to vanilla dropContents
     //Called when a container block entity is removed, maps to vanilla BaseContainerBlockEntity.preRemoveSideEffects
-    public static void DropContents(PersistentServerLevel level, BlockPos pos, Container container)
+    public static void DropContents(ServerLevel level, BlockPos pos, Container container)
     {
         for (var i = 0; i < container.Size; i++)
         {

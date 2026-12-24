@@ -1,6 +1,7 @@
 using NacreCraft.Game.World.Items;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
+using NacreCraft.Storage;
 
 namespace NacreCraft.Game.World.Crafting;
 
@@ -81,4 +82,10 @@ public abstract class CraftingRecipe : Recipe<CraftingInput>
     public abstract bool Matches(CraftingInput input);
 
     public abstract ItemStack Assemble(CraftingInput input);
+
+    //Matches with level context for recipes that inspect saved data, maps to vanilla matches(CraftingInput, Level)
+    public virtual bool Matches(CraftingInput input, ServerLevel? level) => Matches(input);
+
+    //Assemble with level context, maps to vanilla assemble(CraftingInput, HolderLookup.Provider)
+    public virtual ItemStack Assemble(CraftingInput input, ServerLevel? level) => Assemble(input);
 }

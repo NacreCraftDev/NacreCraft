@@ -22,6 +22,8 @@ public sealed class FlintAndSteelItem(string name) : Item, IUseOnBlockItem
 {
     public override Identifier Id => Identifier.WithDefaultNamespace(name);
 
+    public override int GetDefaultMaxStackSize() => 1;
+
     public bool UseOn(PersistentServerLevel level, ServerPlayer player, ItemStack stack, BlockPos pos, Direction face)
     {
         //Flint and steel on TNT sets the charge off rather than lighting a fire beside it

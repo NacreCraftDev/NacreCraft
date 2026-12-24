@@ -1,7 +1,9 @@
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Entity.Monster;
 using NacreCraft.Game.World.Level;
 using NacreCraft.Game.World.Level.Block;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -56,12 +58,12 @@ public sealed class OozingMobEffect : MobEffect
         return Math.Min(slimes.Count, maxResults);
     }
 
-    //SpawnSlimeOffspring puts one slime at the given position, maps to vanilla spawnSlimeOffspring
-    //The Slime class is not ported, so the entity type has no factory and the spawn degrades to a no-op for now
+    //SpawnSlimeOffspring puts one size-2 slime at the given position, maps to vanilla spawnSlimeOffspring
     private static void SpawnSlimeOffspring(ServerLevel level, double x, double y, double z)
     {
-        if (EntityTypes.SLIME.Create(level) is not { } slime) return;
-        slime.SetPos(new Vec3(x, y, z), level.Random.NextFloat() * 360.0f, 0.0f);
+        if (EntityTypes.SLIME.Create(level) is not Slime slime) return;
+        slime.SetSize(SlimeSize, true);
+        slime.SnapTo(x, y, z, level.Random.NextFloat() * 360.0f, 0.0f);
         level.AddEntity(slime);
     }
 }
@@ -93,15 +95,21 @@ public sealed class InfestedMobEffect : MobEffect
             SpawnSilverfish(level, mob, mob.Pos.X, mob.Pos.Y + mob.Height / 2.0, mob.Pos.Z);
     }
 
-    //SpawnSilverfish puts one silverfish next to the mob, maps to vanilla spawnSilverfish
-    //The Silverfish class is not ported, so the entity type has no factory and the spawn degrades to a no-op for now;
-    //the vanilla launch velocity also needs the look angle, which the entity layer does not expose yet
+    //SpawnSilverfish puts one silverfish next to the mob launched along a randomized look direction, maps to vanilla spawnSilverfish
     private static void SpawnSilverfish(ServerLevel level, LivingEntity mob, double x, double y, double z)
     {
-        if (EntityTypes.SILVERFISH.Create(level) is not { } silverfish) return;
-        silverfish.SetPos(new Vec3(x, y, z), level.Random.NextFloat() * 360.0f, 0.0f);
+        if (EntityTypes.SILVERFISH.Create(level) is not Silverfish silverfish) return;
+        var random = mob.GetRandom();
+        var randomAngle = Mth.RandomBetween(random, -MathF.PI / 2f, MathF.PI / 2f);
+        var view = mob.GetViewVector(1.0f);
+        var scaled = new Vec3(view.X * 0.3, view.Y * 1.5 * 0.3, view.Z * 0.3);
+        var cos = MathF.Cos(randomAngle);
+        var sin = MathF.Sin(randomAngle);
+        var velocity = new Vec3(scaled.X * cos + scaled.Z * sin, scaled.Y, -scaled.X * sin + scaled.Z * cos);
+        silverfish.SnapTo(x, y, z, level.Random.NextFloat() * 360.0f, 0.0f);
+        silverfish.SetDeltaMovement(velocity);
         level.AddEntity(silverfish);
-        level.PlaySound(SoundEvents.SilverfishHurt, SoundSource.Hostile, silverfish.BlockPosition(), 1.0f, 1.0f);
+        silverfish.PlaySound(SoundEvents.SilverfishHurt, 1.0f, 1.0f);
     }
 }
 
@@ -158,36 +166,23 @@ public sealed class WeavingMobEffect : MobEffect
 //On death the entity bursts into a wind charge gust that pushes entities without harming them
 public sealed class WindChargedMobEffect : MobEffect
 {
-    //WindChargeDamageCalculator wind charge blast rules: blocks are immune and entities are never damaged
-    //maps to vanilla AbstractWindCharge.EXPLOSION_DAMAGE_CALCULATOR, which only leaves the knockback
-    private sealed class WindChargeDamageCalculator : ExplosionDamageCalculator
+    private ParticleOptions? _particle;
+
+    public WindChargedMobEffect(MobEffectCategory category, int color) : base(category, color)
     {
-        //Only air passes the blast through, everything else is effectively indestructible, maps to the vanilla resistance
-        public override float? GetBlockExplosionResistance(Explosion explosion, ILevelReader level, BlockPos pos,
-            BlockState block, FluidState? fluid)
-            => block.Owner.IsAir && (fluid is null || fluid.IsEmpty) ? null : 3_600_000.0f;
-
-        public override bool ShouldBlockExplode(Explosion explosion, ILevelReader level, BlockPos pos,
-            BlockState state, float power)
-            => false;
-
-        public override bool ShouldDamageEntity(Explosion explosion, NacreCraft.Registry.Entity entity) => false;
-
-        public override float GetEntityDamageAmount(Explosion explosion, NacreCraft.Registry.Entity entity, float exposure)
-            => 0.0f;
     }
 
-    private static readonly ExplosionDamageCalculator WindChargeCalculator = new WindChargeDamageCalculator();
-
-    public WindChargedMobEffect(MobEffectCategory category, int color) : base(category, color) { }
+    //Particle the small gust particle, resolved lazily because MobEffects can initialize before ParticleTypes.bootstrap
+    public override ParticleOptions? Particle => _particle ??= new SimpleParticleOption(ParticleTypes.SmallGust);
 
     public override void OnMobRemoved(ServerLevel level, LivingEntity mob, int amplifier, RemovalReason reason)
     {
         if (reason != RemovalReason.KILLED) return;
         var center = new Vec3(mob.Pos.X, mob.Pos.Y + mob.Height / 2.0, mob.Pos.Z);
         var strength = 3.0f + mob.GetRandom().NextFloat() * 2.0f;
-        //The gust particle lists and the dedicated breeze burst sound are not ported yet; the blast itself is what pushes entities
-        new ServerExplosion(level, mob, null, WindChargeCalculator, center, strength, false, BlockInteraction.Keep)
-            .Explode();
+        new ServerExplosion(level, mob, null, AbstractWindCharge.ExplosionDamageCalculator, center, strength, false,
+            BlockInteraction.TriggerBlock).Explode(new SimpleParticleOption(ParticleTypes.GustEmitterSmall),
+            new SimpleParticleOption(ParticleTypes.GustEmitterLarge), SoundEvents.BreezeWindChargeBurst);
+        ServerExplosion.PlayBurstSoundFallback(level, center, SoundEvents.BreezeWindChargeBurst);
     }
 }

@@ -55,6 +55,10 @@ public static class SoundEvents
     //GenericDeath generic death
     public static readonly SoundEvent GenericDeath = Create("entity.generic.death");
 
+    //Generic land fall sounds for entities without their own fall sound pair
+    public static readonly SoundEvent GenericSmallFall = Create("entity.generic.small_fall");
+    public static readonly SoundEvent GenericBigFall = Create("entity.generic.big_fall");
+
     //PistonExtend piston extend
     public static readonly SoundEvent PistonExtend = Create("block.piston.extend");
 
@@ -94,6 +98,9 @@ public static class SoundEvents
 
     //UiButtonClick used when a custom head has no dedicated sound, maps to vanilla CUSTOM_HEAD's sound
     public static readonly SoundEvent UiButtonClick = Create("ui.button.click");
+
+    //UiCartographyTableTakeResult empty map taken from cartography table, maps to vanilla UI_CARTOGRAPHY_TABLE_TAKE_RESULT
+    public static readonly SoundEvent UiCartographyTableTakeResult = Create("ui.cartography_table.take_result");
 
     //Trapdoor open/close; wood is split into six groups by material, maps to trapdoorOpen/trapdoorClose for each vanilla BlockSetType
     public static readonly SoundEvent WoodenTrapdoorOpen = Create("block.wooden_trapdoor.open");
@@ -285,6 +292,17 @@ public static class SoundEvents
     public static readonly SoundEvent ItemFrameAddItem = Create("entity.item_frame.add_item");
     public static readonly SoundEvent ItemFrameRemoveItem = Create("entity.item_frame.remove_item");
     public static readonly SoundEvent ItemFrameRotateItem = Create("entity.item_frame.rotate_item");
+    public static readonly SoundEvent ItemFrameBreak = Create("entity.item_frame.break");
+    public static readonly SoundEvent ItemFramePlace = Create("entity.item_frame.place");
+    public static readonly SoundEvent GlowItemFrameAddItem = Create("entity.glow_item_frame.add_item");
+    public static readonly SoundEvent GlowItemFrameRemoveItem = Create("entity.glow_item_frame.remove_item");
+    public static readonly SoundEvent GlowItemFrameRotateItem = Create("entity.glow_item_frame.rotate_item");
+    public static readonly SoundEvent GlowItemFrameBreak = Create("entity.glow_item_frame.break");
+    public static readonly SoundEvent GlowItemFramePlace = Create("entity.glow_item_frame.place");
+    public static readonly SoundEvent ArmorStandBreak = Create("entity.armor_stand.break");
+    public static readonly SoundEvent ArmorStandFall = Create("entity.armor_stand.fall");
+    public static readonly SoundEvent ArmorStandHit = Create("entity.armor_stand.hit");
+    public static readonly SoundEvent ArmorStandPlace = Create("entity.armor_stand.place");
     public static readonly SoundEvent LeadTied = Create("item.lead.tied");
     public static readonly SoundEvent LeadUntied = Create("item.lead.untied");
     public static readonly SoundEvent LeashKnotPlace = Create("entity.leash_knot.place");
@@ -384,6 +402,8 @@ public static class SoundEvents
     public static readonly SoundEvent StriderHurt = Create("entity.strider.hurt");
     public static readonly SoundEvent StriderRetreat = Create("entity.strider.retreat");
     public static readonly SoundEvent StriderSaddle = Create("entity.strider.saddle");
+    public static readonly SoundEvent HorseSaddle = Create("entity.horse.saddle");
+    public static readonly SoundEvent SaddleUnequip = Create("item.saddle.unequip");
     public static readonly SoundEvent StriderStep = Create("entity.strider.step");
     public static readonly SoundEvent StriderStepLava = Create("entity.strider.step_lava");
     public static readonly SoundEvent VexAmbient = Create("entity.vex.ambient");
@@ -1499,6 +1519,28 @@ public static class SoundEvents
     public static readonly SoundEvent TrialSpawnerPlace = Create("block.trial_spawner.place");
     //TRIAL_SPAWNER_STEP block.trial_spawner.step
     public static readonly SoundEvent TrialSpawnerStep = Create("block.trial_spawner.step");
+    //TRIAL_SPAWNER_SPAWN_MOB block.trial_spawner.spawn_mob
+    public static readonly SoundEvent TrialSpawnerSpawnMob = Create("block.trial_spawner.spawn_mob");
+    //TRIAL_SPAWNER_ABOUT_TO_SPAWN_ITEM block.trial_spawner.about_to_spawn_item
+    public static readonly SoundEvent TrialSpawnerAboutToSpawnItem = Create("block.trial_spawner.about_to_spawn_item");
+    //TRIAL_SPAWNER_SPAWN_ITEM block.trial_spawner.spawn_item
+    public static readonly SoundEvent TrialSpawnerSpawnItem = Create("block.trial_spawner.spawn_item");
+    //TRIAL_SPAWNER_SPAWN_ITEM_BEGIN block.trial_spawner.spawn_item_begin
+    public static readonly SoundEvent TrialSpawnerSpawnItemBegin = Create("block.trial_spawner.spawn_item_begin");
+    //TRIAL_SPAWNER_DETECT_PLAYER block.trial_spawner.detect_player
+    public static readonly SoundEvent TrialSpawnerDetectPlayer = Create("block.trial_spawner.detect_player");
+    //TRIAL_SPAWNER_OMINOUS_ACTIVATE block.trial_spawner.ominous_activate
+    public static readonly SoundEvent TrialSpawnerOminousActivate = Create("block.trial_spawner.ominous_activate");
+    //TRIAL_SPAWNER_AMBIENT block.trial_spawner.ambient
+    public static readonly SoundEvent TrialSpawnerAmbient = Create("block.trial_spawner.ambient");
+    //TRIAL_SPAWNER_AMBIENT_OMINOUS block.trial_spawner.ambient_ominous
+    public static readonly SoundEvent TrialSpawnerAmbientOminous = Create("block.trial_spawner.ambient_ominous");
+    //TRIAL_SPAWNER_OPEN_SHUTTER block.trial_spawner.open_shutter
+    public static readonly SoundEvent TrialSpawnerOpenShutter = Create("block.trial_spawner.open_shutter");
+    //TRIAL_SPAWNER_CLOSE_SHUTTER block.trial_spawner.close_shutter
+    public static readonly SoundEvent TrialSpawnerCloseShutter = Create("block.trial_spawner.close_shutter");
+    //TRIAL_SPAWNER_EJECT_ITEM block.trial_spawner.eject_item
+    public static readonly SoundEvent TrialSpawnerEjectItem = Create("block.trial_spawner.eject_item");
     //TUFF_BREAK block.tuff.break
     public static readonly SoundEvent TuffBreak = Create("block.tuff.break");
     //TUFF_BRICKS_BREAK block.tuff_bricks.break
@@ -1529,6 +1571,24 @@ public static class SoundEvents
     public static readonly SoundEvent VaultPlace = Create("block.vault.place");
     //VAULT_STEP block.vault.step
     public static readonly SoundEvent VaultStep = Create("block.vault.step");
+    //VAULT_ACTIVATE block.vault.activate
+    public static readonly SoundEvent VaultActivate = Create("block.vault.activate");
+    //VAULT_AMBIENT block.vault.ambient
+    public static readonly SoundEvent VaultAmbient = Create("block.vault.ambient");
+    //VAULT_CLOSE_SHUTTER block.vault.close_shutter
+    public static readonly SoundEvent VaultCloseShutter = Create("block.vault.close_shutter");
+    //VAULT_DEACTIVATE block.vault.deactivate
+    public static readonly SoundEvent VaultDeactivate = Create("block.vault.deactivate");
+    //VAULT_EJECT_ITEM block.vault.eject_item
+    public static readonly SoundEvent VaultEjectItem = Create("block.vault.eject_item");
+    //VAULT_REJECT_REWARDED_PLAYER block.vault.reject_rewarded_player
+    public static readonly SoundEvent VaultRejectRewardedPlayer = Create("block.vault.reject_rewarded_player");
+    //VAULT_INSERT_ITEM block.vault.insert_item
+    public static readonly SoundEvent VaultInsertItem = Create("block.vault.insert_item");
+    //VAULT_INSERT_ITEM_FAIL block.vault.insert_item_fail
+    public static readonly SoundEvent VaultInsertItemFail = Create("block.vault.insert_item_fail");
+    //VAULT_OPEN_SHUTTER block.vault.open_shutter
+    public static readonly SoundEvent VaultOpenShutter = Create("block.vault.open_shutter");
     //VINE_BREAK block.vine.break
     public static readonly SoundEvent VineBreak = Create("block.vine.break");
     //VINE_FALL block.vine.fall
@@ -1599,6 +1659,152 @@ public static class SoundEvents
     public static readonly SoundEvent WoolPlace = Create("block.wool.place");
     //WOOL_STEP block.wool.step
     public static readonly SoundEvent WoolStep = Create("block.wool.step");
+
+    //Item interaction and block-related sound events used by tool, bone meal, honeycomb, brush and campfire item behavior
+    public static readonly SoundEvent AxeStrip = Create("item.axe.strip");
+    public static readonly SoundEvent AxeScrape = Create("item.axe.scrape");
+    public static readonly SoundEvent AxeWaxOff = Create("item.axe.wax_off");
+    public static readonly SoundEvent HoeTill = Create("item.hoe.till");
+    public static readonly SoundEvent ShovelFlatten = Create("item.shovel.flatten");
+    public static readonly SoundEvent HoneycombWaxOn = Create("item.honeycomb.wax_on");
+    public static readonly SoundEvent BrushGeneric = Create("item.brush.brushing.generic");
+    public static readonly SoundEvent GrowingPlantCrop = Create("block.growing_plant.crop");
+    public static readonly SoundEvent FireExtinguish = Create("block.fire.extinguish");
+    public static readonly SoundEvent Bonemeal = Create("item.bone_meal.use");
+
+    public static readonly SoundEvent ArrowShoot = Create("entity.arrow.shoot");
+    public static readonly SoundEvent CrossbowShoot = Create("item.crossbow.shoot");
+    public static readonly SoundEvent CrossbowLoadingStart = Create("item.crossbow.loading_start");
+    public static readonly SoundEvent CrossbowLoadingMiddle = Create("item.crossbow.loading_middle");
+    public static readonly SoundEvent CrossbowLoadingEnd = Create("item.crossbow.loading_end");
+    public static readonly SoundEvent CrossbowHit = Create("item.crossbow.hit");
+    public static readonly SoundEvent TridentThrow = Create("item.trident.throw");
+
+    //Wind charge and mace combat sounds
+    public static readonly SoundEvent WindChargeThrow = Create("entity.wind_charge.throw");
+    public static readonly SoundEvent WindChargeBurst = Create("entity.wind_charge.wind_burst");
+    public static readonly SoundEvent MaceSmashAir = Create("item.mace.smash_air");
+    public static readonly SoundEvent MaceSmashGround = Create("item.mace.smash_ground");
+    public static readonly SoundEvent MaceSmashGroundHeavy = Create("item.mace.smash_ground_heavy");
+
+    //Breeze sounds, maps to the vanilla BREEZE_* constants
+    public static readonly SoundEvent BreezeCharge = Create("entity.breeze.charge");
+    public static readonly SoundEvent BreezeDeflect = Create("entity.breeze.deflect");
+    public static readonly SoundEvent BreezeInhale = Create("entity.breeze.inhale");
+    public static readonly SoundEvent BreezeIdleGround = Create("entity.breeze.idle_ground");
+    public static readonly SoundEvent BreezeIdleAir = Create("entity.breeze.idle_air");
+    public static readonly SoundEvent BreezeShoot = Create("entity.breeze.shoot");
+    public static readonly SoundEvent BreezeJump = Create("entity.breeze.jump");
+    public static readonly SoundEvent BreezeLand = Create("entity.breeze.land");
+    public static readonly SoundEvent BreezeSlide = Create("entity.breeze.slide");
+    public static readonly SoundEvent BreezeDeath = Create("entity.breeze.death");
+    public static readonly SoundEvent BreezeHurt = Create("entity.breeze.hurt");
+    public static readonly SoundEvent BreezeWhirl = Create("entity.breeze.whirl");
+    public static readonly SoundEvent BreezeWindChargeBurst = Create("entity.breeze.wind_burst");
+
+    //Bucket mob and fish/tadpole/axolotl sounds, maps to the vanilla sound constants
+    public static readonly SoundEvent BucketEmptyFish = Create("item.bucket.empty_fish");
+    public static readonly SoundEvent BucketEmptyAxolotl = Create("item.bucket.empty_axolotl");
+    public static readonly SoundEvent BucketEmptySulfurCube = Create("item.bucket.empty_sulfur_cube");
+    public static readonly SoundEvent BucketEmptyTadpole = Create("item.bucket.empty_tadpole");
+    public static readonly SoundEvent BucketFillFish = Create("item.bucket.fill_fish");
+    public static readonly SoundEvent BucketFillAxolotl = Create("item.bucket.fill_axolotl");
+    public static readonly SoundEvent BucketFillSulfurCube = Create("item.bucket.fill_sulfur_cube");
+    public static readonly SoundEvent BucketFillTadpole = Create("item.bucket.fill_tadpole");
+    public static readonly SoundEvent FishSwim = Create("entity.fish.swim");
+    public static readonly SoundEvent CodAmbient = Create("entity.cod.ambient");
+    public static readonly SoundEvent CodDeath = Create("entity.cod.death");
+    public static readonly SoundEvent CodFlop = Create("entity.cod.flop");
+    public static readonly SoundEvent CodHurt = Create("entity.cod.hurt");
+    public static readonly SoundEvent SalmonAmbient = Create("entity.salmon.ambient");
+    public static readonly SoundEvent SalmonDeath = Create("entity.salmon.death");
+    public static readonly SoundEvent SalmonFlop = Create("entity.salmon.flop");
+    public static readonly SoundEvent SalmonHurt = Create("entity.salmon.hurt");
+    public static readonly SoundEvent PufferFishBlowOut = Create("entity.puffer_fish.blow_out");
+    public static readonly SoundEvent PufferFishBlowUp = Create("entity.puffer_fish.blow_up");
+    public static readonly SoundEvent PufferFishDeath = Create("entity.puffer_fish.death");
+    public static readonly SoundEvent PufferFishFlop = Create("entity.puffer_fish.flop");
+    public static readonly SoundEvent PufferFishHurt = Create("entity.puffer_fish.hurt");
+    public static readonly SoundEvent PufferFishSting = Create("entity.puffer_fish.sting");
+    public static readonly SoundEvent TropicalFishAmbient = Create("entity.tropical_fish.ambient");
+    public static readonly SoundEvent TropicalFishDeath = Create("entity.tropical_fish.death");
+    public static readonly SoundEvent TropicalFishFlop = Create("entity.tropical_fish.flop");
+    public static readonly SoundEvent TropicalFishHurt = Create("entity.tropical_fish.hurt");
+    public static readonly SoundEvent TadpoleDeath = Create("entity.tadpole.death");
+    public static readonly SoundEvent TadpoleFlop = Create("entity.tadpole.flop");
+    public static readonly SoundEvent TadpoleGrowUp = Create("entity.tadpole.grow_up");
+    public static readonly SoundEvent TadpoleHurt = Create("entity.tadpole.hurt");
+    public static readonly SoundEvent AxolotlAttack = Create("entity.axolotl.attack");
+    public static readonly SoundEvent AxolotlDeath = Create("entity.axolotl.death");
+    public static readonly SoundEvent AxolotlHurt = Create("entity.axolotl.hurt");
+    public static readonly SoundEvent AxolotlIdleAir = Create("entity.axolotl.idle_air");
+    public static readonly SoundEvent AxolotlIdleWater = Create("entity.axolotl.idle_water");
+    public static readonly SoundEvent AxolotlSplash = Create("entity.axolotl.splash");
+    public static readonly SoundEvent AxolotlSwim = Create("entity.axolotl.swim");
+    public static readonly SoundEvent FrogAmbient = Create("entity.frog.ambient");
+    public static readonly SoundEvent FrogDeath = Create("entity.frog.death");
+    public static readonly SoundEvent FrogEat = Create("entity.frog.eat");
+    public static readonly SoundEvent FrogHurt = Create("entity.frog.hurt");
+    public static readonly SoundEvent FrogStep = Create("entity.frog.step");
+    public static readonly SoundEvent TntPrimed = Create("entity.tnt.primed");
+    public static readonly SoundEvent GoldenDandelionUse = Create("item.golden_dandelion.use");
+    public static readonly SoundEvent GoldenDandelionUnuse = Create("item.golden_dandelion.unuse");
+
+    //Sulfur cube sounds, maps to the vanilla SULFUR_CUBE_* constants
+    public static readonly SoundEvent SulfurCubeAbsorb = Create("entity.sulfur_cube.absorb");
+    public static readonly SoundEvent SulfurCubeBounce = Create("entity.sulfur_cube.bounce");
+    public static readonly SoundEvent SulfurCubeDeath = Create("entity.sulfur_cube.death");
+    public static readonly SoundEvent SulfurCubeEject = Create("entity.sulfur_cube.eject");
+    public static readonly SoundEvent SulfurCubeHurt = Create("entity.sulfur_cube.hurt");
+    public static readonly SoundEvent SulfurCubeJump = Create("entity.sulfur_cube.jump");
+    public static readonly SoundEvent SulfurCubeSquish = Create("entity.sulfur_cube.squish");
+    public static readonly SoundEvent SulfurCubeSmallDeath = Create("entity.small_sulfur_cube.death");
+    public static readonly SoundEvent SulfurCubeSmallHurt = Create("entity.small_sulfur_cube.hurt");
+    public static readonly SoundEvent SulfurCubeSmallJump = Create("entity.small_sulfur_cube.jump");
+    public static readonly SoundEvent SulfurCubeSmallSquish = Create("entity.small_sulfur_cube.squish");
+    public static readonly SoundEvent SulfurCubeSmallEat = Create("entity.small_sulfur_cube.eat");
+    public static readonly SoundEvent SulfurCubeBouncyHit = Create("entity.sulfur_cube.bouncy.hit");
+    public static readonly SoundEvent SulfurCubeBouncyPush = Create("entity.sulfur_cube.bouncy.push");
+    public static readonly SoundEvent SulfurCubeSlowBouncyHit = Create("entity.sulfur_cube.slow_bouncy.hit");
+    public static readonly SoundEvent SulfurCubeSlowBouncyPush = Create("entity.sulfur_cube.slow_bouncy.push");
+    public static readonly SoundEvent SulfurCubeSlowFlatHit = Create("entity.sulfur_cube.slow_flat.hit");
+    public static readonly SoundEvent SulfurCubeSlowFlatPush = Create("entity.sulfur_cube.slow_flat.push");
+    public static readonly SoundEvent SulfurCubeFastFlatHit = Create("entity.sulfur_cube.fast_flat.hit");
+    public static readonly SoundEvent SulfurCubeFastFlatPush = Create("entity.sulfur_cube.fast_flat.push");
+    public static readonly SoundEvent SulfurCubeLightHit = Create("entity.sulfur_cube.light.hit");
+    public static readonly SoundEvent SulfurCubeLightPush = Create("entity.sulfur_cube.light.push");
+    public static readonly SoundEvent SulfurCubeFastSlidingHit = Create("entity.sulfur_cube.fast_sliding.hit");
+    public static readonly SoundEvent SulfurCubeFastSlidingPush = Create("entity.sulfur_cube.fast_sliding.push");
+    public static readonly SoundEvent SulfurCubeSlowSlidingHit = Create("entity.sulfur_cube.slow_sliding.hit");
+    public static readonly SoundEvent SulfurCubeSlowSlidingPush = Create("entity.sulfur_cube.slow_sliding.push");
+    public static readonly SoundEvent SulfurCubeStickyHit = Create("entity.sulfur_cube.sticky.hit");
+    public static readonly SoundEvent SulfurCubeStickyPush = Create("entity.sulfur_cube.sticky.push");
+    public static readonly SoundEvent SulfurCubeHighResistanceHit = Create("entity.sulfur_cube.high_resistance.hit");
+    public static readonly SoundEvent SulfurCubeHighResistancePush = Create("entity.sulfur_cube.high_resistance.push");
+    public static readonly SoundEvent SulfurCubeExplosiveHit = Create("entity.sulfur_cube.explosive.hit");
+    public static readonly SoundEvent SulfurCubeExplosivePush = Create("entity.sulfur_cube.explosive.push");
+    public static readonly SoundEvent SulfurCubeHotHit = Create("entity.sulfur_cube.hot.hit");
+    public static readonly SoundEvent SulfurCubeHotPush = Create("entity.sulfur_cube.hot.push");
+
+    //Slime sounds, maps to the vanilla SLIME_* constants
+    public static readonly SoundEvent SlimeAttack = Create("entity.slime.attack");
+    public static readonly SoundEvent SlimeDeath = Create("entity.slime.death");
+    public static readonly SoundEvent SlimeDeathSmall = Create("entity.slime.death_small");
+    public static readonly SoundEvent SlimeHurt = Create("entity.slime.hurt");
+    public static readonly SoundEvent SlimeHurtSmall = Create("entity.slime.hurt_small");
+    public static readonly SoundEvent SlimeJump = Create("entity.slime.jump");
+    public static readonly SoundEvent SlimeJumpSmall = Create("entity.slime.jump_small");
+    public static readonly SoundEvent SlimeSquish = Create("entity.slime.squish");
+    public static readonly SoundEvent SlimeSquishSmall = Create("entity.slime.squish_small");
+
+    //Magma cube sounds, maps to the vanilla MAGMA_CUBE_* constants
+    public static readonly SoundEvent MagmaCubeDeath = Create("entity.magma_cube.death");
+    public static readonly SoundEvent MagmaCubeDeathSmall = Create("entity.magma_cube.death_small");
+    public static readonly SoundEvent MagmaCubeHurt = Create("entity.magma_cube.hurt");
+    public static readonly SoundEvent MagmaCubeHurtSmall = Create("entity.magma_cube.hurt_small");
+    public static readonly SoundEvent MagmaCubeJump = Create("entity.magma_cube.jump");
+    public static readonly SoundEvent MagmaCubeSquish = Create("entity.magma_cube.squish");
+    public static readonly SoundEvent MagmaCubeSquishSmall = Create("entity.magma_cube.squish_small");
 
     //Create builds an event under the default namespace from the vanilla sound path
     private static SoundEvent Create(string path) => new(Identifier.WithDefaultNamespace(path));

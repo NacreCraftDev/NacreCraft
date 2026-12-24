@@ -35,6 +35,18 @@ public static class WorldgenRandom
         return seed;
     }
 
+    //SeedSlimeChunk derives the per-chunk random source used by slime chunk selection, maps to vanilla seedSlimeChunk
+    //The integer products intentionally overflow the same way as Java's 32-bit arithmetic before widening to long
+    public static RandomSource SeedSlimeChunk(int x, int z, long seed, long salt)
+    {
+        var computed = seed
+                       + (long)unchecked(x * x * 4987142)
+                       + (long)unchecked(x * 5947611)
+                       + (long)unchecked(z * z) * 4392871L
+                       + (long)unchecked(z * 389711);
+        return new SingleThreadedRandomSource(computed ^ salt);
+    }
+
     //SetFeatureSeed derives a seed from the in-step index, maps to vanilla setFeatureSeed
     //Step size 10000 keeps adjacent indices within a step from overlapping; features and structures both use it
     public static void SetFeatureSeed(RandomSource random, long decorationSeed, int index, int step)

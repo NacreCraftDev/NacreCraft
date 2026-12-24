@@ -293,12 +293,15 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
             _settings.SimulationDistance,
             stagePipeline);
         created.DifficultyName = _levelData.DifficultyName;
+        created.Seed = worldSeed;
+        created.ChunkGeneratorObject = chunkGenerator;
         //The environment attribute system supplies weather, biome and villager schedule layers to gameplay
         created.EnvironmentAttributes = NacreCraft.Game.World.Attribute.EnvironmentAttributeSystem.CreateBuilder()
-            .AddDefaultLayers(created).Build();
+            .AddDefaultLayers(created, ClockManager).Build();
         //The structure bridge is attached after the level is built, chunk persistence packing and load restoration both go through it
         if (structures is not null)
         {
+            created.StructureManagerObject = structures;
             created.StructureDataBridge = new ServerStructureDataBridge(structures,
                 NacreCraft.Game.World.Level.LevelGen.Structure.StructurePieceSerializationContext.FromManager(
                     Bootstrap.GameBootstrap.StructureTemplates));
@@ -568,6 +571,8 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         //the dimensions are laid out underneath
         _dataStorage = new SavedDataStorage(Path.Combine(levelAccess.WorldDir, "data"), _dataFixer);
         _dataStorage.SetRegistryAccess(RegistryAccessForConnection);
+        //All dimensions share the world data directory for saved maps and global data
+        foreach (var level in _levels.Values) level.DataStorage = _dataStorage;
         //Raids saved data lives at data/raids.dat and is attached to the overworld before entities load
         Raids.Set(_overworld, _dataStorage.ComputeIfAbsent(Raids.Type));
         //Player data storage is attached to playerdata under the world root, maps to vanilla PlayerDataStorage

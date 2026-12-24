@@ -18,4 +18,8 @@ public sealed class ResultSlot : Slot
         if (!taken.IsEmpty()) _menu.OnCraftingTaken();
         return taken;
     }
+
+    //OnTake applies post-processing to the taken crafting result, maps to the onCraftedPostProcess path in vanilla
+    public override void OnTake(NacreCraft.Game.Server.ServerPlayer player, ItemStack stack)
+        => _menu.OnCraftedPostProcess(player, stack);
 }

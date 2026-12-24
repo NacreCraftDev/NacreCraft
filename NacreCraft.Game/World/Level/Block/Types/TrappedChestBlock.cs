@@ -8,6 +8,7 @@ using NacreCraft.Registry;
 using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using ChestType = NacreCraft.Registry.Enums.ChestType;
+using GameStats = NacreCraft.Game.Stats.Stats;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -44,8 +45,8 @@ public class TrappedChestBlock : AbstractChestBlock
     public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
         => ChestShape;
 
-    //NewBlockEntity NC has no TrappedChestBlockEntity yet, so no block entity is created; the chest contents and open count are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the trapped chest block entity, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new TrappedChestBlockEntity(pos);
 
     //GetStateForPlacement pairs with a same-facing single neighbour chest into a double chest, maps to vanilla ChestBlock.getStateForPlacement
     public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
@@ -129,11 +130,13 @@ public class TrappedChestBlock : AbstractChestBlock
         if (TryGetDouble(level, pos, state) is { } pair)
         {
             player.OpenMenu(new DoubleChestMenuProvider(pair.First, pair.Second));
+            player.AwardStat(GameStats.Custom.Get(GameStats.TriggerTrappedChest));
             return true;
         }
         if (level.GetBlockEntity<BlockEntity>(pos) is MenuProvider provider)
         {
             player.OpenMenu(provider);
+            player.AwardStat(GameStats.Custom.Get(GameStats.TriggerTrappedChest));
             return true;
         }
         return false;
@@ -172,8 +175,8 @@ public class TrappedChestBlock : AbstractChestBlock
     public override bool IsSignalSource => true;
 
     //OwnSignal signal from the open count clamped to 0..15, maps to vanilla ownSignal
-    //NC's ChestBlockEntity carries no open count yet; once TrappedChestBlockEntity lands this must read its open count
-    public override int OwnSignal(ServerLevel level, BlockPos pos, BlockState state) => 0;
+    public override int OwnSignal(ServerLevel level, BlockPos pos, BlockState state)
+        => level.GetBlockEntity<ChestBlockEntity>(pos) is { } chest ? Math.Clamp(chest.OpenCount, 0, 15) : 0;
 
     //GetDirectSignal only gives direct signal upward, maps to vanilla getDirectSignal
     public override int GetDirectSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)

@@ -104,7 +104,18 @@ public sealed class CompoundTag : Tag, IEnumerable<KeyValuePair<string, Tag>>
     public int GetIntOr(string key, int defaultValue) => GetInt(key)?.Value ?? defaultValue;
     public long GetLongOr(string key, long defaultValue) => GetLong(key)?.Value ?? defaultValue;
     public bool GetBooleanOr(string key, bool defaultValue)
-        => TryGetTag(key, out var tag) ? tag is ByteTag b && b.Value != 0 : defaultValue;
+        => TryGetTag(key, out var tag)
+            ? tag switch
+            {
+                ByteTag b => b.Value != 0,
+                ShortTag s => s.Value != 0,
+                IntTag i => i.Value != 0,
+                LongTag l => l.Value != 0,
+                FloatTag f => f.Value != 0f,
+                DoubleTag d => d.Value != 0.0,
+                _ => defaultValue,
+            }
+            : defaultValue;
 
     //Empty container fallbacks, mirroring vanilla getCompoundOrEmpty/getListOrEmpty
     public CompoundTag GetCompoundOrEmpty(string key) => GetCompound(key) ?? new CompoundTag();
@@ -367,13 +378,20 @@ public sealed class CompoundTag : Tag, IEnumerable<KeyValuePair<string, Tag>>
 internal sealed class CompoundTagCodec : ScalarCodec<CompoundTag>
 {
     public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, CompoundTag value)
-        => DataResult<U>.Success((U)(object)(Tag)value);
+    {
+        if (ops is NbtOps) return DataResult<U>.Success((U)(object)(Tag)value);
+        return DataResult<U>.Success(NbtOps.Instance.ConvertTo(ops, value));
+    }
 
     public override DataResult<CompoundTag> Parse<U>(DynamicOps<U> ops, U input)
     {
         if (input is CompoundTag compoundTag)
             return DataResult<CompoundTag>.Success(compoundTag);
-        return DataResult<CompoundTag>.Error(() => "Expected compound tag, got " + input);
+        //JSON and other ops inputs convert to NBT first, mirroring vanilla CompoundTag.CODEC decoding through NbtOps
+        var converted = ops.ConvertTo(NbtOps.Instance, input);
+        return converted is CompoundTag convertedTag
+            ? DataResult<CompoundTag>.Success(convertedTag)
+            : DataResult<CompoundTag>.Error(() => "Expected compound tag, got " + input);
     }
 }
 

@@ -469,8 +469,10 @@ public static class ArgumentTypeInfos
         Register("template_mirror", new SingletonArgumentInfo(typeof(TemplateMirrorArgument), TemplateMirrorArgument.TemplateMirror)); //49
         Register("template_rotation", new SingletonArgumentInfo(typeof(TemplateRotationArgument), TemplateRotationArgument.TemplateRotation)); //50
         Register("heightmap", new SingletonArgumentInfo(typeof(HeightmapTypeArgument), HeightmapTypeArgument.Heightmap)); //51
-        Register("loot_table", new PlaceholderArgumentInfo());                              //52
-        Register("loot_predicate", new PlaceholderArgumentInfo());                          //53
+        Register("loot_table", new SingletonArgumentInfo(typeof(ResourceOrIdArgument<NacreCraft.Registry.LootTable>),
+            LootTableArgument.LootTable)); //52
+        Register("loot_predicate", new SingletonArgumentInfo(
+            typeof(ResourceOrIdArgument<NacreCraft.Registry.LootItemCondition>), LootPredicateArgument.LootPredicate)); //53
         Register("loot_modifier", new PlaceholderArgumentInfo());                           //54
         Register("dialog", new PlaceholderArgumentInfo());                                  //55
         Register("uuid", new SingletonArgumentInfo(typeof(UuidArgument), UuidArgument.Uuid)); //56

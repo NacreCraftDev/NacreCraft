@@ -40,7 +40,7 @@ public interface ProjectileItem
         => projectile.Shoot(xd, yd, zd, pow, uncertainty);
 
     //Use right-click throwing while the player holds the item, maps to the use of vanilla snowball-like items
-    void Use(PersistentServerLevel level, ServerPlayer player, ItemStack stack);
+    void Use(ServerLevel level, ServerPlayer player, ItemStack stack);
 }
 
 //ProjectileItemBase base class for projectile items, unifies the registry name and entity construction
@@ -48,17 +48,29 @@ public abstract class ProjectileItemBase : Item, ProjectileItem
 {
     private readonly string _name;
 
+    public override int GetDefaultMaxStackSize() => 64;
+
     protected ProjectileItemBase(string name) => _name = name;
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 
     //AsProjectile creates the entity and fills position and carried item; projectiles fired by a dispenser have no owner, same as vanilla
-    public Projectile AsProjectile(Vec3 position, ItemStack stack)
+    public virtual Projectile AsProjectile(Vec3 position, ItemStack stack)
     {
         var projectile = CreateProjectile();
         projectile.Pos = position;
         if (projectile is ThrowableItemProjectile itemProjectile) itemProjectile.Item = stack;
         return projectile;
+    }
+
+    //CreateArrow builds the arrow entity fired by a bow or crossbow, maps to vanilla ArrowItem.createArrow
+    public virtual AbstractArrow CreateArrow(ServerLevel level, ItemStack stack, LivingEntity owner,
+        ItemStack firedFromWeapon)
+    {
+        var arrow = new Arrow(EntityTypes.ARROW);
+        arrow.SetOwner(owner);
+        arrow.Pos = new Vec3(owner.Pos.X, owner.Pos.Y + owner.EyeHeight - 0.1, owner.Pos.Z);
+        return arrow;
     }
 
     public virtual DispenseConfig CreateDispenseConfig() => DispenseConfig.Default;
@@ -70,7 +82,7 @@ public abstract class ProjectileItemBase : Item, ProjectileItem
     protected virtual float ThrowUncertainty => 1.0f;
 
     //Use spawns the projectile 0.1 blocks below the eyes and shoots it along the view direction; consumption and syncing are left to the caller
-    public virtual void Use(PersistentServerLevel level, ServerPlayer player, ItemStack stack)
+    public virtual void Use(ServerLevel level, ServerPlayer player, ItemStack stack)
     {
         var position = new Vec3(player.Position.X, player.Position.Y + player.EyeHeight - 0.1,
             player.Position.Z);
@@ -109,18 +121,24 @@ public sealed class ArrowItem(string name) : ProjectileItemBase(name)
 //SnowballItem snowball, maps to vanilla SnowballItem
 public sealed class SnowballItem(string name) : ProjectileItemBase(name)
 {
+    public override int GetDefaultMaxStackSize() => 16;
+
     protected override Projectile CreateProjectile() => new Snowball(EntityTypes.SNOWBALL);
 }
 
 //EggItem egg, maps to vanilla EggItem
 public sealed class EggItem(string name) : ProjectileItemBase(name)
 {
+    public override int GetDefaultMaxStackSize() => 16;
+
     protected override Projectile CreateProjectile() => new ThrownEgg(EntityTypes.EGG);
 }
 
 //EnderPearlItem ender pearl, maps to vanilla EnderpearlItem
 public sealed class EnderPearlItem(string name) : ProjectileItemBase(name)
 {
+    public override int GetDefaultMaxStackSize() => 16;
+
     protected override Projectile CreateProjectile() => new ThrownEnderpearl(EntityTypes.ENDER_PEARL);
 }
 

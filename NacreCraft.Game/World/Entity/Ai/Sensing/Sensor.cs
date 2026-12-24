@@ -74,6 +74,11 @@ public abstract class Sensor
         };
     }
 
+    //WasEntityAttackableLastNTicks keeps answering true for a few checks after the entity was last attackable, maps to vanilla wasEntityAttackableLastNTicks
+    public static Func<ServerLevel, LivingEntity, bool> WasEntityAttackableLastNTicks(LivingEntity body, int ticks)
+        => RememberPositives<ServerLevel, LivingEntity>(ticks,
+            (level, target) => IsEntityAttackable(level, body, target));
+
     private static bool IsAttackTarget(LivingEntity body, LivingEntity entity)
     {
         var brain = body.GetBrainOrNull();

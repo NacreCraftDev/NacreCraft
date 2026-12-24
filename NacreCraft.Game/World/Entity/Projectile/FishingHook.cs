@@ -1,11 +1,13 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Loot;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
 using NacreCraft.Util.Random;
 using Mth = NacreCraft.Util.Mth;
+using EntityAttributes = NacreCraft.Registry.EntityAttribute.Attributes;
 
 namespace NacreCraft.Game.World.Entity;
 
@@ -138,7 +140,7 @@ public sealed class FishingHook : Projectile
             case FishHookState.Flying:
             {
                 var hit = ProjectileUtil.GetHitResult(this);
-                if (hit.Type != ProjectileHitType.miss) OnHit(hit);
+                if (hit.Type != ProjectileHitType.miss) HitTargetOrDeflectSelf(hit, hit.Entity, ProjectileRandom);
                 break;
             }
             case FishHookState.HookedInEntity:
@@ -180,12 +182,52 @@ public sealed class FishingHook : Projectile
         Velocity = Velocity.Multiply(0.92);
     }
 
-    //Retrieve reels the bobber in, maps to vanilla retrieve; NC has no loot table, so the result is always empty
+    //Retrieve reels the bobber in, pulls a hooked entity or item and returns the rod damage, maps to vanilla retrieve
     public int Retrieve(ItemStack rod)
     {
         if (Level is not ServerLevel level || IsRemoved) return 0;
+        var owner = _playerOwner;
+        if (owner is null) { Discard(); return 0; }
+        var damage = 0;
+        if (_hookedIn is not null)
+        {
+            var pull = new Vec3(owner.Pos.X - Pos.X, owner.Pos.Y - Pos.Y, owner.Pos.Z - Pos.Z)
+                .Multiply(0.1);
+            _hookedIn.Velocity = _hookedIn.Velocity.Add(pull);
+            damage = _hookedIn is ItemEntity ? 3 : 5;
+        }
+        else if (_biting)
+        {
+            damage = 1;
+            if (LootTables.Active.Get(Identifier.WithDefaultNamespace("gameplay/fishing")) is { } table)
+            {
+                var builder = new LootParams.Builder(level)
+                    .WithParameter(LootContextParams.Origin, Pos)
+                    .WithParameter(LootContextParams.Tool, rod)
+                    .WithParameter(LootContextParams.ThisEntity, this)
+                    .WithLuck((float)(owner.GetAttributeValue(EntityAttributes.Luck) + _luck));
+                var loot = table.GetRandomItems(builder.Create(LootContextParamSets.Fishing));
+                foreach (var stack in loot)
+                {
+                    var item = new ItemEntity(EntityTypes.ITEM, Pos.X, Pos.Y, Pos.Z, stack);
+                    var dx = owner.Pos.X - Pos.X;
+                    var dy = owner.Pos.Y - Pos.Y;
+                    var dz = owner.Pos.Z - Pos.Z;
+                    item.Velocity = new Vec3(dx * 0.1, dy * 0.1
+                        + Math.Sqrt(Math.Sqrt(dx * dx + dy * dy + dz * dz)) * 0.08, dz * 0.1);
+                    level.AddEntity(item);
+                    ExperienceOrb.Award(level,
+                        new Vec3(owner.Pos.X, owner.Pos.Y + 0.5, owner.Pos.Z + 0.5),
+                        _random.NextInt(6) + 1);
+                    if (owner is NacreCraft.Game.Server.ServerPlayer serverPlayer
+                        && stack.GetItem().Id.Path is "cod" or "salmon" or "pufferfish" or "tropical_fish")
+                        serverPlayer.AwardStat(NacreCraft.Game.Stats.Stats.Custom.Get(NacreCraft.Game.Stats.Stats.FishCaught));
+                }
+            }
+        }
+        if (OnGround) damage = 2;
         Discard();
-        return 0;
+        return damage;
     }
 
     //CatchFishTick advances the nibble/bite timers, maps to the vanilla catchingFish state machine without loot generation

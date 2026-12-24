@@ -27,7 +27,7 @@ public static class ServerBlockUpdates
     //strict maps to vanilla UPDATE_SKIP_ALL_SIDEEFFECTS: only the state lands, and the client sees it after a chunk reload
     //When notifyNeighbors is false no neighbor update is triggered but the client is still synced, maps to vanilla's UPDATE_CLIENTS only
     //The broadcast itself is sent uniformly by the level side-effect exit, see ServerBlockUpdateSink.BlockChanged
-    public static bool SetBlock(PersistentServerLevel level, PlayerList players, BlockPos pos,
+    public static bool SetBlock(ServerLevel level, PlayerList? players, BlockPos pos,
         BlockState state, bool notifyNeighbors = true, bool strict = false)
     {
         var flags = strict
@@ -44,7 +44,7 @@ public static class ServerBlockUpdates
 
     //BreakBlock a player breaking a block: break effect -> drops -> destroy callback -> set air
     //player may be null for non-player destruction, in which case PlayerDestroy is not triggered
-    public static bool BreakBlock(PersistentServerLevel level, PlayerList players, ServerPlayer? player, BlockPos pos)
+    public static bool BreakBlock(ServerLevel level, PlayerList? players, ServerPlayer? player, BlockPos pos)
     {
         var state = level.GetBlockState(pos);
         //An empty position is not broken, also avoiding triggering behavior on air
@@ -54,8 +54,8 @@ public static class ServerBlockUpdates
         //Without it the block vanishes out of nowhere for others and digging has no sound, maps to the levelEvent of vanilla Level.destroyBlock
         //The breaker is excluded since his client already played it locally while digging; receiving another would double it
         var breakEvent = new ClientboundLevelEventPacket(ParticleBlockBreak, pos, state.Value.Id, false);
-        if (player is null) players.BroadcastAll(breakEvent);
-        else players.BroadcastAllExcept(player, breakEvent);
+        if (player is null) players?.BroadcastAll(breakEvent);
+        else players?.BroadcastAllExcept(player, breakEvent);
 
         //Creative breaking does not drop, maps to the canDrop branch of vanilla ServerPlayerGameMode.removeBlock
         var dropItems = player is null || player.GameType != NacreCraft.Game.World.Level.GameType.Creative;
@@ -66,7 +66,9 @@ public static class ServerBlockUpdates
             if (player is not null) behaviour.PlayerWillDestroy(level, player, pos, state.Value);
             if (dropItems)
             {
-                foreach (var drop in behaviour.GetDrops(level, player, pos, state.Value))
+                var blockEntity = level.GetBlockEntity<BlockEntity>(pos);
+                var tool = player?.GetItemInHand(InteractionHand.MainHand) ?? ItemStack.Empty;
+                foreach (var drop in behaviour.GetDrops(level, player, pos, state.Value, blockEntity, tool))
                     SpawnDrop(level, pos, drop);
             }
             if (player is not null) behaviour.PlayerDestroy(level, player, pos, state.Value);
@@ -86,13 +88,14 @@ public static class ServerBlockUpdates
 
     //DestroyBlock destroys a block for non-player reasons, maps to the drops and set-air parts of vanilla Level.destroyBlock
     //Called by the update chain's side-effect exit when the shape update computes air
-    public static bool DestroyBlock(PersistentServerLevel level, PlayerList players, BlockPos pos, bool dropItems)
+    public static bool DestroyBlock(ServerLevel level, PlayerList? players, BlockPos pos, bool dropItems)
     {
         var state = level.GetBlockState(pos);
         if (state is null || state.Value.Owner.IsAir) return false;
         if (dropItems && state.Value.Owner is BlockBehaviour behaviour)
         {
-            foreach (var drop in behaviour.GetDrops(level, null, pos, state.Value))
+            var blockEntity = level.GetBlockEntity<BlockEntity>(pos);
+            foreach (var drop in behaviour.GetDrops(level, null, pos, state.Value, blockEntity, ItemStack.Empty))
                 SpawnDrop(level, pos, drop);
         }
         return SetBlock(level, players, pos, Blocks.AIR.DefaultBlockState);
@@ -102,7 +105,7 @@ public static class ServerBlockUpdates
     //The landing point is the block center with ±0.25 jitter raised to the block half-height minus the item half-height; the initial velocity is given by the entity constructor
     //Pickup delay 10 ticks, so it is not sucked back into the inventory right after mining
     //Campfire-cooked outputs also go through it; the drop presentation matches block breaking
-    public static void SpawnDrop(PersistentServerLevel level, BlockPos pos, ItemStack stack)
+    public static void SpawnDrop(ServerLevel level, BlockPos pos, ItemStack stack)
     {
         if (stack.IsEmpty()) return;
         var halfHeight = EntityTypes.ITEM.Height / 2.0;
@@ -168,30 +171,24 @@ public static class ServerBlockUpdates
             : player.Inventory.GetSelectedItem();
         if (held.IsEmpty() || held.GetItem() is not BlockItem blockItem) return false;
 
-        //Vanilla BlockPlaceContext: a replaceable clicked block is replaced in place; otherwise the
-        //placement goes to the clicked face's neighbour. Always offsetting by the face put the new
-        //block in front of a replaceable target (air, water, plants) instead of replacing it.
-        var clickedState = level.GetBlockState(pos);
-        var replaceClicked = clickedState is { Owner: BlockBehaviour clickedBehaviour } && clickedBehaviour.CanBeReplaced;
-        var placePos = replaceClicked ? pos : pos.Offset(face);
+        //Build the vanilla placement context; the hit location is local to the clicked block unless a caller supplied it
+        var localHit = hitLocal ?? CenterOfBlock;
+        var clickLocation = new Vec3(pos.X + localHit.X, pos.Y + localHit.Y, pos.Z + localHit.Z);
+        var context = new NacreCraft.Game.World.Items.Context.BlockPlaceContext(level, player, hand, held,
+            new BlockHitResult(pos, face, clickLocation, false));
+        context = blockItem.UpdatePlacementContext(context);
+        if (context is null) return false;
+        var placePos = context.GetClickedPos();
         var target = level.GetBlockState(placePos);
         if (target?.Owner is not BlockBehaviour targetBehaviour || !targetBehaviour.CanBeReplaced)
             return false;
 
-        //Clicking a horizontal side lands the wall variant, maps to vanilla StandingAndWallBlockItem.getStateForPlacement
-        var placedBlock = face.IsHorizontal && blockItem.WallBlock is { } wall
-            ? wall
-            : blockItem.PlacedBlock;
-        //The facing and attachment face are computed by the block from the context; levers and torches use it to land the right state
-        //Observers need six directions so an extra player look direction is given, maps to vanilla getNearestLookingDirection
-        var placedState = placedBlock is BlockBehaviour placedBehaviour
-            ? placedBehaviour.GetStateForPlacement(level, placePos, face, Direction.FromYRot(player.Yaw),
-                player.GetNearestLookingDirection(), hitLocal ?? CenterOfBlock)
-            : placedBlock.DefaultBlockState;
+        var placedState = blockItem.GetPlacementState(context);
         if (placedState is not { } state) return false;
         //A placement that cannot stand is refused, maps to the canSurvive check in vanilla BlockItem.place
         var placementBehaviour = state.Owner as BlockBehaviour;
-        if (placementBehaviour is not null && !placementBehaviour.CanSurvive(level, placePos, state))
+        if (blockItem.MustSurvive && placementBehaviour is not null
+            && !placementBehaviour.CanSurvive(level, placePos, state))
             return false;
 
         //Shape obstruction check: placement fails when the new block crushes an entity, maps to isUnobstructed in vanilla BlockItem.canPlace
@@ -200,7 +197,7 @@ public static class ServerBlockUpdates
         if (!collisionView.IsUnobstructed(state, placePos, CollisionContext.PlacementContext(null)))
             return false;
 
-        if (!SetBlock(level, players, placePos, state)) return false;
+        if (!blockItem.PlaceBlock(level, players, placePos, state, context)) return false;
         //Apply the block_state component carried by the item over the placed state, maps to vanilla BlockItem.updateBlockStateFromTag
         if (held.Get<object>(DataComponents.BLOCK_STATE) is BlockItemStateProperties blockStateProperties
             && !blockStateProperties.IsEmpty)
@@ -217,9 +214,16 @@ public static class ServerBlockUpdates
         CriteriaTriggers.PlacedBlock.Trigger(player, state, held);
         CriteriaTriggers.AnyBlockUse.Trigger(player, state, held);
         //After placement, flush the item's block entity data into the new block entity, maps to vanilla updateCustomBlockEntityTag
-        BlockItem.UpdateCustomBlockEntityTag(level, placePos, held);
+        blockItem.UpdateCustomBlockEntityTag(level, placePos, player, held, state);
+        //Then apply the item's data components onto the block entity, maps to vanilla updateBlockEntityComponents
+        if (level.GetBlockEntity<BlockEntity>(placePos) is { } placedEntity)
+        {
+            placedEntity.ApplyComponentsFromItemStack(held);
+            level.BlockEntityChanged(placePos);
+        }
         //A post-placement callback; repeaters use it to schedule their first tick, maps to vanilla Block.setPlacedBy
         placementBehaviour?.SetPlacedBy(level, placePos, state, player);
+        blockItem.AfterPlacement(level, players, placePos, state, player, held, context);
 
         //Vanilla's consume check is abilities.instabuild; creative does not consume
         if (gameType != NacreCraft.Game.World.Level.GameType.Creative)
@@ -232,7 +236,7 @@ public static class ServerBlockUpdates
 
     //NotifyNeighbors sends neighbor updates in six directions from the position, maps to the neighbor part of vanilla updateNeighboursOnBlockSet
     //Used by batch changes with a unified flush; single-cell changes are already done inside ServerLevel.SetBlock
-    internal static void NotifyNeighbors(PersistentServerLevel level, BlockPos pos, BlockState state)
+    internal static void NotifyNeighbors(ServerLevel level, BlockPos pos, BlockState state)
         => level.UpdateNeighborsAt(pos, state.Owner);
 }
 

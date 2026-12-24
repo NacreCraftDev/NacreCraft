@@ -1,4 +1,5 @@
 using NacreCraft.Codec;
+using NacreCraft.Primitives;
 using NacreCraft.Registry;
 
 namespace NacreCraft.Game.World.Level.LevelGen.Structure;
@@ -29,9 +30,9 @@ public sealed class ConcentricRingsStructurePlacement : StructurePlacement
         PreferredBiomes = preferredBiomes;
     }
 
-    //IsPlacementChunk returns false until the ring position algorithm is implemented
-    //Generating at a guessed position would put strongholds in the wrong chunks, so placement stays off rather than approximate
-    protected override bool IsPlacementChunk(ChunkGeneratorStructureState state, int sourceX, int sourceZ) => false;
+    //IsPlacementChunk whether the chunk is one of the concentric ring positions, maps to vanilla isPlacementChunk
+    protected override bool IsPlacementChunk(ChunkGeneratorStructureState state, int sourceX, int sourceZ)
+        => state.GetRingPositionsFor(this).Contains(new ChunkPos(sourceX, sourceZ));
 }
 
 //ConcentricRingsStructurePlacementType concentric ring placement type, maps to vanilla StructurePlacementType.CONCENTRIC_RINGS

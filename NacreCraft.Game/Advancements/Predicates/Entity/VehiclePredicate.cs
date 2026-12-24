@@ -1,20 +1,18 @@
 using NacreCraft.Codec;
 using NacreCraft.Primitives;
-using NacreCraft.Registry;
 
 namespace NacreCraft.Game.Advancements.Predicates.Entity;
 
-//VehiclePredicate the entity must be riding something that satisfies the nested predicate, maps to vanilla
+//VehiclePredicate the entity must be riding a vehicle that satisfies the nested predicate, maps to vanilla
 //net.minecraft.advancements.predicates.entity.VehiclePredicate
-//The entity layer has no riding relationship yet, so nothing is ever on a vehicle and an absent predicate always matches
-public sealed record VehiclePredicate(Optional<EntityPredicate> Vehicle) : EntitySubPredicate
+//The predicate body is the nested EntityPredicate directly, matching vanilla CODEC
+public sealed record VehiclePredicate(EntityPredicate Vehicle) : EntitySubPredicate
 {
-    //Codec persistence codec, field name vehicle, maps to vanilla CODEC
-    public static readonly Codec<VehiclePredicate> Codec = RecordCodecBuilder.Of1(
-        EntityPredicate.Codec.OptionalFieldOf("vehicle")
-            .ForGetter((VehiclePredicate predicate) => predicate.Vehicle),
-        vehicle => new VehiclePredicate(vehicle));
+    //Codec persistence codec, the nested entity predicate is the payload directly, maps to vanilla CODEC
+    public static readonly Codec<VehiclePredicate> Codec = EntityPredicate.Codec.ComapFlatMap(
+        vehicle => DataResult<VehiclePredicate>.Success(new VehiclePredicate(vehicle)),
+        predicate => predicate.Vehicle);
 
     public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position)
-        => !Vehicle.IsPresent;
+        => Vehicle.Matches(level, position, entity.Vehicle);
 }

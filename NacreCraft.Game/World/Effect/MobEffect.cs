@@ -1,5 +1,6 @@
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.EntityAttribute;
@@ -30,10 +31,15 @@ public class MobEffect : NacreCraft.Registry.MobEffect
     //Several levels of the same effect only ever exist once, so one modifier per attribute is enough
     private readonly Dictionary<AttributeDef, AttributeTemplate> _attributeModifiers = new();
 
-    public MobEffect(MobEffectCategory category, int color)
+    public MobEffect(MobEffectCategory category, int color) : this(category, color, null)
+    {
+    }
+
+    public MobEffect(MobEffectCategory category, int color, ParticleOptions? particle)
     {
         Category = category;
         Color = color;
+        Particle = particle;
     }
 
     //Category effect category; decides beneficial/harmful/neutral
@@ -41,6 +47,9 @@ public class MobEffect : NacreCraft.Registry.MobEffect
 
     //Color effect color; the client tints the icon and particles with it
     public int Color { get; }
+
+    //Particle the particle option shown around affected entities, maps to vanilla MobEffect.particle
+    public virtual ParticleOptions? Particle { get; }
 
     //BlendInDurationTicks ticks the effect fades in, maps to vanilla blendInDurationTicks
     public int BlendInDurationTicks { get; private set; }

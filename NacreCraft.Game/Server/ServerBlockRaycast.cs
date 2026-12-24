@@ -18,8 +18,14 @@ public static class ServerBlockRaycast
     //LengthEpsilon squared lower bound of the ray length; too short means no ray
     private const double LengthEpsilon = 1e-12;
 
-    //Clip computes the block hit by the ray; returns null when nothing is hit
-    public static BlockHitResult? Clip(PersistentServerLevel level, Vec3 from, Vec3 to)
+    //Clip computes the block hit by the ray against collision shapes; returns null when nothing is hit
+    public static BlockHitResult? Clip(ServerLevel level, Vec3 from, Vec3 to) => ClipInternal(level, from, to, false);
+
+    //ClipVisual computes the block hit by the ray against visual shapes, maps to vanilla ClipContext.Block.VISUAL
+    //Trial spawner detection and vault line-of-sight checks test the visual shape so non-colliding outlines do not block sight
+    public static BlockHitResult? ClipVisual(ServerLevel level, Vec3 from, Vec3 to) => ClipInternal(level, from, to, true);
+
+    private static BlockHitResult? ClipInternal(ServerLevel level, Vec3 from, Vec3 to, bool visual)
     {
         var dx = to.X - from.X;
         var dy = to.Y - from.Y;
@@ -52,7 +58,9 @@ public static class ServerBlockRaycast
             var pos = new BlockPos(x, y, z);
             if (level.GetBlockState(pos) is { } state)
             {
-                var shape = state.GetCollisionShape(EmptyBlockGetter.Instance, pos, CollisionContext.Empty);
+                var shape = visual
+                    ? state.GetVisualShape(EmptyBlockGetter.Instance, pos, CollisionContext.Empty)
+                    : state.GetCollisionShape(EmptyBlockGetter.Instance, pos, CollisionContext.Empty);
                 if (!shape.IsEmpty && shape.Clip(from, to, pos) is { } hit) return hit;
             }
             //Advance parametrically to the nearest next cell; passing 1 means the ray end is passed

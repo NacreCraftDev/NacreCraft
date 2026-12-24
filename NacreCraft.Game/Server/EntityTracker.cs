@@ -135,6 +135,9 @@ public sealed class EntityTracker
         public readonly float XRot;
         public readonly bool OnGround;
 
+        //Data extra data field sent by the add entity packet, maps to the vanilla getAddEntityPacket data argument
+        public readonly int Data;
+
         //TraceTnt marks primed TNT so the add/teleport trace only prints those, keeping the log low volume
         public readonly bool TraceTnt;
 
@@ -149,6 +152,7 @@ public sealed class EntityTracker
             YRot = entity.YRot;
             XRot = entity.XRot;
             OnGround = entity.OnGround;
+            Data = entity is NacreCraft.Registry.Entity registryEntity ? registryEntity.GetAddEntityData() : 0;
             TraceTnt = entity is PrimedTnt;
         }
     }
@@ -340,7 +344,7 @@ public sealed class EntityTracker
     private static ClientboundAddEntityPacket BuildAddEntity(in EntitySnapshot snapshot)
         => new(snapshot.EntityId, snapshot.Uuid, snapshot.Type, snapshot.Pos.X, snapshot.Pos.Y, snapshot.Pos.Z,
             snapshot.Velocity, Mth.PackDegrees(snapshot.XRot), Mth.PackDegrees(snapshot.YRot),
-            Mth.PackDegrees(snapshot.YRot), 0);
+            Mth.PackDegrees(snapshot.YRot), snapshot.Data);
 
     //AddMovementPackets assembles the move packet from displacement and facing changes
     //A displacement over the threshold uses the teleport packet, within it the relative displacement packet, and a facing-only change the rotation packet

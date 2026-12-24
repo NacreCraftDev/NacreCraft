@@ -16,9 +16,9 @@ public abstract class PathfinderMob : Mob
     }
 
     //GetWalkTargetValue the desirability of standing on a block, maps to vanilla getWalkTargetValue
-    public float GetWalkTargetValue(BlockPos pos) => DefaultWalkTargetValue;
+    public virtual float GetWalkTargetValue(BlockPos pos) => DefaultWalkTargetValue;
 
-    public float GetWalkTargetValue(BlockPos pos, ServerLevel level) => DefaultWalkTargetValue;
+    public virtual float GetWalkTargetValue(BlockPos pos, ServerLevel level) => DefaultWalkTargetValue;
 
     //CheckSpawnRules whether the spawn position is acceptable, maps to vanilla checkSpawnRules
     public override bool CheckSpawnRules(ServerLevel level, EntitySpawnReason spawnReason)

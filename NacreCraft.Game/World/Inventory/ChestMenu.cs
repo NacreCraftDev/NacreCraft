@@ -71,6 +71,9 @@ public sealed class ChestMenu : AbstractContainerMenu
             case CompoundContainer compound:
                 compound.StartOpen(player);
                 break;
+            case PlayerEnderChestContainer enderChest:
+                enderChest.StartOpen(player);
+                break;
         }
     }
 
@@ -88,6 +91,9 @@ public sealed class ChestMenu : AbstractContainerMenu
                 case CompoundContainer compound:
                     compound.StopOpen(player);
                     break;
+                case PlayerEnderChestContainer enderChest:
+                    enderChest.StopOpen(player);
+                    break;
             }
         }
         base.Removed(player);
@@ -98,6 +104,7 @@ public sealed class ChestMenu : AbstractContainerMenu
     {
         ChestBlockEntity chest => chest.StillValid(player),
         CompoundContainer compound => compound.StillValid(player),
+        PlayerEnderChestContainer enderChest => enderChest.StillValid(player),
         _ => true,
     };
 

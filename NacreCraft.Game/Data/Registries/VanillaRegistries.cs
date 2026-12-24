@@ -72,6 +72,12 @@ public static class VanillaRegistries
         new RegistryData<NacreCraft.Registry.Enchantment>(
             (WritableRegistry<NacreCraft.Registry.Enchantment>)BuiltInRegistries.ENCHANTMENT,
             NacreCraft.Game.World.Items.Enchanting.Enchantment.ElementCodec),
+        new RegistryData<NacreCraft.Registry.Instrument>(
+            (WritableRegistry<NacreCraft.Registry.Instrument>)BuiltInRegistries.INSTRUMENT,
+            NacreCraft.Game.World.Items.Instruments.ElementCodec),
+        new RegistryData<NacreCraft.Registry.LootItemFunction>(
+            (WritableRegistry<NacreCraft.Registry.LootItemFunction>)BuiltInRegistries.ITEM_MODIFIER,
+            NacreCraft.Game.World.Loot.LootItemFunctions.ELEMENT_CODEC),
     };
 
     //ValidateThatAllBiomeFeaturesHaveBiomeFilter warns when a placed feature in a biome lacks BiomeFilter, maps to vanilla validation

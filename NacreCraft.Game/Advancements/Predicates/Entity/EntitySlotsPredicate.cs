@@ -1,10 +1,11 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Primitives;
 
 namespace NacreCraft.Game.Advancements.Predicates.Entity;
 
 //EntitySlotsPredicate entity slots predicate, maps to vanilla net.minecraft.advancements.predicates.entity.EntitySlotsPredicate
-//Vanilla matches the entity's slot provider; entities have no slot table in NC, so a stated range never matches
+//Matches the slot ranges against the entity when the entity exposes a SlotProvider
 public sealed record EntitySlotsPredicate(SlotsPredicate Slots) : EntitySubPredicate
 {
     public static readonly Codec<EntitySlotsPredicate> Codec = SlotsPredicate.Codec.ComapFlatMap(
@@ -12,5 +13,5 @@ public sealed record EntitySlotsPredicate(SlotsPredicate Slots) : EntitySubPredi
         predicate => predicate.Slots);
 
     public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position)
-        => Slots.Slots.Count == 0;
+        => entity is SlotProvider provider && Slots.Matches(provider);
 }

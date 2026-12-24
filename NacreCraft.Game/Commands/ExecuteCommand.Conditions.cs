@@ -9,19 +9,23 @@ using NacreCraft.Commands.Functions;
 using NacreCraft.Commands.Tree;
 using NacreCraft.Game.Commands.Arguments;
 using NacreCraft.Game.Commands.Data;
+using NacreCraft.Game.Server;
+using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Inventory;
+using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Block;
+using NacreCraft.Game.World.Loot;
 using NacreCraft.Game.World.Scores;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Storage;
+using EntitySelector = NacreCraft.Game.Commands.Arguments.EntitySelector;
 
 namespace NacreCraft.Game.Commands;
 
 //ExecuteCommand condition tree, maps to the if/unless half of vanilla ExecuteCommand
 //Every condition has two shapes: a fork that filters the source list, and a bare execute that returns a count or throws
-//Degraded: if items needs the SlotProvider container wiring, if predicate needs the loot predicate system, and the on relations
-//need the entity relationship interfaces; those branches are documented in the OFAP entry
 public static partial class ExecuteCommand
 {
     //MaxTestArea block limit for if blocks, maps to vanilla MAX_TEST_AREA
@@ -50,6 +54,10 @@ public static partial class ExecuteCommand
     //ErrorStopwatchMissing the stopwatch id does not exist, maps to vanilla commands.stopwatch.does_not_exist
     private static readonly DynamicCommandExceptionType ErrorStopwatchMissing =
         new(id => new LiteralMessage($"Stopwatch '{id}' does not exist"));
+
+    //ErrorTargetNotContainer block item counting requires a container block entity
+    private static readonly SimpleCommandExceptionType ErrorTargetNotContainer =
+        new(new LiteralMessage("the target is not a container"));
 
     //CommandPredicate a boolean condition over the parsed context
     private delegate bool CommandPredicate(CommandContext<CommandSourceStack> context);
@@ -107,6 +115,25 @@ public static partial class ExecuteCommand
                     EntityArgument.GetOptionalEntities(context, "entities").Count > 0))
                 .Executes(CreateNumericConditionalHandler(expected,
                     context => EntityArgument.GetOptionalEntities(context, "entities").Count))));
+
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("predicate")
+            .Then(AddConditional(execute,
+                Arg<ResourceOrIdArgument<NacreCraft.Registry.LootItemCondition>.Result>("predicate",
+                    LootPredicateArgument.LootPredicate()), expected, CheckCustomPredicate)));
+
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("items")
+            .Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("entity")
+                .Then(Arg<EntitySelector>("entities", EntityArgument.Entities())
+                    .Then(Arg<SlotRange>("slots", SlotsArgument.Slots())
+                        .Then(Arg<Predicate<ItemStack>>("item_predicate", ItemPredicateArgument.ItemPredicate())
+                            .Fork(execute, context => Expect(context, expected, CountEntityItems(context) > 0))
+                            .Executes(CreateNumericConditionalHandler(expected, CountEntityItems))))))
+            .Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("block")
+                .Then(Arg<BlockCoordinates>("pos", BlockPosArgument.BlockPos())
+                    .Then(Arg<SlotRange>("slots", SlotsArgument.Slots())
+                        .Then(Arg<Predicate<ItemStack>>("item_predicate", ItemPredicateArgument.ItemPredicate())
+                            .Fork(execute, context => Expect(context, expected, CountBlockItems(context) > 0))
+                            .Executes(CreateNumericConditionalHandler(expected, CountBlockItems)))))));
 
         parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("data")
             .Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("block")
@@ -167,16 +194,104 @@ public static partial class ExecuteCommand
                 .Then(AddConditional(execute, Arg<string>("sourceObjective", ObjectiveArgument.Objective()), expected,
                     context => CompareScores(context, test))));
 
-    //RegisterOn attaches the on relations; the relation interfaces are not ported, so every relation yields no source
+    //RegisterOn attaches the on relations; each relation rewrites the source to the related entity or entities
     private static LiteralArgumentBuilder<CommandSourceStack> BuildRelations(CommandNode<CommandSourceStack> execute,
         LiteralArgumentBuilder<CommandSourceStack> parent)
     {
-        foreach (var relation in new[] { "owner", "leasher", "target", "attacker", "vehicle", "controller", "origin", "passengers" })
-        {
-            parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal(relation)
-                .Fork(execute, _ => Array.Empty<CommandSourceStack>()));
-        }
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("owner")
+            .Fork(execute, context => ExpandOneRelation(context,
+                entity => entity is OwnableEntity ownable ? ownable.GetOwner() : null)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("leasher")
+            .Fork(execute, context => ExpandOneRelation(context,
+                entity => entity is Leashable leashable ? leashable.GetLeashHolder() : null)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("target")
+            .Fork(execute, context => ExpandOneRelation(context,
+                entity => entity is Targeting targeting ? targeting.GetTarget() : null)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("attacker")
+            .Fork(execute, context => ExpandOneRelation(context,
+                entity => entity is Attackable attackable ? attackable.GetLastAttacker() : null)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("vehicle")
+            .Fork(execute, context => ExpandOneRelation(context, entity => entity.Vehicle)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("controller")
+            .Fork(execute, context => ExpandOneRelation(context,
+                entity => entity is Mob mob ? mob.GetControllingPassenger() : null)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("origin")
+            .Fork(execute, context => ExpandOneRelation(context,
+                entity => entity is TraceableEntity traceable ? traceable.GetOwner() : null)));
+        parent.Then(LiteralArgumentBuilder<CommandSourceStack>.Literal("passengers")
+            .Fork(execute, context => ExpandManyRelation(context, entity => entity.Passengers)));
         return parent;
+    }
+
+    //ExpandOneRelation rewrites the source to one related entity when present, maps to vanilla expandOneToOneEntityRelation
+    private static ICollection<CommandSourceStack> ExpandOneRelation(CommandContext<CommandSourceStack> context,
+        Func<NacreCraft.Registry.Entity, NacreCraft.Registry.Entity?> relation)
+    {
+        var source = SourceOf(context);
+        if (source.Entity is not { } entity || relation(entity) is not { } related)
+            return Array.Empty<CommandSourceStack>();
+        CommandSourceStack next = source.WithEntity(related);
+        return new[] { next };
+    }
+
+    //ExpandManyRelation rewrites the source to each related entity, maps to vanilla expandOneToManyEntityRelation
+    private static ICollection<CommandSourceStack> ExpandManyRelation(CommandContext<CommandSourceStack> context,
+        Func<NacreCraft.Registry.Entity, IEnumerable<NacreCraft.Registry.Entity>> relation)
+    {
+        var source = SourceOf(context);
+        if (source.Entity is not { } entity) return Array.Empty<CommandSourceStack>();
+        return relation(entity).Select(related => (CommandSourceStack)source.WithEntity(related)).ToList();
+    }
+
+    //CheckCustomPredicate evaluates a registry or inline loot predicate against the command context, maps to vanilla checkCustomPredicate
+    private static bool CheckCustomPredicate(CommandContext<CommandSourceStack> context)
+    {
+        var predicate = LootPredicateArgument.GetLootPredicate(context, "predicate");
+        var source = SourceOf(context);
+        if (source.Level is not { } level) return false;
+        var parameters = new LootParams.Builder(level)
+            .WithParameter(LootContextParams.Origin, source.Position)
+            .WithOptionalParameter(LootContextParams.ThisEntity, source.Entity)
+            .Create(LootContextParamSets.Command);
+        return predicate.Test(new LootContext.Builder(parameters).Create());
+    }
+
+    //CountEntityItems counts matching stacks in the selected slot ranges on all target entities, maps to vanilla countItems(Iterable)
+    private static int CountEntityItems(CommandContext<CommandSourceStack> context)
+    {
+        var slots = context.GetArgument<SlotRange>("slots");
+        var predicate = ItemPredicateArgument.GetItemPredicate(context, "item_predicate");
+        var count = 0;
+        foreach (var target in EntityArgument.GetEntities(context, "entities"))
+        {
+            if (target.Source is not SlotProvider provider) continue;
+            foreach (var slotId in slots.Slots)
+            {
+                var access = provider.GetSlot(slotId);
+                if (access is null) continue;
+                var stack = access.Get();
+                if (predicate(stack)) count += stack.GetCount();
+            }
+        }
+        return count;
+    }
+
+    //CountBlockItems counts matching stacks in the selected slot ranges of a block entity container, maps to vanilla countItems(CommandSourceStack, BlockPos, ...)
+    private static int CountBlockItems(CommandContext<CommandSourceStack> context)
+    {
+        var level = SourceOf(context).Level ?? throw BlockPosArgument.ErrorNotLoaded.Create();
+        var pos = BlockPosArgument.GetLoadedBlockPos(context, "pos");
+        var container = level.GetBlockEntity<Container>(pos) ?? throw ErrorTargetNotContainer.Create();
+        var slots = context.GetArgument<SlotRange>("slots");
+        var predicate = ItemPredicateArgument.GetItemPredicate(context, "item_predicate");
+        var count = 0;
+        foreach (var slotId in slots.Slots)
+        {
+            if (slotId < 0 || slotId >= container.Size) continue;
+            var stack = container.GetItem(slotId);
+            if (predicate(stack)) count += stack.GetCount();
+        }
+        return count;
     }
 
     //AddConditional forks on the condition and executes it bare, maps to vanilla addConditional
@@ -201,7 +316,9 @@ public static partial class ExecuteCommand
         bool skipAir) where TB : ArgumentBuilder<CommandSourceStack, TB>
     {
         argument.Fork(root, context => Expect(context, expected, CheckRegions(context, skipAir) is not null));
-        argument.Executes(expected ? CheckIfRegions : CheckUnlessRegions);
+        argument.Executes(expected
+            ? context => CheckIfRegions(context, skipAir)
+            : context => CheckUnlessRegions(context, skipAir));
         return argument;
     }
 
@@ -240,24 +357,23 @@ public static partial class ExecuteCommand
     }
 
     //CheckIfRegions the bare if blocks form, maps to vanilla checkIfRegions
-    private static int CheckIfRegions(CommandContext<CommandSourceStack> context)
+    private static int CheckIfRegions(CommandContext<CommandSourceStack> context, bool skipAir)
     {
-        var count = CheckRegions(context, false) ?? throw ErrorConditionalFailed.Create();
+        var count = CheckRegions(context, skipAir) ?? throw ErrorConditionalFailed.Create();
         context.GetSource().SendSuccess($"Test passed, count: {count}");
         return count;
     }
 
     //CheckUnlessRegions the bare unless blocks form, maps to vanilla checkUnlessRegions
-    private static int CheckUnlessRegions(CommandContext<CommandSourceStack> context)
+    private static int CheckUnlessRegions(CommandContext<CommandSourceStack> context, bool skipAir)
     {
-        var count = CheckRegions(context, false);
+        var count = CheckRegions(context, skipAir);
         if (count is { } matched) throw ErrorConditionalFailedCount.Create(matched);
         context.GetSource().SendSuccess("Test passed");
         return 1;
     }
 
-    //CheckRegions compares two regions block by block, null when they differ, maps to vanilla checkRegions
-    //Block entity data is not compared yet: the block entity NBT export used by vanilla is not wired to the level here
+    //CheckRegions compares two regions block by block including block entity type and data, null when they differ, maps to vanilla checkRegions
     private static int? CheckRegions(CommandContext<CommandSourceStack> context, bool skipAir)
     {
         var level = SourceOf(context).Level ?? throw BlockPosArgument.ErrorNotLoaded.Create();
@@ -285,6 +401,15 @@ public static partial class ExecuteCommand
             var destinationPos = sourcePos.Offset(offset.X, offset.Y, offset.Z);
             if (level.GetBlockState(destinationPos) is not { } destinationState || destinationState != state)
                 return null;
+            var sourceBlockEntity = level.GetBlockEntity<BlockEntity>(sourcePos);
+            if (sourceBlockEntity is not null)
+            {
+                var destinationBlockEntity = level.GetBlockEntity<BlockEntity>(destinationPos);
+                if (destinationBlockEntity is null || sourceBlockEntity.Type != destinationBlockEntity.Type)
+                    return null;
+                if (!sourceBlockEntity.GetUpdateTag().Equals(destinationBlockEntity.GetUpdateTag()))
+                    return null;
+            }
             count++;
         }
         return count;

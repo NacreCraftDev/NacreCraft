@@ -12,7 +12,7 @@ public abstract class OneShot : BehaviorControl, Trigger
 
     public BehaviorControl.Status GetStatus() => _status;
 
-    public IReadOnlyCollection<Memory.MemoryModuleType> GetRequiredMemories() => Array.Empty<Memory.MemoryModuleType>();
+    public virtual IReadOnlyCollection<Memory.MemoryModuleType> GetRequiredMemories() => Array.Empty<Memory.MemoryModuleType>();
 
     public bool TryStart(ServerLevel level, LivingEntity body, long timestamp)
     {

@@ -1,3 +1,4 @@
+using NacreCraft.Game.World.Level;
 using NacreCraft.Primitives;
 
 namespace NacreCraft.Game.World.Entity.Ai;
@@ -14,10 +15,17 @@ public class JumpControl : Control
 
     public void Tick()
     {
-        if (_jump && _mob.OnGround)
+        _mob.SetJumping(_jump);
+        if (_jump)
         {
-            _mob.SetJumping(true);
-            _mob.Velocity = new Vec3(_mob.Velocity.X, 0.42, _mob.Velocity.Z);
+            if (_mob.IsInLava && (!_mob.OnGround
+                || _mob.GetFluidHeight(FluidTags.Lava) > _mob.GetFluidJumpThreshold()))
+                _mob.JumpInLiquid(FluidTags.Lava);
+            else if (_mob.IsInWater && (!_mob.OnGround
+                     || _mob.GetFluidHeight(FluidTags.Water) > _mob.GetFluidJumpThreshold()))
+                _mob.JumpInLiquid(FluidTags.Water);
+            else if (_mob.OnGround)
+                _mob.JumpFromGround();
         }
         _jump = false;
     }

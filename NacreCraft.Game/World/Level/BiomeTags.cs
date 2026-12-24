@@ -15,11 +15,20 @@ public static class BiomeTags
     //SpawnsColdVariantFarmAnimals biomes where the cold farm animal variants spawn, maps to vanilla SPAWNS_COLD_VARIANT_FARM_ANIMALS
     public static readonly TagKey<Biome> SpawnsColdVariantFarmAnimals = Create("spawns_cold_variant_farm_animals");
 
+    //SpawnsWarmVariantFrogs biomes where the warm frog variant spawns, maps to vanilla SPAWNS_WARM_VARIANT_FROGS
+    public static readonly TagKey<Biome> SpawnsWarmVariantFrogs = Create("spawns_warm_variant_frogs");
+
+    //SpawnsColdVariantFrogs biomes where the cold frog variant spawns, maps to vanilla SPAWNS_COLD_VARIANT_FROGS
+    public static readonly TagKey<Biome> SpawnsColdVariantFrogs = Create("spawns_cold_variant_frogs");
+
     //WithoutWanderingTraderSpawns biomes where wandering traders never spawn, maps to vanilla WITHOUT_WANDERING_TRADER_SPAWNS
     public static readonly TagKey<Biome> WithoutWanderingTraderSpawns = Create("without_wandering_trader_spawns");
 
     //ReducedWaterAmbientSpawns river-like biomes where water ambient spawns are heavily reduced, maps to vanilla REDUCED_WATER_AMBIENT_SPAWNS
     public static readonly TagKey<Biome> ReducedWaterAmbientSpawns = Create("reduce_water_ambient_spawns");
+
+    //AllowsSurfaceSlimeSpawns swamp biomes that allow daytime surface slime spawns, maps to vanilla ALLOWS_SURFACE_SLIME_SPAWNS
+    public static readonly TagKey<Biome> AllowsSurfaceSlimeSpawns = Create("allows_surface_slime_spawns");
 
     //Structure placement biome tags, maps to the vanilla HAS_* tags used by Structures
     public static readonly TagKey<Biome> HAS_BURIED_TREASURE = Create("has_buried_treasure");
@@ -37,6 +46,7 @@ public static class BiomeTags
     public static readonly TagKey<Biome> HAS_RUINED_PORTAL_MOUNTAIN = Create("has_ruined_portal_mountain");
     public static readonly TagKey<Biome> HAS_RUINED_PORTAL_NETHER = Create("has_ruined_portal_nether");
     public static readonly TagKey<Biome> HAS_RUINED_PORTAL_OCEAN = Create("has_ruined_portal_ocean");
+    public static readonly TagKey<Biome> WaterOnMapOutlines = Create("water_on_map_outlines");
     public static readonly TagKey<Biome> HAS_RUINED_PORTAL_STANDARD = Create("has_ruined_portal_standard");
     public static readonly TagKey<Biome> HAS_RUINED_PORTAL_SWAMP = Create("has_ruined_portal_swamp");
     public static readonly TagKey<Biome> HAS_SHIPWRECK = Create("has_shipwreck");

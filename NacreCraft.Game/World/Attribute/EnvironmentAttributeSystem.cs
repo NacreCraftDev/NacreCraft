@@ -45,11 +45,13 @@ public sealed class EnvironmentAttributeSystem : EnvironmentAttributeReader
             : attribute.DefaultValueObject;
 
     //AddDefaultLayers registers the dimension, biome, timeline and weather layers of a level, maps to vanilla addDefaultLayers
-    private static void AddDefaultLayers(Builder builder, ServerLevel level)
+    private static void AddDefaultLayers(Builder builder, ServerLevel level, ClockManager? clockManager)
     {
         //The dimension attribute layer is not registered: this port's DimensionType does not carry an attributes field yet
         AddBiomeLayers(builder, level);
-        //Timeline layers are not registered for the same reason: DimensionType carries no timelines yet
+        if (clockManager is not null)
+            foreach (var timeline in BuiltInRegistries.TIMELINE.ListElements())
+                builder.AddTimelineLayer(timeline, clockManager);
         //The villager activity tracks are sampled from the day time until the timeline data path is wired
         builder.AddLayer(NacreCraft.Game.World.Entity.Npc.Villager.VillagerEnvironmentAttributes.VillagerActivity,
             new VillagerActivityLayer(level, false));
@@ -89,9 +91,9 @@ public sealed class EnvironmentAttributeSystem : EnvironmentAttributeReader
 
         internal Builder() { }
 
-        public Builder AddDefaultLayers(ServerLevel level)
+        public Builder AddDefaultLayers(ServerLevel level, ClockManager? clockManager = null)
         {
-            EnvironmentAttributeSystem.AddDefaultLayers(this, level);
+            EnvironmentAttributeSystem.AddDefaultLayers(this, level, clockManager);
             return this;
         }
 

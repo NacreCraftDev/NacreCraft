@@ -1,3 +1,4 @@
+using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Registry;
@@ -8,9 +9,9 @@ namespace NacreCraft.Game.World.Items.Enchanting;
 //Only the component level helpers are ported; effect processing needs the effect component table and the entity/loot layers
 public static class EnchantmentHelper
 {
-    //GetComponentType enchantments live in STORED_ENCHANTMENTS on an enchanted book, ENCHANTMENTS elsewhere, maps to vanilla getComponentType
+    //GetComponentType enchantments live in STORED_ENCHANTMENTS on an enchanted book, ENCHANTMENTS elsewhere; an empty stack has no item to check
     private static DataComponentType<object> GetComponentType(ItemStack stack)
-        => stack.GetItem().Id.Path == "enchanted_book"
+        => !stack.IsEmpty() && stack.GetItem().Id.Path == "enchanted_book"
             ? DataComponents.STORED_ENCHANTMENTS
             : DataComponents.ENCHANTMENTS;
 
@@ -21,6 +22,29 @@ public static class EnchantmentHelper
     //GetItemEnchantmentLevel level of one enchantment on the stack, 0 when absent, maps to vanilla getItemEnchantmentLevel
     public static int GetItemEnchantmentLevel(Holder<NacreCraft.Registry.Enchantment> enchantment, ItemStack stack)
         => GetEnchantments(stack, GetComponentType(stack)).GetLevel(enchantment);
+
+    //GetEnchantmentLevel highest level of one enchantment across the living entity's matching equipment slots, maps to vanilla getEnchantmentLevel
+    public static int GetEnchantmentLevel(Holder<NacreCraft.Registry.Enchantment> enchantment, LivingEntity entity)
+    {
+        if (enchantment.Value is not Enchantment data) return 0;
+        var best = 0;
+        foreach (var slot in Enum.GetValues<EquipmentSlot>())
+        {
+            var allowed = false;
+            foreach (var group in data.Definition.Slots)
+                if (group.Test(slot))
+                {
+                    allowed = true;
+                    break;
+                }
+            if (!allowed) continue;
+            var stack = entity.GetItemBySlot(slot);
+            if (stack.IsEmpty()) continue;
+            var level = GetItemEnchantmentLevel(enchantment, stack);
+            if (level > best) best = level;
+        }
+        return best;
+    }
 
     //GetEnchantmentsForCrafting the stack's crafting enchantments, maps to vanilla getEnchantmentsForCrafting
     public static ItemEnchantments GetEnchantmentsForCrafting(ItemStack stack)
@@ -44,6 +68,29 @@ public static class EnchantmentHelper
         var updated = mutable.ToImmutable();
         stack.Set(componentType, updated);
         return updated;
+    }
+
+    //GetTridentSpinAttackStrength sums the spin attack strength enchantment effects, maps to vanilla getTridentSpinAttackStrength
+    public static float GetTridentSpinAttackStrength(ItemStack stack, LivingEntity holder)
+    {
+        var strength = 0.0f;
+        foreach (var (enchantmentHolder, level) in GetEnchantmentsForCrafting(stack).EntrySet)
+        {
+            if (enchantmentHolder.Value is not Enchantment enchantment) continue;
+            if (enchantment.Effects.Get<object>(EnchantmentEffectComponents.TRIDENT_SPIN_ATTACK_STRENGTH)
+                is NacreCraft.Registry.EnchantmentValueEffect effect)
+                strength = effect.Process(level, holder.GetRandom(), strength);
+        }
+        return strength;
+    }
+
+    //Has whether any enchantment on the stack carries the given effect component, maps to vanilla EnchantmentHelper.has
+    public static bool Has(ItemStack stack, DataComponentType<object> effectType)
+    {
+        foreach (var holder in GetEnchantmentsForCrafting(stack).EntrySet.Keys)
+            if (holder.Value is Enchantment enchantment && enchantment.Effects.Get<object>(effectType) is not null)
+                return true;
+        return false;
     }
 
     //HasAnyEnchantments whether either enchantment component is non-empty, maps to vanilla hasAnyEnchantments

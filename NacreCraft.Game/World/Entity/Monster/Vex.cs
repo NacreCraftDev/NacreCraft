@@ -11,7 +11,7 @@ namespace NacreCraft.Game.World.Entity.Monster;
 
 //Vex a small flying monster summoned by evokers that charges at targets and has a limited life, maps to vanilla net.minecraft.world.entity.monster.Vex
 //Copy/move ownership and the sword equipment drop are not wired yet
-public class Vex : Monster
+public class Vex : Monster, OwnableEntity, TraceableEntity
 {
     private static readonly EntityDataAccessor<bool> DataCharging = new(0, EntityDataSerializers.BooleanId);
 
@@ -31,6 +31,15 @@ public class Vex : Monster
     public LivingEntity? GetOwner() => _owner;
 
     public void SetOwner(LivingEntity? owner) => _owner = owner;
+
+    //OwnableEntity.Level exposes the owning server level, maps to vanilla OwnableEntity.level
+    ServerLevel? OwnableEntity.Level => Level as ServerLevel;
+
+    //OwnableEntity.GetOwnerReference wraps the owner entity as a reference
+    EntityReference<LivingEntity>? OwnableEntity.GetOwnerReference() => EntityReference<LivingEntity>.Of(_owner);
+
+    //TraceableEntity.GetOwner exposes the summoner through the shared entity relation interface
+    NacreCraft.Registry.Entity? TraceableEntity.GetOwner() => _owner;
 
     public BlockPos? GetBoundOrigin() => _boundOrigin;
 

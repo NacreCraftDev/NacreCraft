@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using NacreCraft.Network.Protocol.Login;
+using NacreCraft.Network.Protocol.Status;
 using NacreCraft.Logging;
 
 namespace NacreCraft.Game.Server;
@@ -21,14 +22,45 @@ public class WhiteList
     //Path the list file path
     public string Path => _path;
 
+    //File the list file path, maps to vanilla getFile
+    public string File => _path;
+
+    public string GetFile() => _path;
+
     //Count the number of list entries
     public int Count => _byName.Count;
+
+    //IsEmpty whether the list has no entries, maps to vanilla isEmpty
+    public bool IsEmpty => _byName.Count == 0;
 
     //Names a snapshot of list names, listed by the command
     public IReadOnlyList<string> Names => _byName.Values.Select(e => e.Name).ToList();
 
+    //GetUserList the whitelisted names, maps to vanilla getUserList
+    public string[] GetUserList() => _byName.Values.Select(e => e.Name).ToArray();
+
+    //GetEntries the whitelist records, maps to vanilla getEntries
+    public IReadOnlyList<WhiteListEntry> GetEntries() => Entries;
+
+    //Get looks up one whitelist record by profile, maps to vanilla get
+    public WhiteListEntry? Get(GameProfile profile) => Find(profile);
+
+    public WhiteListEntry? Get(NameAndId user) => Find(ToProfile(user));
+
+    //Contains whether the profile is on the whitelist, maps to vanilla contains
+    public bool Contains(GameProfile profile) => Find(profile) is not null;
+
+    public bool Contains(NameAndId user) => Find(ToProfile(user)) is not null;
+
     //IsAllowed whether it is on the whitelist
     public bool IsAllowed(GameProfile profile) => Find(profile) is not null;
+
+    public bool IsAllowed(NameAndId user) => IsAllowed(ToProfile(user));
+
+    //IsWhiteListed vanilla spelling of the whitelist membership check
+    public bool IsWhiteListed(GameProfile profile) => IsAllowed(profile);
+
+    public bool IsWhiteListed(NameAndId user) => IsAllowed(user);
 
     //Entries a snapshot of the whitelist records, used by the management RPC
     public IReadOnlyList<WhiteListEntry> Entries => _byName.Values.ToList();
@@ -50,6 +82,9 @@ public class WhiteList
         return added;
     }
 
+    //Add by name and id, maps to vanilla add(UserWhiteListEntry)
+    public bool Add(NameAndId user) => Add(ToProfile(user));
+
     //Remove removes from the list and persists it; returns whether an entry was hit
     public bool Remove(GameProfile profile)
     {
@@ -60,6 +95,13 @@ public class WhiteList
         Save();
         return true;
     }
+
+    //Remove by name and id, maps to vanilla remove(NameAndId)
+    public bool Remove(NameAndId user) => Remove(ToProfile(user));
+
+    //ToProfile converts a NameAndId to the profile key used by the id and name indices
+    private static GameProfile ToProfile(NameAndId user)
+        => new(Guid.TryParse(user.Id, out var id) ? id : Guid.Empty, user.Name);
 
     //Find looks up by uuid then by name
     private WhiteListEntry? Find(GameProfile profile)
@@ -81,11 +123,11 @@ public class WhiteList
     public void Reload() => Load();
 
     //Load reads the list; a missing file creates an empty list and a parse failure is treated as empty without blocking startup
-    private void Load()
+    public void Load()
     {
         _byId.Clear();
         _byName.Clear();
-        if (!File.Exists(_path))
+        if (!System.IO.File.Exists(_path))
         {
             Log.Info($"whitelist.json does not exist, generating an empty list at {_path}");
             Save();
@@ -94,7 +136,7 @@ public class WhiteList
 
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(_path));
+            using var document = JsonDocument.Parse(System.IO.File.ReadAllText(_path));
             if (document.RootElement.ValueKind != JsonValueKind.Array)
             {
                 Log.Warning($"whitelist.json top level is not an array, treating it as empty {_path}");
@@ -125,7 +167,7 @@ public class WhiteList
     }
 
     //Save writes the list; a write failure only logs and does not affect running
-    private void Save()
+    public void Save()
     {
         try
         {
@@ -144,7 +186,7 @@ public class WhiteList
                 }
                 writer.WriteEndArray();
             }
-            File.WriteAllText(_path, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+            System.IO.File.WriteAllText(_path, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
         }
         catch (Exception e)
         {

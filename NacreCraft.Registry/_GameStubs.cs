@@ -115,7 +115,18 @@ public interface LootItemCondition { }
 public interface LootItemFunction { }
 public interface LootPoolEntryContainer { }
 public interface LootTable { }
-public interface MapDecorationType { }
+//MapDecorationType map decoration icon descriptor, maps to vanilla net.minecraft.world.level.saveddata.maps.MapDecorationType
+//Implemented by the Game layer; the properties are declared here so holder-typed components can read them directly
+public interface MapDecorationType
+{
+    const int NoMapColor = -1;
+    Identifier AssetId { get; }
+    bool ShowOnItemFrame { get; }
+    int MapColor { get; }
+    bool ExplorationMapElement { get; }
+    bool TrackCount { get; }
+    bool HasMapColor { get; }
+}
 public interface MemoryModuleType<T1> { }
 public interface MobEffect { }
 public interface NbtProvider { }

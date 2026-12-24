@@ -1,10 +1,11 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.World.Entity.Animal.Sheep;
 using NacreCraft.Primitives;
 
 namespace NacreCraft.Game.Advancements.Predicates.Entity;
 
 //SheepPredicate sheep predicate, maps to vanilla net.minecraft.advancements.predicates.entity.SheepPredicate
-//Vanilla checks the sheared flag; the sheep entity is not ported
+//The entity must be a sheep and its sheared flag must equal the configured value when present
 public sealed record SheepPredicate(Optional<bool> Sheared) : EntitySubPredicate
 {
     public static readonly Codec<SheepPredicate> Codec = RecordCodecBuilder.Of1<SheepPredicate, Optional<bool>>(
@@ -14,5 +15,6 @@ public sealed record SheepPredicate(Optional<bool> Sheared) : EntitySubPredicate
 
     public static SheepPredicate HasWool() => new(Optional<bool>.Of(false));
 
-    public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position) => false;
+    public bool Matches(NacreCraft.Registry.Entity entity, ILevelReader? level, Vec3? position)
+        => entity is Sheep sheep && (!Sheared.IsPresent || sheep.IsSheared() == Sheared.Get());
 }

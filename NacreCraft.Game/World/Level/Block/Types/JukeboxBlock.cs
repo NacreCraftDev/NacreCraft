@@ -40,12 +40,16 @@ public class JukeboxBlock : BaseEntityBlock
     //DestroySpeed jukebox hardness 2, maps to vanilla strength(2.0f, 6.0f)
     public override float DestroySpeed => 2.0f;
 
-    //NewBlockEntity NC has no JukeboxBlockEntity yet; storing the record item, song playback and comparator output are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the jukebox block entity holding the disc and playback state, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new JukeboxBlockEntity(pos);
 
-    //SetPlacedBy sets has_record when the placed item carried a RecordItem in its block entity data, maps to vanilla setPlacedBy
-    //NC's SetPlacedBy hook does not carry the placed item stack, so this branch cannot be inspected here and is reported as a gap
-    public override void SetPlacedBy(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) { }
+    //SetPlacedBy syncs has_record when the placed block entity already carries a record from block entity data, maps to vanilla setPlacedBy
+    public override void SetPlacedBy(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player)
+    {
+        if (level.GetBlockEntity<JukeboxBlockEntity>(pos) is { HasRecord: true }
+            && !state.GetValue(HasRecordProperty))
+            level.SetBlock(pos, state.SetValue(HasRecordProperty, true), 2);
+    }
 
     //UseOn right-click pops the disc when empty-handed or inserts a playable disc into an empty jukebox, maps to vanilla useWithoutItem and useItemOn
     public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face,
@@ -72,25 +76,25 @@ public class JukeboxBlock : BaseEntityBlock
     //TryInsert inserts a music disc carrying the jukebox playable component, maps to vanilla JukeboxPlayable.tryInsertIntoJukebox
     private bool TryInsert(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, ItemStack toInsert)
     {
-        if (toInsert.Get<object>(DataComponents.JUKEBOX_PLAYABLE) is not JukeboxPlayable playable) return false;
-        //Vanilla consumes the item before asking the block entity to take it; with no block entity the record is still consumed
-        ConsumeOne(toInsert, player);
-        var newState = state.SetValue(HasRecordProperty, true);
-        level.SetBlock(pos, newState, 2);
-        level.GameEvent(player, GameEvent.BlockChange, pos);
-        var songId = BuiltInRegistries.JUKEBOX_SONG.GetId(playable.Song.Value);
-        if (songId >= 0) level.LevelEvent(LevelEvent.SoundPlayJukeboxSong, pos, songId);
+        if (toInsert.Get<object>(DataComponents.JUKEBOX_PLAYABLE) is not JukeboxPlayable) return false;
+        if (level.GetBlockEntity<JukeboxBlockEntity>(pos) is not { } jukebox) return false;
+        if (!jukebox.CanPlaceItem(0, toInsert)) return false;
+        var inserted = ConsumeOne(toInsert, player);
+        jukebox.SetTheItem(inserted);
         player.AwardStat(GameStats.Custom.Get(GameStats.CustomStat("play_record")));
         return true;
     }
 
     //PopOutTheItem drops the disc and clears has_record, maps to JukeboxBlockEntity.popOutTheItem
-    //With no JukeboxBlockEntity there is no stored disc to drop, so only the block state and stop events are handled
     private static void PopOutTheItem(ServerLevel level, BlockPos pos, BlockState state)
     {
-        level.SetBlock(pos, state.SetValue(HasRecordProperty, false), 2);
-        level.LevelEvent(LevelEvent.SoundStopJukeboxSong, pos, 0);
-        level.GameEvent(null, GameEvent.JukeboxStopPlay, pos);
+        if (level.GetBlockEntity<JukeboxBlockEntity>(pos) is { } jukebox)
+            jukebox.PopOutTheItem();
+        else
+        {
+            level.SetBlock(pos, state.SetValue(HasRecordProperty, false), 2);
+            level.LevelEvent(LevelEvent.SoundStopJukeboxSong, pos, 0);
+        }
     }
 
     //ConsumeOne returns a one-count copy and shrinks the stack unless the player is in creative, maps to ItemStack.consumeAndReturn
@@ -109,12 +113,12 @@ public class JukeboxBlock : BaseEntityBlock
     public override bool IsSignalSource => true;
 
     //OwnSignal full signal while a song plays, maps to vanilla ownSignal
-    //NC has no JukeboxBlockEntity yet; once it lands this must read its song player's IsPlaying
-    public override int OwnSignal(ServerLevel level, BlockPos pos, BlockState state) => 0;
+    public override int OwnSignal(ServerLevel level, BlockPos pos, BlockState state)
+        => level.GetBlockEntity<JukeboxBlockEntity>(pos) is { SongPlayer.IsPlaying: true } ? 15 : 0;
 
     public override bool HasAnalogOutputSignal => true;
 
     //GetAnalogOutputSignal song comparator output, maps to vanilla getAnalogOutputSignal
-    //NC has no JukeboxBlockEntity yet; once it lands this must return its comparator output
-    public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction) => 0;
+    public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+        => level.GetBlockEntity<JukeboxBlockEntity>(pos) is { } jukebox ? jukebox.GetComparatorOutput() : 0;
 }

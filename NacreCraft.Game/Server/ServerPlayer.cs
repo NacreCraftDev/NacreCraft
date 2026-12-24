@@ -82,7 +82,7 @@ public sealed class ServerPlayer : Player
     public void ReleaseUsingItem()
     {
         if (_usingItemHand is { } hand && GetItemInHand(hand).GetItem() is IItemBehaviour behaviour
-                                         && Level is PersistentServerLevel level)
+                                         && Level is ServerLevel level)
         {
             behaviour.ReleaseUsing(level, this, GetItemInHand(hand), _useItemRemainingTicks);
         }
@@ -96,12 +96,12 @@ public sealed class ServerPlayer : Player
         if (--_useItemRemainingTicks > 0)
         {
             var stack = GetItemInHand(hand);
-            if (stack.GetItem() is IItemBehaviour behaviour && Level is PersistentServerLevel level)
+            if (stack.GetItem() is IItemBehaviour behaviour && Level is ServerLevel level)
                 behaviour.OnUseTick(level, this, stack, _useItemRemainingTicks);
             return;
         }
         var used = GetItemInHand(hand);
-        if (used.GetItem() is IItemBehaviour finish && Level is PersistentServerLevel serverLevel)
+        if (used.GetItem() is IItemBehaviour finish && Level is ServerLevel serverLevel)
             SetItemInHand(hand, finish.FinishUsing(serverLevel, this, used));
         StopUsingItem();
     }
@@ -206,6 +206,12 @@ public sealed class ServerPlayer : Player
     //IsSpectator whether in spectator mode, maps to vanilla isSpectator
     //Velocity and OnGround come from the entity base: movement is reported by the client and written straight onto them
     public override bool IsSpectator() => GameType == GameType.Spectator;
+
+    //HasInfiniteMaterials creative mode grants infinite materials, maps to vanilla hasInfiniteMaterials
+    public override bool HasInfiniteMaterials() => GameType == GameType.Creative;
+
+    //IsCreative whether in creative mode, maps to vanilla Player.isCreative
+    public override bool IsCreative() => GameType == GameType.Creative;
 
     //_camera the current spectator camera entity; null means the view is on the player, maps to the vanilla camera field
     private ITrackedEntity? _camera;
@@ -514,13 +520,35 @@ public sealed class ServerPlayer : Player
     //BackpackMenu the player inventory menu; switching back to it after closing a container menu, maps to vanilla inventoryMenu
     public InventoryMenu BackpackMenu { get; private set; } = null!;
 
+    //GetSlot adds the server playable inventory, cursor and crafting grid slots on top of the equipment slots, maps to vanilla Player.getSlot
+    public override SlotAccess? GetSlot(int slot)
+    {
+        if (slot is >= 0 and < PlayerInventory.BackpackSize)
+            return SlotAccess.ForContainer(Inventory, slot);
+        if (slot == 499)
+            return ContainerMenu is { } menu
+                ? SlotAccess.Of(() => menu.Carried, menu.SetCarried)
+                : null;
+        var craftSlot = slot - 500;
+        if (craftSlot is >= 0 and < 4 && BackpackMenu is { } backpack)
+        {
+            var menuSlot = backpack.GetSlot(InventoryMenu.CraftSlotStart + craftSlot);
+            return SlotAccess.Of(() => menuSlot.GetItem(), stack =>
+            {
+                menuSlot.Set(stack);
+                backpack.SlotsChanged(Inventory);
+            });
+        }
+        return base.GetSlot(slot);
+    }
+
     //_containerCounter container menu id allocator; vanilla starts at 1, with 0 reserved for the inventory menu
     private int _containerCounter;
 
     //SetUpInventoryMenu builds the inventory menu and makes it current, called once when the player enters the world
     public void SetUpInventoryMenu()
     {
-        BackpackMenu = new InventoryMenu(Inventory) { Synchronizer = new ServerContainerSynchronizer(this) };
+        BackpackMenu = new InventoryMenu(Inventory) { Synchronizer = new ServerContainerSynchronizer(this), Level = Level as ServerLevel };
         ContainerMenu = BackpackMenu;
     }
 
@@ -762,9 +790,11 @@ public sealed class ServerPlayer : Player
             //A spectator follows the camera position every tick, maps to the camera branch near the start of vanilla ServerPlayer.tick
         TickCamera();
         TickAttackStrength();
+        TickAutoSpinAttack();
             //Mob effects decrement duration every tick; expired ones are removed automatically and synced to the client
         TickEffects();
         TickUsingItem();
+        TickMapItems();
             //Hunger simulation: exhaustion drains saturation and food, high food regenerates health, an empty bar starves
             //Maps to the foodData.tick call in the vanilla ServerPlayer.doTick body
         Food.Tick(this);
@@ -800,6 +830,30 @@ public sealed class ServerPlayer : Player
         CriteriaTriggers.Location.Trigger(this);
     }
 
+    //TickMapItems advances filled maps carried in the inventory and flushes their update packets, maps to vanilla inventory tick map handling
+    private void TickMapItems()
+    {
+        if (Level is not ServerLevel level) return;
+        for (var i = 0; i < PlayerInventory.TotalSize; i++)
+        {
+            var stack = Inventory.GetItem(i);
+            if (stack.IsEmpty()) continue;
+            if (stack.GetItem() is MapItem map)
+            {
+                map.InventoryTick(stack, level, this, i == Inventory.SelectedSlot);
+                var id = MapItem.GetMapIdValue(stack);
+                if (id is null) continue;
+                var data = MapItem.GetSavedData(id, level);
+                var packet = data?.GetUpdatePacket(id, this);
+                if (packet is not null && Connection.IsConnected) Connection.Send(packet);
+            }
+            else if (stack.GetItem() is CompassItem compass)
+            {
+                compass.InventoryTick(stack, level, this);
+            }
+        }
+    }
+
     //TickPeacefulRegeneration refills health, saturation and hunger on peaceful, maps to ServerPlayer.tickRegeneration
     //Every 20 ticks one health point and one saturation point return, every 10 ticks one hunger point returns while below full
     private void TickPeacefulRegeneration()
@@ -826,10 +880,17 @@ public sealed class ServerPlayer : Player
         var box = PickupBox();
         foreach (var entity in level.EntitiesInBox(box))
         {
-            if (entity is not ItemEntity item) continue;
-                //The spatial index is the bucketing result; filter once more by bounding box intersection
-            if (!box.Intersects(item.BoundingBox)) continue;
-            item.PlayerTouch(this);
+            //The spatial index is the bucketing result; filter once more by bounding box intersection
+            if (!box.Intersects(entity.BoundingBox)) continue;
+            switch (entity)
+            {
+                case ItemEntity item:
+                    item.PlayerTouch(this);
+                    break;
+                case ExperienceOrb orb:
+                    orb.PlayerTouch(this);
+                    break;
+            }
         }
     }
 

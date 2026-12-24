@@ -18,6 +18,7 @@ using RegBlock = NacreCraft.Registry.Block;
 using StructureMirror = NacreCraft.Game.World.Level.LevelGen.Structure.Mirror;
 using StructureRotation = NacreCraft.Game.World.Level.LevelGen.Structure.Rotation;
 using StructureTransforms = NacreCraft.Game.World.Level.LevelGen.Structure.StructureTransforms;
+using GameStats = NacreCraft.Game.Stats.Stats;
 using WeatherState = NacreCraft.Game.World.Level.Block.WeatheringCopperCollection.WeatherState;
 
 namespace NacreCraft.Game.World.Level.Block;
@@ -287,10 +288,12 @@ public class CopperChestBlock : BlockBehaviour, SimpleWaterloggedBlock
         if (TryGetDouble(level, pos, state) is { } pair)
         {
             player.OpenMenu(new DoubleChestMenuProvider(pair.First, pair.Second));
+            player.AwardStat(GameStats.Custom.Get(GameStats.OpenChest));
             return true;
         }
         if (level.GetBlockEntity<ChestBlockEntity>(pos) is not { } chest) return false;
         player.OpenMenu(chest);
+        player.AwardStat(GameStats.Custom.Get(GameStats.OpenChest));
         return true;
     }
 

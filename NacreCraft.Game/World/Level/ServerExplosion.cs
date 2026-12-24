@@ -2,6 +2,7 @@ using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -21,6 +22,9 @@ public sealed class ServerExplosion : Explosion
 {
     //ExplosionDamageCalculatorInstance fallback used when the blast has no source entity, maps to vanilla EXPLOSION_DAMAGE_CALCULATOR
     private static readonly ExplosionDamageCalculator ExplosionDamageCalculatorInstance = new();
+
+    //PacketBroadcastHook sends the explosion packet to nearby clients, installed by the server because packet delivery needs the player list
+    public static Action<ServerExplosion, int, ParticleOptions, ParticleOptions, SoundEvent>? PacketBroadcastHook { get; set; }
 
     //DamageSourceFactory builds the damage source of a sourceless blast; DamageSources is not held by the level, see the constructor
     private static readonly DamageSources DamageSourceFactory = new(BuiltInRegistries.DAMAGE_TYPE);
@@ -73,7 +77,6 @@ public sealed class ServerExplosion : Explosion
         var xOffset = (1.0 - Math.Floor(1.0 / xs) * xs) / 2.0;
         var zOffset = (1.0 - Math.Floor(1.0 / zs) * zs) / 2.0;
         if (xs < 0.0 || ys < 0.0 || zs < 0.0) return 0.0f;
-        if (level is not PersistentServerLevel persistent) return 0.0f;
 
         var hits = 0;
         var count = 0;
@@ -87,7 +90,7 @@ public sealed class ServerExplosion : Explosion
                         Mth.Lerp(xx, box.Min.X, box.Max.X) + xOffset,
                         Mth.Lerp(yy, box.Min.Y, box.Max.Y),
                         Mth.Lerp(zz, box.Min.Z, box.Max.Z) + zOffset);
-                    if (ServerBlockRaycast.Clip(persistent, from, center) is null) hits++;
+                    if (ServerBlockRaycast.Clip(level, from, center) is null) hits++;
                     count++;
                 }
             }
@@ -240,14 +243,35 @@ public sealed class ServerExplosion : Explosion
     }
 
     //Explode runs the whole blast and returns how many blocks were destroyed, maps to vanilla explode
-    public int Explode()
+    public int Explode() => ExplodeCore(null, null, null);
+
+    //Explode with the explosion particle and sound payloads carried by the clientbound explosion packet
+    //Maps to vanilla ServerLevel.explode with the two particle options and the explosion sound
+    public int Explode(ParticleOptions smallExplosionParticles, ParticleOptions largeExplosionParticles,
+        SoundEvent explosionSound)
+        => ExplodeCore(smallExplosionParticles, largeExplosionParticles, explosionSound);
+
+    private int ExplodeCore(ParticleOptions? smallExplosionParticles, ParticleOptions? largeExplosionParticles,
+        SoundEvent? explosionSound)
     {
         _level.GameEvent(_source, GameEvent.Explode, _center);
         var toBlow = CalculateExplodedPositions();
         HurtEntities();
         if (InteractsWithBlocks()) InteractWithBlocks(toBlow);
         if (_fire) CreateFire(toBlow);
-        return toBlow.Count;
+        var blockCount = toBlow.Count;
+        if (smallExplosionParticles is not null && largeExplosionParticles is not null && explosionSound is not null)
+            PacketBroadcastHook?.Invoke(this, blockCount, smallExplosionParticles, largeExplosionParticles, explosionSound);
+        return blockCount;
+    }
+
+    //PlayBurstSoundFallback plays the burst sound directly when no packet layer is installed (test/headless levels)
+    //With the packet layer installed the sound travels in the explosion packet like vanilla
+    public static void PlayBurstSoundFallback(ServerLevel level, Vec3 position, SoundEvent sound)
+    {
+        if (PacketBroadcastHook is not null) return;
+        level.PlaySound(sound, SoundSource.Neutral,
+            new BlockPos(Mth.Floor(position.X), Mth.Floor(position.Y), Mth.Floor(position.Z)), 1.0f, 1.0f);
     }
 
     //InteractsWithBlocks whether the blast does anything to blocks, maps to vanilla interactsWithBlocks
@@ -283,13 +307,34 @@ public sealed class ServerExplosion : Explosion
     public Vec3 Center => _center;
 
     //CanTriggerBlocks whether the blast may set off blocks like TNT
-    //Vanilla also checks mob griefing for breeze wind charges; that entity type does not exist here yet
-    public bool CanTriggerBlocks => _blockInteraction == BlockInteraction.TriggerBlock;
+    //Breeze wind charges follow the mob griefing rule, maps to vanilla ServerExplosion.canTriggerBlocks
+    public bool CanTriggerBlocks
+    {
+        get
+        {
+            if (_blockInteraction != BlockInteraction.TriggerBlock) return false;
+            if (IsWindChargeSource)
+                return _level.GameRules?.GetBool(GameRules.MobGriefing) ?? true;
+            return true;
+        }
+    }
 
     //ShouldAffectBlocklikeEntities whether blocks that behave like entities are caught
-    //Vanilla returns true outright while mob griefing is on and only consults the interaction mode once it is off;
-    //the level carries no game rule entry yet, so the interaction mode alone decides this for now
-    public bool ShouldAffectBlocklikeEntities => _blockInteraction.ShouldAffectBlocklikeEntities();
+    //Wind charges never affect block-like entities; other blasts follow mob griefing and the interaction mode
+    //Maps to vanilla ServerExplosion.shouldAffectBlocklikeEntities
+    public bool ShouldAffectBlocklikeEntities
+    {
+        get
+        {
+            var isWindCharge = IsWindChargeSource;
+            var mobGriefing = _level.GameRules?.GetBool(GameRules.MobGriefing) ?? true;
+            if (mobGriefing) return !isWindCharge;
+            return _blockInteraction.ShouldAffectBlocklikeEntities() && !isWindCharge;
+        }
+    }
+
+    private bool IsWindChargeSource
+        => _source?.Type == EntityTypes.BREEZE_WIND_CHARGE || _source?.Type == EntityTypes.WIND_CHARGE;
 
     //StackCollector merges the drops of one blast into as few stacks as possible, maps to vanilla StackCollector
     private sealed class StackCollector(BlockPos pos, ItemStack stack)

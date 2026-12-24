@@ -157,6 +157,10 @@ public sealed class DamageSources
     public DamageSource Trident(NacreCraft.Registry.Entity trident, NacreCraft.Registry.Entity? thrower)
         => Indirect(DamageTypes.TRIDENT, trident, thrower);
 
+    //WindCharge wind charge blast, maps to vanilla windCharge
+    public DamageSource WindCharge(NacreCraft.Registry.Entity? projectile, NacreCraft.Registry.Entity? owner)
+        => Indirect(DamageTypes.WIND_CHARGE, projectile, owner);
+
     //MobProjectile mob projectile, maps to vanilla mobProjectile
     public DamageSource MobProjectile(NacreCraft.Registry.Entity projectile, NacreCraft.Registry.Entity? owner)
         => Indirect(DamageTypes.MOB_PROJECTILE, projectile, owner);

@@ -5,6 +5,7 @@ using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.Stats;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.Advancements.Triggers;
+using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Nbt;
 using NacreCraft.Primitives;
@@ -84,6 +85,16 @@ public class Player : LivingEntity
 
     //XpTotal total accumulated experience points
     public int XpTotal { get; set; }
+
+    //TakeXpDelay ticks before this player may pick up another experience orb, maps to vanilla takeXpDelay
+    public int TakeXpDelay { get; set; }
+
+    //GiveExperiencePoints adds experience points to the player's total, maps to vanilla Player.giveExperiencePoints
+    public virtual void GiveExperiencePoints(int amount)
+    {
+        if (amount <= 0) return;
+        XpTotal = Math.Clamp(XpTotal + amount, 0, int.MaxValue);
+    }
 
     //Food the hunger, saturation and exhaustion state, maps to vanilla Player.foodData
     //A dedicated object now owns the drain, regeneration and starvation simulation instead of the fields living here
@@ -181,6 +192,8 @@ public class Player : LivingEntity
     {
         base.Tick();
         TickAttackStrength();
+        TickAutoSpinAttack();
+        if (TakeXpDelay > 0) TakeXpDelay--;
     }
 
     //OnEquipmentSlotChanged updates equipment attribute modifiers and resets attack charge when the main hand item changes
@@ -192,6 +205,50 @@ public class Player : LivingEntity
         var newItem = newStack.IsEmpty() ? null : newStack.GetItem();
         if (!ReferenceEquals(oldItem, newItem)) ResetAttackStrengthTicker();
         _lastMainHandItem = newItem;
+    }
+
+    //--- riptide auto spin attack state, maps to vanilla Player/LivingEntity autoSpinAttack ---
+
+    private int _autoSpinAttackTicks;
+    private float _autoSpinAttackDamage;
+    private ItemStack? _autoSpinAttackItemStack;
+
+    //IsAutoSpinAttack whether a riptide spin attack is active, maps to vanilla isAutoSpinAttack
+    public bool IsAutoSpinAttack => _autoSpinAttackTicks > 0;
+
+    //AutoSpinAttackTicks remaining spin attack ticks, maps to vanilla autoSpinAttackTicks
+    public int AutoSpinAttackTicks => _autoSpinAttackTicks;
+
+    //StartAutoSpinAttack begins the riptide spin attack, maps to vanilla startAutoSpinAttack
+    public void StartAutoSpinAttack(int activationTicks, float damage, ItemStack itemStackUsed)
+    {
+        _autoSpinAttackTicks = activationTicks;
+        _autoSpinAttackDamage = damage;
+        _autoSpinAttackItemStack = itemStackUsed;
+    }
+
+    //TickAutoSpinAttack advances the spin attack and hits the first living entity touched, maps to checkAutoSpinAttack
+    public void TickAutoSpinAttack()
+    {
+        if (_autoSpinAttackTicks <= 0) return;
+        _autoSpinAttackTicks--;
+        if (Level is NacreCraft.Storage.ServerLevel level)
+        {
+            foreach (var entity in level.EntitiesInBox(BoundingBox.Inflate(0.3, 0.3, 0.3)))
+            {
+                if (entity is not LivingEntity living || ReferenceEquals(living, this) || living.IsSpectator()
+                    || !CanAttack(living)) continue;
+                Attack(living);
+                _autoSpinAttackTicks = 0;
+                Velocity = Velocity.Multiply(-0.2);
+                break;
+            }
+        }
+        if (_autoSpinAttackTicks <= 0)
+        {
+            _autoSpinAttackDamage = 0.0f;
+            _autoSpinAttackItemStack = null;
+        }
     }
 
     //AttackDamage attack damage from the attack_damage attribute, including weapon modifiers applied by equipment
@@ -206,16 +263,21 @@ public class Player : LivingEntity
         if (ReferenceEquals(target, this) || target.IsRemoved) return false;
         if (target is LivingEntity livingTarget && !CanAttack(livingTarget)) return false;
         var ownerList = (this as ServerPlayer)?.OwnerList;
-        var weapon = MainHandItem;
+        var weapon = IsAutoSpinAttack && _autoSpinAttackItemStack is { } spinItem ? spinItem : MainHandItem;
         var scale = GetAttackStrengthScale(0.5f);
-        var baseDamage = (float)GetAttributeValue(EntityAttributes.AttackDamage);
+        var baseDamage = IsAutoSpinAttack
+            ? _autoSpinAttackDamage
+            : (float)GetAttributeValue(EntityAttributes.AttackDamage);
         baseDamage *= 0.2f + scale * scale * 0.8f;
         var fullStrength = scale > 0.9f;
         var sprintKnockback = IsSprinting && fullStrength;
+        var smashAttack = weapon.GetItem() is MaceItem && MaceItem.CanSmashAttack(this);
+        if (smashAttack)
+            baseDamage += MaceItem.GetAttackDamageBonus(target, (float)FallDistance, baseDamage);
         var critical = fullStrength && FallDistance > 0.0 && !OnGround && !IsInWater && !IsPassenger
                        && target is LivingEntity && !IsSprinting;
         if (critical) baseDamage *= 1.5f;
-        var damageSource = DamageSources().PlayerAttack(this);
+        var damageSource = smashAttack ? DamageSources().Mace(this) : DamageSources().PlayerAttack(this);
         if (critical)
             damageSource = new DamageSource(damageSource.TypeHolder, damageSource.DirectEntity,
                 damageSource.CausingEntity) { Critical = true };
@@ -283,6 +345,11 @@ public class Player : LivingEntity
         if (critical) PlayAttackSound(SoundEvents.PlayerAttackCrit, ownerList);
         else if (sweep) PlayAttackSound(SoundEvents.PlayerAttackSweep, ownerList);
         else PlayAttackSound(fullStrength ? SoundEvents.PlayerAttackStrong : SoundEvents.PlayerAttackWeak, ownerList);
+        if (target is LivingEntity maceTarget && weapon.GetItem() is MaceItem mace)
+        {
+            mace.HurtEnemy(weapon, maceTarget, this);
+            mace.PostHurtEnemy(weapon, maceTarget, this);
+        }
         DamageWeapon(weapon, sweep ? 2 : 1);
         return true;
     }
@@ -397,6 +464,9 @@ public class Player : LivingEntity
     //IsSpectator whether the player is in spectator mode, derived from the game mode
     public override bool IsSpectator() => GameMode == NacreCraft.Game.World.Level.GameType.Spectator.Id;
 
+    //IsCreative whether the player is in creative mode, maps to vanilla Player.isCreative
+    public virtual bool IsCreative() => GameMode == NacreCraft.Game.World.Level.GameType.Creative.Id;
+
     //GetSoundSource player sounds play in the players category, maps to vanilla Player.getSoundSource
     public override SoundSource GetSoundSource() => SoundSource.Players;
 
@@ -410,6 +480,19 @@ public class Player : LivingEntity
     //Inventory the real 36-slot inventory plus the equipment view, maps to vanilla Player.inventory
     public Inventory Inventory { get; }
 
+    //EnderChestInventory the shared 27-slot ender chest inventory, maps to vanilla Player.enderChestInventory
+    public PlayerEnderChestContainer EnderChestInventory { get; } = new();
+
+    //GetSlot resolves player inventory and ender chest slots before equipment, maps to vanilla Player.getSlot
+    public override SlotAccess? GetSlot(int slot)
+    {
+        if (slot is >= 0 and < NacreCraft.Game.World.Entity.Inventory.InventorySize)
+            return SlotAccess.ForContainer(Inventory, slot);
+        if (slot is >= 200 and < 227)
+            return SlotAccess.ForContainer(EnderChestInventory, slot - 200);
+        return base.GetSlot(slot);
+    }
+
     //Abilities flight/build flags and speeds, maps to vanilla Player.abilities
     public Abilities Abilities { get; } = new();
 
@@ -418,7 +501,10 @@ public class Player : LivingEntity
     public override EntityEquipment Equipment => _equipment ??= new PlayerEquipment(this);
 
     //HasInfiniteMaterials whether the player has creative flight/build abilities, maps to vanilla hasInfiniteMaterials
-    public bool HasInfiniteMaterials() => GameMode == NacreCraft.Game.World.Level.GameType.Creative.Id;
+    public virtual bool HasInfiniteMaterials() => GameMode == NacreCraft.Game.World.Level.GameType.Creative.Id;
+
+    //GetLuck the player's luck attribute, maps to vanilla Player.getLuck
+    public float GetLuck() => (float)GetAttributeValue(EntityAttributes.Luck);
 
     public Player()
     {

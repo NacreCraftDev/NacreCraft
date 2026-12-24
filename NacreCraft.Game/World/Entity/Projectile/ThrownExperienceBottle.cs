@@ -26,9 +26,8 @@ public sealed class ThrownExperienceBottle : ThrowableItemProjectile
             Discard();
             return;
         }
-        var amount = 3 + Random.Shared.Next(5) + Random.Shared.Next(5);
-        var orb = new ExperienceOrb(amount) { Pos = hit.Location };
-        level.AddEntity(orb);
+        var amount = 3 + level.Random.NextInt(5) + level.Random.NextInt(5);
+        ExperienceOrb.AwardWithDirection(level, hit.Location, Velocity.Multiply(-1.0), amount);
         Discard();
     }
 }

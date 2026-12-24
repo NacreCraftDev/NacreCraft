@@ -38,13 +38,13 @@ public static class NaturalSpawner
     private static readonly ConditionalWeakTable<ServerLevel, StructureFeatureManager> StructureManagers = new();
 
     //NetherFortressEnemies fortress-specific monster spawn list, maps to vanilla NetherFortressStructure.FORTRESS_ENEMIES
-    //Magma cube is omitted because NC does not register an entity type or factory for it yet
     private static readonly SpawnerData[] NetherFortressEnemies =
     {
         new(Identifier.WithDefaultNamespace("blaze"), 2, 3, 10),
         new(Identifier.WithDefaultNamespace("zombified_piglin"), 4, 4, 5),
         new(Identifier.WithDefaultNamespace("wither_skeleton"), 5, 5, 8),
         new(Identifier.WithDefaultNamespace("skeleton"), 5, 5, 2),
+        new(Identifier.WithDefaultNamespace("magma_cube"), 4, 4, 3),
     };
 
     //RegisterStructureManager attaches the level's structure start table for structure-specific natural spawns

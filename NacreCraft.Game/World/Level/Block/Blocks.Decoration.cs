@@ -4,6 +4,8 @@ using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Inventory;
+using NacreCraft.Game.World.Level.Material;
+using NacreCraft.Game.World.Particle;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Network.Chat;
 using NacreCraft.Primitives;
@@ -14,6 +16,11 @@ using NacreCraft.Registry.State;
 using NacreCraft.Storage;
 using NacreCraft.Storage.Updates;
 using NacreCraft.Util.Random;
+using Direction = NacreCraft.Primitives.Direction;
+using GameStats = NacreCraft.Game.Stats.Stats;
+using StructureMirror = NacreCraft.Game.World.Level.LevelGen.Structure.Mirror;
+using StructureRotation = NacreCraft.Game.World.Level.LevelGen.Structure.Rotation;
+using StructureTransforms = NacreCraft.Game.World.Level.LevelGen.Structure.StructureTransforms;
 
 namespace NacreCraft.Game.World.Level.Block;
 
@@ -207,17 +214,75 @@ public static partial class Blocks
             => Shape;
     }
 
-    //BrewingStandBlock brewing stand, a thin rod plus base in two parts
-    public sealed class BrewingStandBlock : NamedBlock
+    //BrewingStandBlock brewing stand, maps to vanilla net.minecraft.world.level.block.BrewingStandBlock
+    //Holds the brewing stand block entity, exposes bottle-filled state properties and opens the brewing menu
+    public sealed class BrewingStandBlock : BaseEntityBlock
     {
+        //HasBottle bottle presence state properties 0-2, maps to vanilla HAS_BOTTLE
+        public static readonly BooleanProperty[] HasBottle =
+        {
+            new("has_bottle_0"), new("has_bottle_1"), new("has_bottle_2"),
+        };
+
         private static readonly VoxelShape Shape = Shapes.Or(
             NacreCraft.Registry.Block.Column(2.0, 2.0, 14.0),
             NacreCraft.Registry.Block.Column(14.0, 0.0, 2.0));
 
         public BrewingStandBlock(string name) : base(name) { }
 
+        //Properties states follow has_bottle_0 through has_bottle_2 in blocks.txt
+        public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>
+        {
+            ["has_bottle_0"] = HasBottle[0],
+            ["has_bottle_1"] = HasBottle[1],
+            ["has_bottle_2"] = HasBottle[2],
+        };
+
+        //Default state has all three bottle slots empty, maps to vanilla constructor
+        protected override BlockState CreateDefaultState()
+            => base.CreateDefaultState()
+                .SetValue(HasBottle[0], false)
+                .SetValue(HasBottle[1], false)
+                .SetValue(HasBottle[2], false);
+
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
+
+        //NewBlockEntity creates the brewing stand block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new BrewingStandBlockEntity(pos);
+
+        //UseOn opens the brewing menu and awards the interaction stat, maps to vanilla useWithoutItem
+        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
+        {
+            if (level.GetBlockEntity<BrewingStandBlockEntity>(pos) is { } stand)
+            {
+                player.OpenMenu(stand);
+                player.AwardStat(GameStats.Custom.Get(GameStats.InteractWithBrewingStand));
+            }
+            return true;
+        }
+
+        //AnimateTick emits a smoke particle above the stand, maps to vanilla animateTick
+        public override void AnimateTick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+        {
+            var x = pos.X + 0.4 + random.NextFloat() * 0.2;
+            var y = pos.Y + 0.7 + random.NextFloat() * 0.3;
+            var z = pos.Z + 0.4 + random.NextFloat() * 0.2;
+            level.SendParticles(ParticleTypes.Smoke.Options, new Vec3(x, y, z), 1);
+        }
+
+        //AffectNeighborsAfterRemoval notifies neighbours so comparators recompute, maps to vanilla affectNeighborsAfterRemoval
+        public override void AffectNeighborsAfterRemoval(ServerLevel level, BlockPos pos, BlockState state,
+            bool movedByPiston)
+            => Containers.UpdateNeighboursAfterDestroy(state, level, pos);
+
+        public override bool HasAnalogOutputSignal => true;
+
+        //GetAnalogOutputSignal comparator output based on the container fullness, maps to vanilla getAnalogOutputSignal
+        public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+            => AbstractContainerMenu.GetRedstoneSignalFromBlockEntity(level.GetBlockEntity<BlockEntity>(pos));
+
+        public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
     }
 
     //EndPortalBlock end portal, floats in the middle of the cell and does not take part in collisions
@@ -257,15 +322,135 @@ public static partial class Blocks
             => Shape;
     }
 
-    //EnderChestBlock ender chest
-    public sealed class EnderChestBlock : NamedBlock
+    //EnderChestBlock ender chest, maps to vanilla net.minecraft.world.level.block.EnderChestBlock
+    //Directional waterloggable chest that opens the player's shared ender inventory; a solid block above blocks opening
+    public sealed class EnderChestBlock : AbstractChestBlock, SimpleWaterloggedBlock
     {
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(14.0, 0.0, 14.0);
 
-        public EnderChestBlock(string name) : base(name) { }
+        private static readonly EnumProperty<NacreCraft.Registry.Enums.Direction> FacingProperty =
+            BlockStateProperties.HorizontalFacing;
+        private static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
+
+        public EnderChestBlock(string name) : base(name, BlockEntityTypes.ENDER_CHEST) { }
+
+        //Properties states follow facing|waterlogged in blocks.txt
+        public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>
+        {
+            ["facing"] = FacingProperty,
+            ["waterlogged"] = WaterloggedProperty,
+        };
+
+        //Default state faces north and is not waterlogged
+        protected override BlockState CreateDefaultState()
+            => base.CreateDefaultState()
+                .SetValue(FacingProperty, NacreCraft.Registry.Enums.Direction.north)
+                .SetValue(WaterloggedProperty, false);
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
+
+        //NewBlockEntity creates the ender chest block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new EnderChestBlockEntity(pos);
+
+        //Combine ender chests never pair into double chests, maps to vanilla combine returning acceptNone
+        public override DoubleBlockCombiner.NeighborCombineResult<ChestBlockEntity> Combine(BlockState state,
+            ServerLevel level, BlockPos pos, bool blocked)
+            => new DoubleBlockCombiner.NoneResult<ChestBlockEntity>();
+
+        //GetStateForPlacement faces opposite the player and picks up waterlogging from the fluid at the position, maps to vanilla getStateForPlacement
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing)
+            => GetPlacementState(level, pos, horizontalFacing);
+
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing, Direction lookingDirection)
+            => GetPlacementState(level, pos, horizontalFacing);
+
+        private BlockState GetPlacementState(ServerLevel level, BlockPos pos, Direction horizontalFacing)
+            => DefaultBlockState
+                .SetValue(FacingProperty, horizontalFacing.Opposite.ToState())
+                .SetValue(WaterloggedProperty, level.GetFluidState(pos).Is(Fluids.Water));
+
+        //UpdateShape schedules the water tick while waterlogged, maps to vanilla updateShape
+        public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
+            Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
+        {
+            if (state.GetValue(WaterloggedProperty))
+                level.ScheduleTick(pos, Fluids.Water, Fluids.Water.GetTickDelay(level));
+            return state;
+        }
+
+        //GetFluidState a waterlogged ender chest holds a water source, maps to vanilla getFluidState
+        public override FluidState GetFluidState(BlockState state)
+            => state.GetValue(WaterloggedProperty) ? Fluids.Water.GetSourceState(false) : base.GetFluidState(state);
+
+        //Rotate turns the facing with the structure rotation, maps to vanilla rotate
+        public BlockState Rotate(BlockState state, StructureRotation rotation)
+            => state.SetValue(FacingProperty,
+                StructureTransforms.Rotate(rotation, state.GetValue(FacingProperty).ToPrimitive()).ToState());
+
+        //Mirror mirrors the facing, maps to vanilla mirror
+        public BlockState Mirror(BlockState state, StructureMirror mirror)
+            => Rotate(state, StructureTransforms.GetRotation(mirror,
+                state.GetValue(FacingProperty).ToPrimitive()));
+
+        //IsPathfindable ender chests are never passable, maps to vanilla isPathfindable
+        public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
+
+        //UseOn opens the player's ender chest menu, maps to vanilla useWithoutItem
+        //A solid block directly above suppresses opening but still consumes the interaction
+        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
+        {
+            if (level.GetBlockEntity<EnderChestBlockEntity>(pos) is not { } chest) return true;
+            if (IsRedstoneConductor(level, pos.Offset(Direction.Up))) return true;
+            player.OpenMenu(new EnderChestMenuProvider(chest));
+            player.AwardStat(GameStats.Custom.Get(GameStats.OpenEnderChest));
+            return true;
+        }
+
+        private static bool IsRedstoneConductor(ServerLevel level, BlockPos pos)
+        {
+            if (level.GetBlockState(pos) is not { } state) return false;
+            return state.Owner is BlockBehaviour behaviour && behaviour.IsRedstoneConductor(level, pos, state);
+        }
+
+        //Tick scheduled by the opener counter to drop viewers that walked away, maps to vanilla EnderChestBlock.tick
+        public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+        {
+            if (level.GetBlockEntity<EnderChestBlockEntity>(pos) is { } chest) chest.RecheckOpen();
+        }
+
+        //AnimateTick emits portal particles at the chest corners unless a solid block sits above, maps to vanilla animateTick
+        public override void AnimateTick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+        {
+            if (IsRedstoneConductor(level, pos.Offset(Direction.Up))) return;
+            for (var i = 0; i < 3; i++)
+            {
+                var flipX = random.NextInt(2) * 2 - 1;
+                var flipZ = random.NextInt(2) * 2 - 1;
+                var x = pos.X + 0.5 + 0.25 * flipX;
+                var y = (float)pos.Y + random.NextFloat();
+                var z = pos.Z + 0.5 + 0.25 * flipZ;
+                var vx = random.NextFloat() * flipX;
+                var vy = (random.NextFloat() - 0.5) * 0.125;
+                var vz = random.NextFloat() * flipZ;
+                level.SendParticles(ParticleTypes.Portal.Options, new Vec3(x, y, z), new Vec3(vx, vy, vz), 0.0f, 1);
+            }
+        }
+
+        //EnderChestMenuProvider opens a three-row chest menu whose container is the player's ender inventory
+        //The active chest is set during menu creation so a previous menu's close cannot clear it first
+        private sealed class EnderChestMenuProvider(EnderChestBlockEntity chest) : MenuProvider
+        {
+            public Component DisplayName => Component.Translatable("container.enderchest");
+
+            public AbstractContainerMenu CreateMenu(int containerId, PlayerInventory inventory, ServerPlayer player)
+            {
+                player.EnderChestInventory.SetActiveChest(chest);
+                return ChestMenu.ThreeRows(containerId, inventory, player.EnderChestInventory);
+            }
+        }
     }
 
     //DaylightDetectorBlock daylight detector, outputs 0-15 from sky light and sun angle, inverted takes the complement

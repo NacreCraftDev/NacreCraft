@@ -11,7 +11,7 @@ namespace NacreCraft.Game.World.Entity.Ai.Behavior;
 
 //MoveToTargetSink walks a mob toward its WALK_TARGET memory, computing and refreshing the path
 //Maps to vanilla net.minecraft.world.entity.ai.behavior.MoveToTargetSink
-public sealed class MoveToTargetSink : Behavior<Mob>
+public class MoveToTargetSink : Behavior<Mob>
 {
     private const int MaxCooldownBeforeRetrying = 40;
 

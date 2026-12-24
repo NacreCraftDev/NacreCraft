@@ -61,6 +61,10 @@ public abstract class Block
     //IsAir whether it is an air block, maps to vanilla BlockState.isAir; surface rules and placement checks rely on it
     public virtual bool IsAir => false;
 
+    //MapColor the map color of this block state, maps to vanilla BlockState.getMapColor
+    //Map-update lowering resolves the color per state just like vanilla; blocks without a declared color stay uncolored
+    public virtual NacreCraft.Registry.MapColor MapColor => NacreCraft.Registry.MapColor.None;
+
     //IsPathfindable whether an entity can move through this state in the given mode, maps to vanilla BlockBehaviour.isPathfindable
     //The registry base answers false; the game-layer block behaviour supplies the vanilla default rules
     public virtual bool IsPathfindable(BlockState state, PathComputationType type) => false;

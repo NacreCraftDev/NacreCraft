@@ -1,5 +1,6 @@
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Level.Block;
 
 namespace NacreCraft.Game.World.Inventory;
 
@@ -22,7 +23,28 @@ public sealed class ShulkerBoxMenu : AbstractContainerMenu
 
     public Container Container { get; }
 
-    public override bool StillValid(ServerPlayer player) => true;
+    private bool _startedOpen;
+
+    public override void Opened(ServerPlayer player)
+    {
+        base.Opened(player);
+        if (_startedOpen) return;
+        _startedOpen = true;
+        if (Container is ShulkerBoxBlockEntity shulker) shulker.StartOpen(player);
+    }
+
+    public override void Removed(ServerPlayer player)
+    {
+        if (_startedOpen)
+        {
+            _startedOpen = false;
+            if (Container is ShulkerBoxBlockEntity shulker) shulker.StopOpen(player);
+        }
+        base.Removed(player);
+    }
+
+    public override bool StillValid(ServerPlayer player)
+        => Container is ShulkerBoxBlockEntity shulker ? shulker.StillValid(player) : true;
 
     private void AddStandardInventorySlots(PlayerInventory inventory, int x, int y)
     {

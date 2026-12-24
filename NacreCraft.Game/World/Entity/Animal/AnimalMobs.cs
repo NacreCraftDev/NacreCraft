@@ -43,6 +43,17 @@ public abstract class Animal : AgeableMob
             NacreCraft.Registry.Heightmap.Types.MotionBlocking, AgeableWaterCreature.CheckSurfaceAgeableWaterCreatureSpawnRules);
         SpawnPlacements.Register(EntityTypes.GLOW_SQUID, SpawnPlacementTypes.InWater,
             NacreCraft.Registry.Heightmap.Types.MotionBlocking, AgeableWaterCreature.CheckSurfaceAgeableWaterCreatureSpawnRules);
+        foreach (var fish in new[] { EntityTypes.COD, EntityTypes.SALMON, EntityTypes.PUFFERFISH,
+                     EntityTypes.TROPICAL_FISH, EntityTypes.TADPOLE })
+            SpawnPlacements.Register(fish, SpawnPlacementTypes.InWater,
+                NacreCraft.Registry.Heightmap.Types.MotionBlocking,
+                NacreCraft.Game.World.Entity.Animal.Fish.AbstractFish.CheckSurfaceWaterAnimalSpawnRules);
+        SpawnPlacements.Register(EntityTypes.AXOLOTL, SpawnPlacementTypes.OnGround,
+            NacreCraft.Registry.Heightmap.Types.MotionBlockingNoLeaves,
+            NacreCraft.Game.World.Entity.Animal.Axolotl.Axolotl.CheckAxolotlSpawnRules);
+        SpawnPlacements.Register(EntityTypes.FROG, SpawnPlacementTypes.OnGround,
+            NacreCraft.Registry.Heightmap.Types.MotionBlockingNoLeaves,
+            NacreCraft.Game.World.Entity.Animal.Frog.Frog.CheckFrogSpawnRules);
     }
 
     public bool IsInLove => _inLove > 0;

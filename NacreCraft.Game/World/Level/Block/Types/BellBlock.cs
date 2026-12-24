@@ -78,8 +78,8 @@ public class BellBlock : BaseEntityBlock
     public override NacreCraft.Registry.Enums.PushReaction PushReaction =>
         NacreCraft.Registry.Enums.PushReaction.destroy;
 
-    //NewBlockEntity NC has no BellBlockEntity yet; ring animation, resonating and ticking are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the bell block entity tracking ring animation and resonation, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new BellBlockEntity(pos);
 
     //NeighborChanged rings on a rising signal edge and tracks the powered flag, maps to vanilla neighborChanged
     public override void NeighborChanged(ServerLevel level, BlockPos pos, BlockState state,
@@ -117,7 +117,7 @@ public class BellBlock : BaseEntityBlock
         if (!properHit) return false;
         var didRing = AttemptToRing(player, level, blockPos, direction);
         if (didRing && player is ServerPlayer serverPlayer)
-            serverPlayer.AwardStat(GameStats.Custom.Get(GameStats.CustomStat("bell_ring")));
+            serverPlayer.AwardStat(GameStats.Custom.Get(GameStats.BellRing));
         return true;
     }
 
@@ -142,15 +142,21 @@ public class BellBlock : BaseEntityBlock
         => AttemptToRing(null, level, pos, direction);
 
     //AttemptToRing rings the bell, plays the sound and game event, maps to vanilla attemptToRing(Entity, Level, BlockPos, Direction)
-    //With no BellBlockEntity the ringing animation state is not stored, but the block sound, game event and return signal are emitted
     public bool AttemptToRing(NacreCraft.Registry.Entity? ringingEntity, ServerLevel level, BlockPos pos,
         Direction? direction)
     {
+        Direction ringDirection;
         if (direction is null)
         {
             if (level.GetBlockState(pos) is not { } state) return false;
-            direction = state.GetValue(FacingProperty).ToPrimitive();
+            ringDirection = state.GetValue(FacingProperty).ToPrimitive();
         }
+        else
+        {
+            ringDirection = direction.Value;
+        }
+        if (level.GetBlockEntity<BellBlockEntity>(pos) is not { } bell) return false;
+        bell.OnHit(ringDirection);
         level.PlaySound(BellBlockSound, SoundSource.Blocks, pos, 2.0f, 1.0f);
         level.GameEvent(ringingEntity, GameEvent.BlockChange, pos);
         return true;
