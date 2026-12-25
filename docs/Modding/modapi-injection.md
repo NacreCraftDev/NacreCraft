@@ -30,11 +30,13 @@ public sealed class LevelExtension
 
 The replacement must be a public static method. Reference-type host parameters are declared as `object`; value types keep their real type, because a boxed reference and a value type are different on the evaluation stack. The replacement class may use kernel types in its body and signatures, but it must not be resolved before the target assembly is rewritten; the engine resolves it from metadata on disk and loads it only when the rewritten code runs. With `Placement = "Replace"` the original logic has to be put back by the replacement. Use `Before` or `After` when the original call should stay. `pit hook` checks every rule against the references the runtime uses, and `pit add hook` writes a rule into the manifest for you.
 
+The same attributes and manifest rules target any managed NacreCraft assembly except `NacreCraft.Boot` and `NacreCraft.Logging`. Rules aimed at `Hook`, `ModLoader`, the start/loader entries, the `NacreCraft` aggregate or `Config` are applied by stage0 before the target runs; kernel rules are applied before first load.
+
 ## Lifecycle
 
 | Point | What is available |
 | --- | --- |
-| `preLaunch` | `NcLoader`, other mods' metadata and status; no kernel |
+| `preLaunch` | `NcLoader`, other mods' metadata and status; load-time rules are already applied, so target types are safe to name. No world or live server. |
 | `main` | The same, plus event subscription and content registration; the kernel has not started |
 | `client` / `server` | A live side: `NcServer`, `NcWorld`, `NcPlayers`, `NcLevel`, recipes, settings |
 | Event callbacks | Whatever the side offers at that moment; `NcServer.IsAvailable` guards the uncertain cases |

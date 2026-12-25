@@ -111,6 +111,7 @@ public sealed class PlayerDataStorage
         tag.PutInt("XpLevel", player.XpLevel);
         tag.PutFloat("XpP", player.XpP);
         tag.PutInt("XpTotal", player.XpTotal);
+        tag.PutInt("XpSeed", player.EnchantmentSeed);
         if (player.GetRaidOmenPosition() is { } raidOmenPosition)
             tag.PutIntArray("RaidOmenPos", new[] { raidOmenPosition.X, raidOmenPosition.Y, raidOmenPosition.Z });
         var recipeBook = new CompoundTag();
@@ -142,6 +143,7 @@ public sealed class PlayerDataStorage
         player.XpLevel = tag.GetIntValue("XpLevel");
         player.XpP = tag.GetFloatValue("XpP");
         player.XpTotal = tag.GetIntValue("XpTotal");
+        player.EnchantmentSeed = tag.GetIntValue("XpSeed");
         if (tag.GetIntArray("RaidOmenPos") is { Value: { Length: >= 3 } raidOmenPos })
             player.SetRaidOmenPosition(new BlockPos(raidOmenPos[0], raidOmenPos[1], raidOmenPos[2]));
         else

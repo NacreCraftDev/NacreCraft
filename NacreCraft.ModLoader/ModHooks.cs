@@ -93,11 +93,18 @@ public sealed class ModHooks
     public IReadOnlyList<MixinRule> Mixins => _engine.Mixins;
 
     //Build: assembles injection rules from the static scan result
-    //kernelAssemblies are kernel assembly names, used to build the type-to-assembly index
+    //kernelAssemblies are the modifiable assembly names, used to build the type-to-assembly index; this includes kernel
+    //sub-libraries, the main aggregate and (when stage0 targets them) Hook, ModLoader and the start assembly
     //Mod assemblies enter the index too, so mods can inject into each other
     //The index must come from reading metadata tables; namespace prefixes and assemblies do not correspond one to one and guessing the prefix would apply rules to the wrong assembly
     //No mod assembly is loaded throughout; once a target is loaded early there is no chance to rewrite it
     public static ModHooks Build(IEnumerable<ScannedMod> mods, IEnumerable<string> kernelAssemblies, ModEnvironment environment)
+        => Build(mods, kernelAssemblies, environment, skipILRewrite: false);
+
+    //Build: overload used by the second bootstrap pass after Stage0Bootstrap has already applied every ILRewrite rule.
+    //RuntimeInject rules are still assembled because they need the live process and the native profiler; ILRewrite rules
+    //and mixins are skipped here because their targets are either already loaded from the stage0 image or have no window left.
+    public static ModHooks Build(IEnumerable<ScannedMod> mods, IEnumerable<string> kernelAssemblies, ModEnvironment environment, bool skipILRewrite)
     {
         var modList = mods.ToList();
         //R4: when two mods declare the same injection point only the first assembled one applies, and that order used to be
@@ -154,12 +161,15 @@ public sealed class ModHooks
             //Annotations sit next to the replacement method or source class and follow renames, so when both sides declare the same target the annotation wins
             var declared = new HashSet<string>(StringComparer.Ordinal);
             foreach (var hook in mod.AnnotatedHooks)
-                AddRule(builder, typeIndex, targets, runtimeTargets, errors, warnings, owners, conflictLosers, ruleTargets, mod, hook, environment, declared);
+                AddRule(builder, typeIndex, targets, runtimeTargets, errors, warnings, owners, conflictLosers, ruleTargets, mod, hook, environment, declared, skipILRewrite);
 
             foreach (var hook in mod.Manifest.Hooks)
-                AddRule(builder, typeIndex, targets, runtimeTargets, errors, warnings, owners, conflictLosers, ruleTargets, mod, hook, environment, declared);
+                AddRule(builder, typeIndex, targets, runtimeTargets, errors, warnings, owners, conflictLosers, ruleTargets, mod, hook, environment, declared, skipILRewrite);
 
             //One mod can mix two sources into the same target, so the dedup key must include the source
+            if (skipILRewrite)
+                continue;
+
             var declaredMixins = new HashSet<string>(StringComparer.Ordinal);
             foreach (var mixin in mod.AnnotatedMixins)
                 AddMixin(builder, typeIndex, targets, errors, warnings, mixinOwners, mod, mixin, declaredMixins);
@@ -208,20 +218,27 @@ public sealed class ModHooks
         ScannedMod mod,
         ModHookRule hook,
         ModEnvironment environment,
-        HashSet<string> declared)
+        HashSet<string> declared,
+        bool skipILRewrite)
     {
         if (!hook.Environment.Matches(environment))
+            return;
+
+        if (!Enum.TryParse<PatchMode>(hook.PatchModeName, ignoreCase: true, out var patchMode))
+        {
+            if (skipILRewrite)
+                return;
+            errors.Add($"unrecognized patch mode {hook.PatchModeName} in mod {mod.Manifest.Id}");
+            return;
+        }
+
+        //Stage0 has already applied every load-time rule; only runtime rules still belong to this pass.
+        if (skipILRewrite && patchMode == PatchMode.ILRewrite)
             return;
 
         if (!Enum.TryParse<HookType>(hook.HookTypeName, ignoreCase: true, out var hookType))
         {
             errors.Add($"unrecognized injection type {hook.HookTypeName} in mod {mod.Manifest.Id}");
-            return;
-        }
-
-        if (!Enum.TryParse<PatchMode>(hook.PatchModeName, ignoreCase: true, out var patchMode))
-        {
-            errors.Add($"unrecognized patch mode {hook.PatchModeName} in mod {mod.Manifest.Id}");
             return;
         }
 
@@ -350,10 +367,15 @@ public sealed class ModHooks
             return;
         }
 
+        //Prefer the loader's own context so a stage0 entry assembly wins over the old host copy in Default.
+        var context = AssemblyLoadContext.GetLoadContext(typeof(ModHooks).Assembly) ?? AssemblyLoadContext.Default;
         foreach (var name in _runtimeTargets)
         {
-            var assembly = AssemblyLoadContext.Default.Assemblies
-                .FirstOrDefault(a => a.GetName().Name == name);
+            var assembly = context.Assemblies
+                .FirstOrDefault(a => a.GetName().Name == name)
+                ?? AssemblyLoadContext.All
+                    .SelectMany(candidate => candidate.Assemblies)
+                    .FirstOrDefault(a => a.GetName().Name == name);
             if (assembly is null)
             {
                 Warnings.Add($"runtime injection target {name} is not loaded yet, skipping this run");

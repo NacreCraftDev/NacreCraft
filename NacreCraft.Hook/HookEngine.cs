@@ -119,6 +119,8 @@ public sealed partial class HookEngine
         resolver.AddSearchDirectory(Directory.GetCurrentDirectory());
         resolver.AddSearchDirectory(AppContext.BaseDirectory);
         resolver.AddSearchDirectory(Path.Combine(AppContext.BaseDirectory, "kernel"));
+        resolver.AddSearchDirectory(Path.Combine(AppContext.BaseDirectory, "libs"));
+        resolver.AddSearchDirectory(Path.Combine(AppContext.BaseDirectory, "mods"));
 
         //Named by the launcher or by hand: several directories separated by the platform's separator
         var named = Environment.GetEnvironmentVariable(SearchPathVariable);

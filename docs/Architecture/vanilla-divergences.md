@@ -6,12 +6,12 @@ NacreCraft targets Minecraft 26.2 and keeps the file formats and wire protocol. 
 
 | Vanilla | NacreCraft |
 | --- | --- |
-| One `client.jar` and one `server.jar`, each a tree of packages under `net.minecraft.*`. | A graph of .NET assemblies. The start project, the kernel aggregate and the boot chain sit in the output root; the remaining kernel assemblies load from `kernel/` on demand. |
+| One `client.jar` and one `server.jar`, each a tree of packages under `net.minecraft.*`. | A graph of .NET assemblies. Entry, runtime metadata and the start launcher sit in the output root; managed dependencies and the boot/loader chain sit in `libs/`; kernel assemblies load from `kernel/` on demand. |
 | The jar contains code, assets and data. | The jar is only a source of assets and data. The code is compiled C# and the jar is never loaded as code. |
 | Obfuscated names in release jars, remapped for development. | No obfuscation or remap step. Names stay close to the official-style names. |
 | The server jar is the dedicated server. | `NacreCraft.Server` is the dedicated shell; `NacreCraft.Game` holds the gameplay both sides share. |
 
-The kernel split is not packaging sugar. `kernel/*.dll` assemblies are resolved through `EmbeddedAssemblyLoader`, and a mod's IL rewrite runs at that resolution. See [Architecture](./architecture.md).
+The kernel split is not packaging sugar. `kernel/*.dll` assemblies are resolved through `EmbeddedAssemblyLoader`, and a mod's IL rewrite runs at that resolution. Stage0 adds a pre-entry pass for the loader chain, entry point and main aggregate, which are already loaded when normal resolution begins. See [Architecture](./architecture.md) and [Mod loading flow](../Modding/mod-loading.md).
 
 ## Host and runtime
 
@@ -24,7 +24,7 @@ The kernel split is not packaging sugar. `kernel/*.dll` assemblies are resolved 
 
 | Vanilla | NacreCraft |
 | --- | --- |
-| `Main` initializes the game and then runs the server or client. | The entry point first registers the kernel assembly loader and runs the mod bootstrap, then calls `ServerMain.Run` or `ClientMain.Run`. Kernel assemblies stay unresolved until the rewriter is installed. |
+| `Main` initializes the game and then runs the server or client. | The entry point opens early debug logging, runs `Stage0Bootstrap` for loader/start/main load-time rules when needed, registers the kernel assembly loader, runs the mod bootstrap in a private context, then calls `ServerMain.Run` or `ClientMain.Run`. |
 | `Bootstrap.bootStrap` validates and freezes the built-in registries. | The kernel's `Bootstrap.BootStrap` does the same, but the game layer fills its registries in two passes around the data-driven load: `BootstrapBeforeDataLoad` and `BootstrapAfterDataLoad`. |
 | Registry elements are decoded from the data pack during startup. | `RegistryDataLoader.Load` decodes the same element kinds, pre-creates every element's holder so forward references resolve, parses and decodes files in parallel, and registers on one thread. The server continues with built-in fallbacks when no jar or data pack is present. |
 | The dedicated server has no GUI. | The server opens an Avalonia window by default on a desktop and runs the tick loop on a background thread. `--nogui` or bare `nogui` selects the headless path. |
@@ -34,7 +34,7 @@ The kernel split is not packaging sugar. `kernel/*.dll` assemblies are resolved 
 
 | Vanilla with Fabric | NacreCraft |
 | --- | --- |
-| Mixins rewrite classes at load time; the loader is a Java agent. | `NacreCraft.ModLoader` scans mods statically, then `NacreCraft.Hook` rewrites IL with Mono.Cecil before first load, or submits a new body through ReJIT. |
+| Mixins rewrite classes at load time; the loader is a Java agent. | `NacreCraft.ModLoader` scans mods statically. Stage0 first rewrites the loader chain, entry point, main aggregate and targeted assemblies in a collectible context before running the rewritten entry; the normal pass then rewrites kernel targets before first load and submits `RuntimeInject` rules through ReJIT. Ordinary mod rules can target the loader/start/main chain except `Boot` and `Logging`. |
 | `fabric.mod.json` with entrypoints and mixin configs. | `ncmod.json` schema v2 embedded in the mod dll, with `preLaunch`, `main`, `client` and `server` entrypoints, dependency tables, hook rules and mixin rules. |
 | Mixin annotations are the primary authoring surface. | Hook rules can be written in the manifest or as annotations; annotation rules win when both declare the same injection point. |
 | Dependencies are separate jars on the classpath. | Dependencies can be embedded as `.dll` resources in the mod and are resolved jar-in-jar style. |

@@ -122,12 +122,36 @@ public static class BlockEntityTypes
         public override BlockEntity Create(BlockPos pos) => new BrewingStandBlockEntity(pos);
     }
 
+    //EnchantingTableType enchanting table type, index 13 in vanilla BlockEntityTypes declaration order
+    public sealed class EnchantingTableType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("enchanting_table");
+        public override int RawId => 13;
+        public override BlockEntity Create(BlockPos pos) => new EnchantingTableBlockEntity(pos);
+    }
+
     //BellType bell type, index 30 in vanilla BlockEntityTypes declaration order
     public sealed class BellType : BlockEntityType
     {
         public override Identifier Id => Identifier.WithDefaultNamespace("bell");
         public override int RawId => 30;
         public override BlockEntity Create(BlockPos pos) => new BellBlockEntity(pos);
+    }
+
+    //BeehiveType beehive type, index 33 in vanilla BlockEntityTypes declaration order
+    public sealed class BeehiveType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("beehive");
+        public override int RawId => 33;
+        public override BlockEntity Create(BlockPos pos) => new BeehiveBlockEntity(pos);
+    }
+
+    //CreakingHeartType creaking heart type, index 10 in vanilla BlockEntityTypes declaration order
+    public sealed class CreakingHeartType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("creaking_heart");
+        public override int RawId => 10;
+        public override BlockEntity Create(BlockPos pos) => new CreakingHeartBlockEntity(pos);
     }
 
     //BarrelType barrel type, index 26 for barrel in vanilla BlockEntityTypes
@@ -222,9 +246,15 @@ public static class BlockEntityTypes
 
     public static readonly BrewingStandType BREWING_STAND = new();
 
+    public static readonly EnchantingTableType ENCHANTING_TABLE = new();
+
     public static readonly SpawnerType SPAWNER = new();
 
+    public static readonly CreakingHeartType CREAKING_HEART = new();
+
     public static readonly BellType BELL = new();
+
+    public static readonly BeehiveType BEEHIVE = new();
 
     public static readonly BarrelType BARREL = new();
 
@@ -379,8 +409,11 @@ public static class BlockEntityTypes
         Register(ENDER_CHEST);
         Register(JUKEBOX);
         Register(SPAWNER);
+        Register(CREAKING_HEART);
         Register(BREWING_STAND);
+        Register(ENCHANTING_TABLE);
         Register(BELL);
+        Register(BEEHIVE);
         Register(BARREL);
         Register(SMOKER);
         Register(BLAST_FURNACE);

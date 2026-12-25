@@ -89,6 +89,30 @@ public static class EntityTypes
         public override MobCategory MobCategory => MobCategory.Ambient;
     }
 
+    //BeeType bee type, maps to vanilla EntityTypes.BEE
+    public sealed class BeeType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("bee");
+        public override int RawId => 11;
+        public override float Width => 0.55f;
+        public override float Height => 0.5f;
+        public override float EyeHeight => 0.3f;
+        public override MobCategory MobCategory => MobCategory.Creature;
+        public override int TrackingRangeChunks => 8;
+    }
+
+    //CreakingType creaking type, maps to vanilla EntityTypes.CREAKING
+    public sealed class CreakingType : EntityType<object>
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("creaking");
+        public override int RawId => 31;
+        public override float Width => 0.9f;
+        public override float Height => 2.7f;
+        public override float EyeHeight => 2.3f;
+        public override MobCategory MobCategory => MobCategory.Monster;
+        public override int TrackingRangeChunks => 8;
+    }
+
     //PigType pig type
     public sealed class PigType : EntityType<object>
     {
@@ -797,6 +821,8 @@ public static class EntityTypes
     }
 
     public static readonly BatType BAT = new() { Factory = (type, level) => new NacreCraft.Game.World.Entity.Ambient.Bat(type) };
+    public static readonly BeeType BEE = new() { Factory = (type, level) => new NacreCraft.Game.World.Entity.Animal.Bee.Bee(type) };
+    public static readonly CreakingType CREAKING = new() { Factory = (type, level) => new NacreCraft.Game.World.Entity.Monster.Creaking.Creaking(type) };
     public static readonly PigType PIG = new() { Factory = (type, level) => new Pig(type) };
     public static readonly CowType COW = new() { Factory = (type, level) => new Cow(type) };
     public static readonly MooshroomType MOOSHROOM = new() { Factory = (type, level) => new MushroomCow(type) };
@@ -1103,6 +1129,8 @@ public static class EntityTypes
     public static void Bootstrap()
     {
         Register(BAT);
+        Register(BEE);
+        Register(CREAKING);
         Register(PIG);
         Register(COW);
         Register(MOOSHROOM);

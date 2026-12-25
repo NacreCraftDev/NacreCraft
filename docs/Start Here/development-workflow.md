@@ -34,11 +34,15 @@ After a successful build of a start project:
 ```text
 bin/<Configuration>/net10.0[/win-x64]/
   NacreCraft.ServerStart.exe / NacreCraft.ClientStart.exe
-  NacreCraft.dll
-  NacreCraft.Boot.dll
-  NacreCraft.Logging.dll
-  NacreCraft.ModLoader.dll
-  NacreCraft.Hook.dll
+  NacreCraft.ServerStart.dll / NacreCraft.ClientStart.dll
+  *.deps.json, *.runtimeconfig.json
+  libs/
+    NacreCraft.Boot.dll
+    NacreCraft.Logging.dll
+    NacreCraft.ModLoader.dll
+    NacreCraft.Hook.dll
+    NacreCraft.dll
+    third-party managed dependencies and Mono.Cecil
   kernel/
     NacreCraft.Game.dll
     NacreCraft.Server.dll / NacreCraft.Client.dll
@@ -47,9 +51,9 @@ bin/<Configuration>/net10.0[/win-x64]/
   runtimes/<rid>/native/nacrecraft_native.dll
 ```
 
-`NacreCraft.KernelDeploy.targets` moves the assemblies and strips their entries from `<start>.deps.json`. If `kernel/` is missing, the build did not import the targets or the output was copied without them.
+`NacreCraft.KernelDeploy.targets` moves the managed dependencies into `libs/` and the kernel sub-libraries into `kernel/`, and strips the kernel entries from `<start>.deps.json`. If `kernel/` or `libs/` is missing, the build did not import the targets or the output was copied without them.
 
-A stale `kernel/NacreCraft.Hook.dll` can remain after the keep list changes, because the deploy target does not clean unrelated files. Deleting `kernel/` and rebuilding is safe.
+A stale `kernel/NacreCraft.Hook.dll` can remain after the keep list changes, because the deploy target does not clean unrelated files. Deleting both `kernel/` and `libs/` and rebuilding is safe; keeping duplicate copies of `Hook` or `ModLoader` in `kernel/` can make stage0 pick an older image.
 
 ## Publishing
 

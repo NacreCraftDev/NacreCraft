@@ -26,6 +26,17 @@ public static class DefaultAttributes
         _bootstrapped = true;
         Suppliers[EntityTypes.BAT] = CreateMobAttributes()
             .Add(EntityAttributes.MaxHealth, 6.0).Build();
+        Suppliers[EntityTypes.BEE] = CreateAnimalAttributes()
+            .Add(EntityAttributes.MaxHealth, 10.0)
+            .Add(EntityAttributes.FlyingSpeed, 0.6)
+            .Add(EntityAttributes.MovementSpeed, 0.3)
+            .Add(EntityAttributes.AttackDamage, 2.0).Build();
+        Suppliers[EntityTypes.CREAKING] = CreateMonsterAttributes()
+            .Add(EntityAttributes.MaxHealth, 1.0)
+            .Add(EntityAttributes.MovementSpeed, 0.4)
+            .Add(EntityAttributes.AttackDamage, 3.0)
+            .Add(EntityAttributes.FollowRange, 32.0)
+            .Add(EntityAttributes.StepHeight, 1.0625).Build();
         Suppliers[EntityTypes.PIG] = CreateAnimalAttributes()
             .Add(EntityAttributes.MaxHealth, 10.0)
             .Add(EntityAttributes.MovementSpeed, 0.25).Build();

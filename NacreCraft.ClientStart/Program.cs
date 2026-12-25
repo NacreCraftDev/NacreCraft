@@ -29,6 +29,18 @@ public static class Program
         Log.SetLogDirectory(AppPaths.LogsDir);
         EarlyCrashGuard.Install();
         EmbeddedAssemblyLoader.Initialize();
+#if !NC_NO_MODLOADER
+        //Open debug logging before stage0 without touching DebugMode (Config), which may be rewritten by a mod.
+        if (Array.IndexOf(args, "--debug") >= 0)
+        {
+            Log.SetConsoleLevel(LogLevel.Debug);
+            Log.SetFileLevel(LogLevel.Debug);
+            Log.SetVerbose(true);
+        }
+        var entryName = typeof(Program).Assembly.GetName().Name ?? "NacreCraft.ClientStart";
+        if (Stage0Bootstrap.TryRun(entryName, "client", args, out var stage0Exit))
+            return stage0Exit;
+#endif
         args = PrepareArgs(args);
         var problems = BootMods();
         return Launch(args, problems);

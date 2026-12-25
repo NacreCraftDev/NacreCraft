@@ -523,11 +523,52 @@ public static class Items
     {
         Registry<Item>.Register(BuiltInRegistries.ITEM, item.Id, item);
         //ItemStack reads components from the registry holder; subclasses overriding Components must have them bound here
-        item.BuiltInRegistryHolder.BindComponents(item.Components);
+        //Items that do not declare their own enchantability receive the vanilla material-based value through ENCHANTABLE
+        var components = item.Components;
+        if (components.Get<object>(DataComponents.ENCHANTABLE) is null
+            && DefaultEnchantability(item.Id.Path) is { } enchantability)
+            components = new DataComponentMapBuilder()
+                .AddAll(components)
+                .Set<object>(DataComponents.ENCHANTABLE, new NacreCraft.Game.World.Items.Enchanting.Enchantable(enchantability))
+                .Build();
+        item.BuiltInRegistryHolder.BindComponents(components);
         if (item is BlockItem blockItem)
         {
             ByBlock[blockItem.PlacedBlock] = item;
             if (blockItem.WallBlock is { } wallBlock) ByBlock[wallBlock] = item;
         }
+    }
+
+    //DefaultEnchantability vanilla enchantability for tool, armor and special enchantable items, null when not enchantable
+    private static int? DefaultEnchantability(string name)
+    {
+        if (name is "book" or "bow" or "crossbow" or "trident" or "fishing_rod" or "shield" or "shears"
+            or "flint_and_steel" or "brush" or "carrot_on_a_stick" or "warped_fungus_on_a_stick" or "elytra"
+            or "compass" or "recovery_compass") return 1;
+        if (name == "mace") return 15;
+        if (name == "turtle_helmet") return 9;
+        if (name == "wolf_armor") return 10;
+        var armor = name.EndsWith("_helmet", StringComparison.Ordinal)
+                    || name.EndsWith("_chestplate", StringComparison.Ordinal)
+                    || name.EndsWith("_leggings", StringComparison.Ordinal)
+                    || name.EndsWith("_boots", StringComparison.Ordinal)
+                    || name.EndsWith("_body_armor", StringComparison.Ordinal);
+        var tool = name.EndsWith("_axe", StringComparison.Ordinal)
+                   || name.EndsWith("_hoe", StringComparison.Ordinal)
+                   || name.EndsWith("_shovel", StringComparison.Ordinal)
+                   || name.EndsWith("_pickaxe", StringComparison.Ordinal)
+                   || name.EndsWith("_sword", StringComparison.Ordinal)
+                   || name.EndsWith("_spear", StringComparison.Ordinal);
+        if (!armor && !tool) return null;
+        if (name.StartsWith("leather_", StringComparison.Ordinal)) return 15;
+        if (name.StartsWith("chainmail_", StringComparison.Ordinal)) return 12;
+        if (name.StartsWith("wooden_", StringComparison.Ordinal)) return 15;
+        if (name.StartsWith("stone_", StringComparison.Ordinal)) return 5;
+        if (name.StartsWith("copper_", StringComparison.Ordinal)) return armor ? 8 : 13;
+        if (name.StartsWith("iron_", StringComparison.Ordinal)) return armor ? 9 : 14;
+        if (name.StartsWith("golden_", StringComparison.Ordinal)) return armor ? 25 : 22;
+        if (name.StartsWith("diamond_", StringComparison.Ordinal)) return 10;
+        if (name.StartsWith("netherite_", StringComparison.Ordinal)) return 15;
+        return null;
     }
 }

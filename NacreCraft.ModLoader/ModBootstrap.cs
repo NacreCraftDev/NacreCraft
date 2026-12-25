@@ -1,4 +1,5 @@
 using System.Runtime.Loader;
+using NacreCraft.Boot;
 using NacreCraft.Logging;
 
 namespace NacreCraft.ModLoader;
@@ -32,14 +33,19 @@ public static class ModBootstrap
         //Embedded dependency resolution must precede assembly; assembly resolves replacement classes, and at that moment the dependencies they reference must be available
         ModLibs.Register(solved.Mods);
 
+        var stage0Preapplied = Stage0Bootstrap.ILRewritePreapplied;
         var kernelNames = CollectKernelAssemblies();
-        var hooks = ModHooks.Build(solved.Mods, kernelNames, environment);
+        //After stage0 the complete modifiable set, including the loader chain and the entry assembly, participates in
+        //the metadata type index so runtime-injection rules can still name those types.
+        if (stage0Preapplied && Stage0Bootstrap.Stage0Targets is { Length: > 0 } stage0Targets)
+            kernelNames = stage0Targets.ToList();
+        var hooks = ModHooks.Build(solved.Mods, kernelNames, environment, stage0Preapplied);
 
         //ReJIT can only be switched on at process start, and that restart belongs to the native layer's own guard: by the
         //time this runs the profiler is either attached or it never will be, so nothing is started from here
         //A runtime rule that cannot be committed is reported as a warning by ApplyRuntimeInjects below
 
-        if (hooks.TargetAssemblies.Count > 0 || hooks.RuntimeTargets.Count > 0)
+        if (!stage0Preapplied && (hooks.TargetAssemblies.Count > 0 || hooks.RuntimeTargets.Count > 0))
         {
             //Mod assemblies also pass through the rewriter; mod-into-mod injection happens at the moment they are loaded
             ModAssemblies.Rewriter = hooks.Rewrite;
@@ -48,6 +54,11 @@ public static class ModBootstrap
             hooks.PreloadReplacers();
             PreloadTargets(hooks, kernelNames);
             //Runtime injection requires the target to be in the process, so it runs after kernel preloading
+            hooks.ApplyRuntimeInjects();
+        }
+        else if (stage0Preapplied && hooks.RuntimeTargets.Count > 0)
+        {
+            //Load-time rules and mixins already landed in the stage0 images; only the ReJIT batch remains.
             hooks.ApplyRuntimeInjects();
         }
 
@@ -71,7 +82,15 @@ public static class ModBootstrap
             Log.Warning(line);
         }
 
-        if (hooks.TargetAssemblies.Count == 0 && hooks.RuntimeTargets.Count == 0)
+        if (stage0Preapplied)
+        {
+            var runtime = hooks.RuntimeTargets.Count > 0
+                ? $" runtime {string.Join(",", hooks.RuntimeTargets)}"
+                : string.Empty;
+            Log.Info($"Mod scan finished: {scanned.Count} found, {solved.EnvSkipped.Count} environment skipped, " +
+                     $"{solved.SolverSkipped.Count} dependency skipped, staging rules already applied by stage0{runtime}");
+        }
+        else if (hooks.TargetAssemblies.Count == 0 && hooks.RuntimeTargets.Count == 0)
         {
             Log.Info($"Mod scan finished: {scanned.Count} found, {solved.EnvSkipped.Count} environment skipped, " +
                      $"{solved.SolverSkipped.Count} dependency skipped, no injection rules");
@@ -166,20 +185,46 @@ public static class ModBootstrap
         return Array.IndexOf(args, "--debug") >= 0;
     }
 
-    //CollectKernelAssemblies: the injectable kernel assembly names
-    //Every sub-library is moved into the kernel subdirectory after build, so the directory listing is the whole set
-    //The main library, the boot layer and the loading chain are excluded; regular mods may not rewrite the kernel body or the loading flow
+    //CollectKernelAssemblies: the injectable assembly names
+    //Kernel sub-libraries plus managed libraries that are not the immutable boot layer (Boot and Logging): the main
+    //aggregate, Hook, ModLoader, the modern start assemblies and any combined Loader when present. Stage0 handles the
+    //ones already loaded at entry time; this list is also the metadata type index for runtime-injection rules.
     public static List<string> CollectKernelAssemblies()
     {
         var names = new List<string>();
-        foreach (var name in EmbeddedAssemblyLoader.ListKernelAssemblies())
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(string name)
         {
-            //The boot layer and the loading chain itself are not kernel subject matter, so no rule may target them
-            if (name is "NacreCraft" or "NacreCraft.Loader" or "NacreCraft.ModLoader"
-                or "NacreCraft.Boot" or "NacreCraft.Logging" or "NacreCraft.Hook")
-                continue;
-            names.Add(name);
+            //The boot layer is the host itself and stays immutable
+            if (name is "NacreCraft.Boot" or "NacreCraft.Logging")
+                return;
+            if (seen.Add(name))
+                names.Add(name);
         }
+
+        foreach (var name in EmbeddedAssemblyLoader.ListKernelAssemblies())
+            Add(name);
+
+        foreach (var directory in new[]
+                 {
+                     Path.Combine(AppPaths.BaseDirectory, EmbeddedAssemblyLoader.LibsDirectoryName),
+                     AppPaths.BaseDirectory,
+                 })
+        {
+            if (!Directory.Exists(directory))
+                continue;
+            foreach (var path in Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly))
+            {
+                var name = Path.GetFileNameWithoutExtension(path);
+                if (name.StartsWith("NacreCraft", StringComparison.Ordinal))
+                    Add(name);
+            }
+        }
+
+        var entry = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
+        if (!string.IsNullOrEmpty(entry))
+            Add(entry);
         return names;
     }
 
@@ -190,12 +235,13 @@ public static class ModBootstrap
     private static void PreloadTargets(ModHooks hooks, List<string> kernelNames)
     {
         var kernel = new HashSet<string>(kernelNames, StringComparer.Ordinal);
+        var loadContext = AssemblyLoadContext.GetLoadContext(typeof(ModBootstrap).Assembly) ?? AssemblyLoadContext.Default;
         foreach (var name in hooks.TargetAssemblies)
         {
             if (!kernel.Contains(name))
                 continue;
 
-            if (AssemblyLoadContext.Default.Assemblies.Any(a => a.GetName().Name == name))
+            if (loadContext.Assemblies.Any(a => a.GetName().Name == name))
             {
                 Log.Warning($"Assembly {name} was already loaded early, its injection rules are too late");
                 continue;
@@ -209,7 +255,7 @@ public static class ModBootstrap
             }
 
             bytes = hooks.Rewrite(name, bytes);
-            AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(bytes));
+            loadContext.LoadFromStream(new MemoryStream(bytes));
             Log.Info($"Rewrote and preloaded assembly {name}");
         }
     }

@@ -1,3 +1,4 @@
+using NacreCraft.Boot;
 using NacreCraft.Config;
 using NacreCraft;
 using NacreCraft.Game;
@@ -19,6 +20,16 @@ public static class Program
     public static int Main(string[] args)
     {
         EmbeddedAssemblyLoader.Initialize();
+        if (Array.IndexOf(args, "--debug") >= 0)
+        {
+            Log.SetConsoleLevel(LogLevel.Debug);
+            Log.SetFileLevel(LogLevel.Debug);
+            Log.SetVerbose(true);
+        }
+        var mode = DetectMode(args);
+        var entryName = typeof(Program).Assembly.GetName().Name ?? "NacreCraft.Loader";
+        if (Stage0Bootstrap.TryRun(entryName, mode == LaunchMode.Server ? "server" : "client", args, out var stage0Exit))
+            return stage0Exit;
         return Launch(args);
     }
 

@@ -19,8 +19,8 @@ NacreCraft mods run in the same process, under the same runtime, with the same t
 | Recipes | `NcRecipes`: lookup and crafting result | Server side, after recipes load |
 | Registries | `NcRegistries`: typed registry views and lookups | Any time after bootstrap |
 | Reflection | `NcAccess.Field/Property/Method/FindType` | Any time |
-| Injection | Hook rules and annotations, `ILRewrite` or `RuntimeInject` | Before target load or through ReJIT |
-| Mixins | Member moving into an existing type | Before target load |
+| Injection | Hook rules and annotations, `ILRewrite` or `RuntimeInject`, including Hook/ModLoader/start/main/kernel targets | Before target load (stage0 for loader chain/start/main) or through ReJIT |
+| Mixins | Member moving into an existing type, including loader/start/main/kernel targets except Boot/Logging | Before target load (stage0 for loader chain/start/main) |
 
 ## Content registration
 
@@ -87,6 +87,8 @@ Most of these require a live server. `NcServer.IsAvailable` is the guard; `Requi
 
 ## Injection and mixins
 
+Ordinary `ncmod.json` hooks and mixins can target every managed NacreCraft assembly except the immutable host layer `NacreCraft.Boot` and `NacreCraft.Logging`. That includes `NacreCraft.Hook`, `NacreCraft.ModLoader`, `NacreCraft.ServerStart` / `ClientStart` / `Loader`, the `NacreCraft` main aggregate, `Config` and every kernel/gameplay assembly. No special mod format is required.
+
 A hook rule can change:
 
 - a whole method body,
@@ -100,19 +102,19 @@ A hook rule can change:
 - a function pointer,
 - or add a probe/mark around a method.
 
-A mixin rule can move fields, properties, events and methods into an existing type and add interfaces. The full vocabulary is in [Injection engine](./mod-injection.md).
+A mixin rule can move fields, properties, events and methods into an existing type and add interfaces. The full vocabulary is in [Injection engine](./mod-injection.md). Loader-chain, start and main targets are rewritten by the stage0 pass before the entry executes; kernel targets are rewritten before their first load, and boot-layer assemblies remain off limits. See [Mod loading flow](./mod-loading.md#stage0-the-pre-entry-pass).
 
 ## Hard limits
 
 | Limit | Detail |
 | --- | --- |
-| No unload | The mod set is fixed after bootstrap. There is no reload, unload or hot swap. |
-| Kernel body is closed | `NacreCraft.dll`, `Boot`, `Logging`, `Hook`, `ModLoader` and `Loader` cannot be injection targets. |
+| No unload | The mod set is fixed after bootstrap. There is no reload, unload or hot swap. (Stage0 unloads its temporary collector context, not mods.) |
+| Boot layer is immutable | `NacreCraft.Boot` and `NacreCraft.Logging` are host infrastructure and cannot be injection targets. Hook, ModLoader, start/loader entries, the main aggregate and kernel assemblies are targetable. |
 | Side separation | A server-only target does not exist on the client. Rules must declare their `environment`. |
 | No new packet ids from the API | The API adds custom payload channels, not new vanilla packet types; a channel degrades gracefully when one side lacks the mod. A mod that changes the protocol itself (through injection) must be installed on both ends in the same version: the packet id space is shared with the vanilla 26.2 registry, a mismatched mod set desyncs dispatch on the side that is missing it, and a modified server no longer accepts an unmodded vanilla client. |
 | Content types | The registration window adds blocks and items. Other registry types are not opened to mods. |
-| One assembly load | A mod assembly cannot be loaded twice under the same name; the first copy wins. |
-| Frozen assembly set | An assembly already loaded before preload cannot be rewritten. |
+| One assembly load | A mod assembly cannot be loaded twice under the same name; stage0 preloads each solved mod once into the private loader context and the normal manager reuses it. |
+| Frozen assembly set | An assembly loaded before the stage0/preload window cannot be rewritten. Boot and Logging are always already loaded; stage0 covers the loader chain, entry, main and targeted assemblies. |
 | Runtime injection needs the profiler | `RuntimeInject` is skipped when the native layer is not attached. |
 | No sandbox | A mod can call any managed API, open files, start threads and terminate the process. Only load mods you trust. |
 
@@ -120,13 +122,15 @@ A mixin rule can move fields, properties, events and methods into an existing ty
 
 | Moment | What is safe |
 | --- | --- |
-| `preLaunch` | Loader facades, metadata, static state. No kernel types, no world, no server. |
+| `preLaunch` | Loader facades, metadata, static state; load-time rewrites are already applied by stage0/ModBootstrap, so touching a target type does not miss its rule. No world, no server. |
 | `main` | The same, plus event subscription and content registration. The kernel has not started. |
 | `client` / `server` | Live side objects through the wrappers. The world and players exist. |
 | Event callback | Whatever the event documents; check `IsAvailable` for optional objects. |
 | `Exit` | Recognized by the loader's shutdown helper, but not currently invoked by the server or client. |
 
 A cold launch can run `preLaunch` and `main` twice because the process restarts to attach the native layer. Initialization that writes files, opens sockets or registers external state must be idempotent.
+
+Forced debug note: a mod can rewrite `ServerStart`/`ClientStart`/`Loader` or `Config.DebugMode` through stage0 so debug is forced before `BootMods` and the rewritten `ModBootstrap.Run`. A `preLaunch`/`main` entrypoint runs after `BootMods` has chosen the early bootstrap log levels; setting `DebugMode.IsEnabled` there takes effect for `NacreCraftKernel.Initialize` and later work, not for loader lines already logged.
 
 ## Stability tiers
 

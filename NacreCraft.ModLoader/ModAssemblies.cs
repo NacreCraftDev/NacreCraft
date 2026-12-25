@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 namespace NacreCraft.ModLoader;
 
 //ModAssemblies: mod assembly loading
-//Handled uniformly: reuse if already in Default, since loading a second copy under the same name breaks type equality
+//Handled uniformly: reuse if already loaded in the loader's AssemblyLoadContext, since a second copy under the same name breaks type equality
 internal static class ModAssemblies
 {
     //Rewriter: the pre-load rewriter, set after bootstrap assembles the rules, loads as-is if not set
@@ -14,11 +14,13 @@ internal static class ModAssemblies
     //_loading: assembly names currently loading, used to block infinite recursion from cyclic rules
     private static readonly HashSet<string> _loading = new(StringComparer.Ordinal);
 
-    //Load: loads by assembly name and path, reusing the copy already in Default when present
+    //Load: loads by assembly name and path, reusing the copy already in the loader context when present
     //Runs the rewriter before loading; mods matched by injection rules are swapped for the rewritten version here
     public static Assembly Load(string assemblyName, string assemblyPath)
     {
-        var existing = AssemblyLoadContext.Default.Assemblies
+        //The stage0 bootstrap runs the loader in a private context; normal launches run it in Default.
+        var context = AssemblyLoadContext.GetLoadContext(typeof(ModAssemblies).Assembly) ?? AssemblyLoadContext.Default;
+        var existing = context.Assemblies
             .FirstOrDefault(a => a.GetName().Name == assemblyName);
         if (existing is not null)
             return existing;
@@ -35,7 +37,7 @@ internal static class ModAssemblies
             var bytes = File.ReadAllBytes(assemblyPath);
             if (Rewriter is not null)
                 bytes = Rewriter(assemblyName, bytes);
-            return AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(bytes));
+            return context.LoadFromStream(new MemoryStream(bytes));
         }
         finally
         {

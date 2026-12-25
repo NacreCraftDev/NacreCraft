@@ -62,6 +62,7 @@ public static class Stats
     public static readonly Identifier TriggerTrappedChest = CustomStat("trigger_trapped_chest");
     public static readonly Identifier InteractWithBrewingStand = CustomStat("interact_with_brewingstand");
     public static readonly Identifier BellRing = CustomStat("bell_ring");
+    public static readonly Identifier EnchantItem = CustomStat("enchant_item");
 
     public static void Bootstrap() => _ = BlockMined;
 

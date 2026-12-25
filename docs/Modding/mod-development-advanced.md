@@ -75,9 +75,11 @@ Solver behavior, in order:
 
 Because the solver starts from assembly references as well, a mod that references another mod's assembly loads after it even without a `depends` entry. Declare `depends` anyway when the relationship is a real requirement: the assembly edge orders a pair, it does not state a version. Two mods that reference each other form a cycle, and a cycle skips its members.
 
-## Injecting into kernel code
+## Injecting into kernel and loader code
 
-Injection replaces a call site or a method body in the kernel with a method of the mod. It is the most powerful route and the most fragile one, because the rule names kernel members directly. Prefer an event whenever ModApi offers one.
+Injection replaces a call site or a method body in an existing assembly with a method of the mod. It is the most powerful route and the most fragile one, because the rule names kernel or loader members directly. Prefer an event whenever ModApi offers one.
+
+Ordinary rules can target every managed NacreCraft assembly except the immutable host layer `NacreCraft.Boot` and `NacreCraft.Logging`. That includes the kernel and gameplay assemblies, `Config`, the `NacreCraft` aggregate, `Hook`, `ModLoader`, and the `ServerStart` / `ClientStart` / `Loader` entry assemblies. Loader-chain, start and main rules are applied by the pre-entry stage0 pass; kernel rules are applied before the target's first load. The manifest syntax is identical in both cases.
 
 A rule can live in the manifest:
 
@@ -117,9 +119,9 @@ public static class Hooks
 
 | Field | Meaning |
 | --- | --- |
-| `target`, `method` | The kernel type and method the rule attaches to |
+| `target`, `method` | The type and method the rule attaches to; a kernel, loader, start, main or mod type |
 | `type` | The injection form, such as `CallSite`, `MethodBody`, `NewObj`, `LocalRead`, `LocalWrite`, `Constant` or `CallArg` |
-| `patchMode` | `ILRewrite` before the target loads, or `RuntimeInject` through ReJIT on already loaded code |
+| `patchMode` | `ILRewrite` before the target loads (stage0 for loader/start/main), or `RuntimeInject` through ReJIT on already loaded code |
 | `replaceType`, `replaceMethod` | The mod method that runs instead |
 | `environment` | `both`, `client` or `server`; a server rule does not run on the client |
 | `placement` | `Replace`, or `Before` / `After` to keep the original call and insert around it |
@@ -131,7 +133,7 @@ public static class Hooks
 The replacement method has two hard constraints:
 
 1. Its signature may use only BCL types. Reference parameters and the return value are declared as `object`; value types keep their real type because the stack layout has to match the call site.
-2. The kernel no longer runs its own code at that call site when `placement` is `Replace`. Put the original logic back yourself, as the example does.
+2. The target no longer runs its own code at that call site when `placement` is `Replace`. Put the original logic back yourself, as the example does.
 
 A rule can also be added from the command line, which writes the manifest:
 

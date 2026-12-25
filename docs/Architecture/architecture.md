@@ -51,48 +51,62 @@ NacreCraft.Boot       ──► Logging
 
 ## Kernel directory and on-demand loading
 
-The start projects do not ship the whole kernel next to the executable. `NacreCraft.KernelDeploy.targets` runs after build and after publish and moves every `NacreCraft.*.dll` into a `kernel/` subdirectory, except the boot chain that must be resolvable by the normal host:
+The start projects do not ship every kernel assembly in the output root. `NacreCraft.KernelDeploy.targets` runs after build and after publish and sorts the managed output into three places:
 
-| Kept in the output root | Reason |
-| --- | --- |
-| `NacreCraft.ServerStart.dll` / `NacreCraft.ClientStart.dll` | the process entry assembly |
-| `NacreCraft.dll` | the kernel aggregate whose types the start project references |
-| `NacreCraft.Boot.dll` | assembly resolution, paths and the early crash guard |
-| `NacreCraft.Logging.dll` | the log sink, used before the kernel starts |
-| `NacreCraft.ModLoader.dll` | mod scanning and bootstrap, called from the entry point |
-| `NacreCraft.Hook.dll` | the rewriter used by the loader before kernel resolution |
+| Location | Contents | Reason |
+| --- | --- | --- |
+| Output root | `NacreCraft.ServerStart.dll` / `NacreCraft.ClientStart.dll`, apphost, runtimeconfig and `deps.json` | Process entry and host metadata |
+| `libs/` | `NacreCraft.Boot`, `NacreCraft.Logging`, `NacreCraft.Hook`, `NacreCraft.ModLoader`, the `NacreCraft` aggregate and third-party managed dependencies | Assemblies named by `deps.json` or needed by the loader chain |
+| `kernel/` | `NacreCraft.Game`, `NacreCraft.Server`, `NacreCraft.Client`, `NacreCraft.Util`, `NacreCraft.Network`, `NacreCraft.Registry`, `NacreCraft.Storage`, `NacreCraft.Resources`, `NacreCraft.Commands`, `NacreCraft.DataFixer`, `NacreCraft.Nbt`, `NacreCraft.Codec`, `NacreCraft.Config`, `NacreCraft.Primitives` | Kernel sub-libraries removed from `deps.json` and resolved on demand |
 
-Everything else — `NacreCraft.Game`, `NacreCraft.Server`, `NacreCraft.Client`, `NacreCraft.Util`, `NacreCraft.Network`, `NacreCraft.Registry`, `NacreCraft.Storage`, `NacreCraft.Resources`, `NacreCraft.Commands`, `NacreCraft.DataFixer`, `NacreCraft.Nbt`, `NacreCraft.Codec`, `NacreCraft.Config`, `NacreCraft.Primitives` — moves to `kernel/`.
+`NacreCraft.Boot.EmbeddedAssemblyLoader` registers `AssemblyLoadContext.Default.Resolving` at the first line of the entry point. When normal resolution fails, it reads `kernel/<assembly>.dll`, `libs/<assembly>.dll`, then `<assembly>.dll` in the output root as a test-layout fallback, and loads the bytes with `LoadFromStream`. When a fallback rewriter is installed, it runs before the load.
 
-The same targets rewrite `<start>.deps.json` and remove the moved assemblies from it. The host therefore cannot resolve them by path; it falls back to the resolution callback.
+`deps.json` resolves the `libs/` assemblies normally on the default loader path; an assembly there is therefore already loaded by the time a loader-level rule could run. Stage0 solves that by reading the `libs/` bytes itself and loading the rewritten images into a private context, as described below.
 
-`NacreCraft.Boot.EmbeddedAssemblyLoader` registers `AssemblyLoadContext.Default.Resolving` at the first line of the entry point. When resolution fails, it reads `kernel/<assembly>.dll`, then `<assembly>.dll` in the output root as a fallback for test layouts, and loads the bytes with `LoadFromStream`. If a rewriter is installed, it runs before the load. The main library itself resolves normally and never passes through this callback, so a mod cannot rewrite `NacreCraft.dll`.
+This indirection is the injection window for kernel sub-libraries. A sub-library is rewritten the moment it is first resolved, before the JIT compiles any method in it. Stage0 widens that window to the loader chain, entry assemblies and main aggregate. See [Mod loading flow](../Modding/mod-loading.md) and [Injection engine](../Modding/mod-injection.md).
 
-This indirection is the injection window. A kernel sub-library is rewritten the moment it is first resolved, before the JIT compiles any method in it; loading every sub-library at startup would close that window for the rest of the mod set. See [Mod loading](../Modding/mod-development-code.md) and [Injection and lifecycle](../Modding/modapi-injection.md).
+## Stage0: rewriting the loader chain and entry point
+
+`NacreCraft.ServerStart`, `NacreCraft.ClientStart` and `NacreCraft.Loader` all call `Stage0Bootstrap.TryRun` from their `Main` before `PrepareArgs`, `BootMods` or any kernel type is resolved. `Stage0Bootstrap` lives in the immutable `NacreCraft.Boot` layer and uses reflection for the old loader types, so `Boot` has no compile-time reference to `Hook` or `ModLoader`.
+
+When mods contribute at least one `ILRewrite` rule, stage0 runs these steps:
+
+1. Load the on-disk `NacreCraft.Hook` and `NacreCraft.ModLoader` into a collectible `AssemblyLoadContext`.
+2. Scan and solve the same normal `mods/` directory, then build the rule table against every modifiable managed assembly: the kernel sub-libraries, `NacreCraft`, `Hook`, `ModLoader`, the current entry assembly and the mods themselves. `NacreCraft.Boot` and `NacreCraft.Logging` are the only NacreCraft assemblies excluded.
+3. Rewrite every targeted assembly and the entry assembly with `HookEngine`, plus each solved mod assembly when another mod targets it. Rules that target `RuntimeInject` are left for the second pass.
+4. Unload the old loader context and run the rewritten entry assembly inside a private `Stage0EntryLoadContext`. `Boot` and `Logging` stay in `AssemblyLoadContext.Default`; all rewritten NacreCraft and mod images are loaded into the private context, which reads unmodified kernel assemblies from the normal deploy locations as needed.
+5. The rewritten entry `Main` calls `Stage0Bootstrap.TryRun` again, sees the reentry flag and continues normally. The rewritten `ModLoader` sees the pre-applied marker, skips `ILRewrite` rules and handles only `RuntimeInject`, mod preparation and mod phases.
+
+Mods without load-time rules do not trigger stage0; the entry continues on the ordinary single-phase path. If stage0 cannot build a plan it logs a warning and the same fallback path runs. Boot and Logging are host infrastructure and are never injection targets.
 
 ## Entry points
 
-The process entry assemblies stay deliberately thin:
+The managed entry assemblies stay deliberately thin, with the stage0 bridge before the bootstrap call:
 
 ```text
 NacreCraft.ServerStart.Program.Main
-  → EarlyCrashGuard.Install
+  → Log.SetLogDirectory / EarlyCrashGuard.Install
   → EmbeddedAssemblyLoader.Initialize
+  → open debug sink from --debug (without loading Config)
+  → Stage0Bootstrap.TryRun(ServerStart, server)
+      → if a load-time rule exists: run rewritten entry in Stage0EntryLoadContext
   → merge Server.Args
   → ModBootstrap.Run(Server)
   → ServerMain.Run
 
 NacreCraft.ClientStart.Program.Main
-  → EarlyCrashGuard.Install
+  → Log.SetLogDirectory / EarlyCrashGuard.Install
   → EmbeddedAssemblyLoader.Initialize
+  → open debug sink from --debug (without loading Config)
+  → Stage0Bootstrap.TryRun(ClientStart, client)
   → merge Client.Args
   → ModBootstrap.Run(Client)
   → ClientMain.Run
 ```
 
-`PrepareArgs`, `BootMods` and `Launch` are marked `MethodImplOptions.NoInlining`. The JIT resolves every type named in a method body when it compiles that method, so putting the kernel calls in separate non-inlined layers keeps `ServerMain` and `ClientMain` (and their kernel references) unresolved until mod bootstrap has installed the rewriter.
+`PrepareArgs`, `BootMods` and `Launch` are marked `MethodImplOptions.NoInlining`. The JIT resolves every type named in a method body when it compiles that method, so putting the kernel calls in separate non-inlined layers keeps `ServerMain` and `ClientMain` (and their kernel references) unresolved until mod bootstrap has installed the rewriter. `Config` is not touched before stage0, which is why the early `--debug` sink setup uses only `Log` and not `DebugMode`.
 
-`NacreCraft.Loader` is a separate combined host used for development. It takes `--server` or `--client` (default client), runs `ModBootstrap`, and dispatches to the matching main. The release archives use the dedicated `ServerStart` and `ClientStart` entries.
+`NacreCraft.Loader` is the combined development host. It takes `--server` or `--client` (default client), runs the same stage0 pass, then `ModBootstrap`, and dispatches to the matching main. The release archives use the dedicated `ServerStart` and `ClientStart` entries.
 
 ## Build and deployment shape
 

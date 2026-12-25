@@ -131,7 +131,7 @@ A hook rule names an anchor in an existing assembly and a replacement method.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `target` | string | required | Full type name of the anchor. |
+| `target` | string | required | Full type name of the anchor; may be in a kernel assembly, `NacreCraft`, `Hook`, `ModLoader`, the start/loader entry or another mod. |
 | `method` | string | required | Method name. Constructors use `.ctor`. |
 | `type` | string | `CallSite` | `CallSite`, `MethodBody`, `NewObj`, `FieldRead`, `FieldWrite`, `TypeCheck`, `Box`, `FunctionPointer`, `Probe`, `Mark`, `LocalRead`, `LocalWrite`, `Constant` or `CallArg`. |
 | `patchMode` | string | `ILRewrite` | `ILRewrite` before first load, or `RuntimeInject` through the native ReJIT path. |
@@ -150,6 +150,8 @@ A hook rule names an anchor in an existing assembly and a replacement method.
 | `environment` | string | `both` | `both`, `client` or `server`. |
 
 `replaceType` and `replaceMethod` must describe a public static method. Reference-type host parameters are declared as `object`; value types keep their real type. Return and parameter count depend on the hook type and placement; see [Injection engine](./mod-injection.md).
+
+Ordinary mods use the same manifest field set for every managed NacreCraft assembly except the immutable host layer `NacreCraft.Boot` and `NacreCraft.Logging`. Rules targeting `Hook`, `ModLoader`, `ServerStart`/`ClientStart`/`Loader`, `NacreCraft` or `Config` are applied by stage0 before the entry runs; rules targeting kernel/gameplay assemblies are applied before first load. No special manifest marker or mod class is needed.
 
 The same rule can be written as an annotation on the replacement method. Annotation rules are processed before manifest rules; when both declare the same target, method and hook type, the annotation wins.
 
