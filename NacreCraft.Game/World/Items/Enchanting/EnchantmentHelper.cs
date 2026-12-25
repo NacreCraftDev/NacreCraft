@@ -2,6 +2,8 @@ using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Registry;
+using NacreCraft.Util;
+using NacreCraft.Util.Random;
 
 namespace NacreCraft.Game.World.Items.Enchanting;
 
@@ -97,4 +99,108 @@ public static class EnchantmentHelper
     public static bool HasAnyEnchantments(ItemStack stack)
         => GetEnchantments(stack, DataComponents.ENCHANTMENTS) is { IsEmpty: false }
            || GetEnchantments(stack, DataComponents.STORED_ENCHANTMENTS) is { IsEmpty: false };
+
+    //GetEnchantmentCost the level cost of one enchanting table slot, maps to vanilla getEnchantmentCost
+    public static int GetEnchantmentCost(RandomSource random, int slot, int bookcases, ItemStack itemStack)
+    {
+        if (itemStack.Get<object>(DataComponents.ENCHANTABLE) is not Enchantable) return 0;
+        if (bookcases > 15) bookcases = 15;
+        var selected = random.NextInt(8) + 1 + (bookcases >> 1) + random.NextInt(bookcases + 1);
+        if (slot == 0) return Math.Max(selected / 3, 1);
+        if (slot == 1) return selected * 2 / 3 + 1;
+        return Math.Max(selected, bookcases * 2);
+    }
+
+    //Enchant upgrades the enchantment on the stack, maps to vanilla ItemStack.enchant
+    public static void Enchant(ItemStack stack, Holder<NacreCraft.Registry.Enchantment> enchantment, int level)
+    {
+        if (stack.IsEmpty()) return;
+        var componentType = GetComponentType(stack);
+        var current = stack.Get(componentType) as ItemEnchantments ?? ItemEnchantments.Empty;
+        var mutable = new ItemEnchantments.Mutable(current);
+        mutable.Upgrade(enchantment, level);
+        stack.Set(componentType, mutable.ToImmutable());
+    }
+
+    //CreateBook builds an enchanted book carrying one enchantment, maps to vanilla createBook
+    public static ItemStack CreateBook(EnchantmentInstance enchantment)
+    {
+        var bookItem = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("enchanted_book"));
+        if (bookItem is null) return ItemStack.Empty;
+        var stack = new ItemStack(bookItem.BuiltInRegistryHolder, 1, DataComponentPatch.Empty);
+        Enchant(stack, enchantment.Enchantment, enchantment.Level);
+        return stack;
+    }
+
+    //EnchantItem applies random enchantments to a stack, maps to vanilla enchantItem
+    public static ItemStack EnchantItem(RandomSource random, ItemStack itemStack, int enchantmentCost,
+        IEnumerable<Holder<NacreCraft.Registry.Enchantment>> source)
+    {
+        var enchantments = SelectEnchantment(random, itemStack, enchantmentCost, source);
+        var result = itemStack;
+        if (result.GetItem().Id.Path == "book")
+        {
+            var bookItem = BuiltInRegistries.ITEM.GetValue(Identifier.WithDefaultNamespace("enchanted_book"));
+            if (bookItem is not null) result = result.TransmuteCopy(bookItem, result.GetCount());
+        }
+        foreach (var enchantment in enchantments) Enchant(result, enchantment.Enchantment, enchantment.Level);
+        return result;
+    }
+
+    //SelectEnchantment rolls the compatible enchantment list for one cost, maps to vanilla selectEnchantment
+    public static List<EnchantmentInstance> SelectEnchantment(RandomSource random, ItemStack itemStack,
+        int enchantmentCost, IEnumerable<Holder<NacreCraft.Registry.Enchantment>> source)
+    {
+        var results = new List<EnchantmentInstance>();
+        if (itemStack.Get<object>(DataComponents.ENCHANTABLE) is not Enchantable enchantable) return results;
+        enchantmentCost += 1 + random.NextInt(enchantable.Value / 4 + 1) + random.NextInt(enchantable.Value / 4 + 1);
+        var randomSpan = (random.NextFloat() + random.NextFloat() - 1.0f) * 0.15f;
+        var modifiedCost = Mth.Clamp((int)MathF.Round(enchantmentCost + enchantmentCost * randomSpan), 1, int.MaxValue);
+        var available = GetAvailableEnchantmentResults(modifiedCost, itemStack, source);
+        if (available.Count == 0) return results;
+        var first = WeightedRandom.GetRandomItem(random, available, instance => instance.Weight);
+        if (first is not null) results.Add(first);
+        while (random.NextInt(50) <= modifiedCost)
+        {
+            if (results.Count > 0) FilterCompatibleEnchantments(available, results[^1]);
+            if (available.Count == 0) break;
+            var next = WeightedRandom.GetRandomItem(random, available, instance => instance.Weight);
+            if (next is not null) results.Add(next);
+            modifiedCost /= 2;
+        }
+        return results;
+    }
+
+    //FilterCompatibleEnchantments removes candidates incompatible with the chosen enchantment, maps to vanilla filterCompatibleEnchantments
+    public static void FilterCompatibleEnchantments(List<EnchantmentInstance> enchantments, EnchantmentInstance target)
+        => enchantments.RemoveAll(candidate => !Enchantment.AreCompatible(target.Enchantment, candidate.Enchantment));
+
+    //IsEnchantmentCompatible whether the target is compatible with all existing enchantments, maps to vanilla isEnchantmentCompatible
+    public static bool IsEnchantmentCompatible(IEnumerable<Holder<NacreCraft.Registry.Enchantment>> enchantments,
+        Holder<NacreCraft.Registry.Enchantment> target)
+    {
+        foreach (var existing in enchantments)
+            if (!Enchantment.AreCompatible(existing, target)) return false;
+        return true;
+    }
+
+    //GetAvailableEnchantmentResults all enchantment levels whose cost range contains the value, maps to vanilla getAvailableEnchantmentResults
+    public static List<EnchantmentInstance> GetAvailableEnchantmentResults(int value, ItemStack itemStack,
+        IEnumerable<Holder<NacreCraft.Registry.Enchantment>> source)
+    {
+        var results = new List<EnchantmentInstance>();
+        var isBook = itemStack.GetItem().Id.Path == "book";
+        foreach (var holder in source)
+        {
+            if (holder.Value is not Enchantment enchantment) continue;
+            if (!enchantment.IsPrimaryItem(itemStack) && !isBook) continue;
+            for (var level = enchantment.GetMaxLevel(); level >= enchantment.GetMinLevel(); level--)
+            {
+                if (value < enchantment.GetMinCost(level) || value > enchantment.GetMaxCost(level)) continue;
+                results.Add(new EnchantmentInstance(holder, level));
+                break;
+            }
+        }
+        return results;
+    }
 }

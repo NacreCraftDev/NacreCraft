@@ -14,6 +14,10 @@ public static class EmbeddedAssemblyLoader
     //Every sub-library is moved there after build, so they stay out of the output root and are resolved on demand.
     public const string KernelDirectoryName = "kernel";
 
+    //LibsDirectoryName managed/library subdirectory name.
+    //The boot chain, hook engine and mod loader live here in deployed layouts; stage0 reads them from disk as well.
+    public const string LibsDirectoryName = "libs";
+
     //Whether already initialized.
     private static int _initialized;
 
@@ -22,7 +26,8 @@ public static class EmbeddedAssemblyLoader
 
     //Set the byte rewriter. Takes the assembly name and original bytes, returns the rewritten bytes.
     //Must be set before the target assembly is first resolved; assemblies are resolved on demand, so being late misses the window.
-    //Only affects embedded resources and the kernel directory handled by this loader; the main library itself goes through normal resolution and does not pass here, so ordinary mods cannot modify the main library.
+    //Stage0 installs all ILRewrite results into Default before the entry point continues, so this fallback remains for
+    //layouts or hosts that still resolve kernel assemblies on demand.
     public static void SetRewriter(Func<string, byte[], byte[]>? rewriter)
     {
         _rewriter = rewriter;
@@ -66,14 +71,22 @@ public static class EmbeddedAssemblyLoader
         return context.LoadFromStream(rewritten);
     }
 
-    //ReadAssemblyBytes fetches original bytes by assembly name: the kernel directory first, the run directory as fallback.
-    //Returns null when not found. Both the preload-rewrite path and the resolution callback go through here, ensuring both paths get the same source.
+    //ReadAssemblyBytes fetches original bytes by assembly name: the kernel directory first, the libs directory next,
+    //and the run directory as fallback.
+    //Returns null when not found. The stage0 rewriter, the preload-rewrite path, the resolution callback and the
+    //metadata type index all go through here, ensuring every driver reads the same source.
     public static byte[]? ReadAssemblyBytes(string assemblyName)
     {
         var kernelPath = Path.Combine(AppPaths.BaseDirectory, KernelDirectoryName, assemblyName + ".dll");
         if (File.Exists(kernelPath))
         {
             return File.ReadAllBytes(kernelPath);
+        }
+
+        var libsPath = Path.Combine(AppPaths.BaseDirectory, LibsDirectoryName, assemblyName + ".dll");
+        if (File.Exists(libsPath))
+        {
+            return File.ReadAllBytes(libsPath);
         }
 
         //Run directory fallback: in output directories that skip the kernel distribution flow, such as tests, the dll still sits in the root

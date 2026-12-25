@@ -37,7 +37,10 @@ public static class ModLibs
         if (Interlocked.Exchange(ref _registered, 1) == 1)
             return;
 
-        AssemblyLoadContext.Default.Resolving += OnResolving;
+        //Stage0 runs the loader in a private context; normal launches run it in Default. Embedded dependencies must
+        //resolve in the same context as the mod assembly that references them.
+        var context = AssemblyLoadContext.GetLoadContext(typeof(ModLibs).Assembly) ?? AssemblyLoadContext.Default;
+        context.Resolving += OnResolving;
         Log.Info($"Embedded mod dependencies registered: {_entries.Count}");
     }
 

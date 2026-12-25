@@ -60,8 +60,8 @@ public class CreakingHeartBlock : BaseEntityBlock
     //DestroySpeed creaking heart hardness 10, maps to vanilla strength(10.0f)
     public override float DestroySpeed => 10.0f;
 
-    //NewBlockEntity NC has no CreakingHeartBlockEntity yet; the creaking protector, particle/ambient sounds and analog signal are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the creaking heart block entity managing the protector, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new CreakingHeartBlockEntity(pos);
 
     //UpdateShape schedules an immediate state check when any neighbour changes, maps to vanilla updateShape
     public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
@@ -166,12 +166,9 @@ public class CreakingHeartBlock : BaseEntityBlock
 
     public override bool HasAnalogOutputSignal => true;
 
-    //GetAnalogOutputSignal signal from the creaking heart protector, maps to vanilla getAnalogOutputSignal
-    //NC has no CreakingHeartBlockEntity yet, so no analog signal is available
+    //GetAnalogOutputSignal signal from the creaking heart protector distance, maps to vanilla getAnalogOutputSignal
     public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
-        => state.GetValue(StateProperty) == CreakingHeartState.uprooted
-            ? 0
-            : 0;
+        => level.GetBlockEntity<CreakingHeartBlockEntity>(pos)?.GetAnalogOutputSignal() ?? 0;
 
     private static Axis ToPropertyAxis(Direction.Axis axis) => axis switch
     {

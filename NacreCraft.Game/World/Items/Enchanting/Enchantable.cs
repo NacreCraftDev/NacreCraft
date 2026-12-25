@@ -1,4 +1,5 @@
 using NacreCraft.Codec;
+using NacreCraft.Network;
 
 namespace NacreCraft.Game.World.Items.Enchanting;
 
@@ -13,4 +14,16 @@ public sealed record Enchantable(int Value)
             ? new Enchantable(value)
             : throw new ArgumentOutOfRangeException(nameof(value),
                 $"Enchantment value must be positive, but was {value}"));
+
+    //StreamCodec network codec for the component, maps to vanilla STREAM_CODEC
+    public static readonly StreamCodec<RegistryFriendlyByteBuf, Enchantable> StreamCodec =
+        new EnchantableStreamCodec();
+}
+
+//EnchantableStreamCodec writes the enchantment value as a VarInt
+internal sealed class EnchantableStreamCodec : StreamCodec<RegistryFriendlyByteBuf, Enchantable>
+{
+    public Enchantable Decode(RegistryFriendlyByteBuf buf) => new(buf.ReadVarInt());
+
+    public void Encode(RegistryFriendlyByteBuf buf, Enchantable value) => buf.WriteVarInt(value.Value);
 }

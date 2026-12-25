@@ -86,6 +86,39 @@ public class Player : LivingEntity
     //XpTotal total accumulated experience points
     public int XpTotal { get; set; }
 
+    //EnchantmentSeed seed used by the enchanting table offers, maps to vanilla Player.enchantmentSeed
+    public int EnchantmentSeed { get; set; }
+
+    //GetEnchantmentSeed current enchanting table seed, maps to vanilla getEnchantmentSeed
+    public int GetEnchantmentSeed() => EnchantmentSeed;
+
+    //SetEnchantmentSeed writes the seed, used by player data load and the enchanting table menu
+    public void SetEnchantmentSeed(int seed) => EnchantmentSeed = seed;
+
+    //OnEnchantmentPerformed consumes levels and rolls a new seed, maps to vanilla onEnchantmentPerformed
+    public void OnEnchantmentPerformed(ItemStack itemStack, int enchantmentCost)
+    {
+        XpLevel -= enchantmentCost;
+        if (XpLevel < 0)
+        {
+            XpLevel = 0;
+            XpP = 0.0f;
+            XpTotal = 0;
+        }
+        EnchantmentSeed = GetRandom().NextInt();
+    }
+
+    //GiveExperienceLevels adds or removes levels with vanilla zero-floor handling, maps to vanilla giveExperienceLevels
+    public void GiveExperienceLevels(int amount)
+    {
+        XpLevel = Math.Max(0, XpLevel + amount);
+        if (XpLevel == 0 && amount < 0)
+        {
+            XpP = 0.0f;
+            XpTotal = 0;
+        }
+    }
+
     //TakeXpDelay ticks before this player may pick up another experience orb, maps to vanilla takeXpDelay
     public int TakeXpDelay { get; set; }
 

@@ -309,16 +309,12 @@ public abstract class BaseSpawner
         {
             SpawnPotentials = WeightedList<SpawnData>.Of(_nextSpawnData ?? new SpawnData());
         }
-        MinSpawnDelay = tag.Contains("MinSpawnDelay") ? tag.GetIntValue("MinSpawnDelay") : DefaultMinSpawnDelay;
-        MaxSpawnDelay = tag.Contains("MaxSpawnDelay") ? tag.GetIntValue("MaxSpawnDelay") : DefaultMaxSpawnDelay;
-        SpawnCount = tag.Contains("SpawnCount") ? tag.GetIntValue("SpawnCount") : DefaultSpawnCount;
-        MaxNearbyEntities = tag.Contains("MaxNearbyEntities")
-            ? tag.GetIntValue("MaxNearbyEntities")
-            : DefaultMaxNearbyEntities;
-        RequiredPlayerRange = tag.Contains("RequiredPlayerRange")
-            ? tag.GetIntValue("RequiredPlayerRange")
-            : DefaultRequiredPlayerRange;
-        SpawnRange = tag.Contains("SpawnRange") ? tag.GetIntValue("SpawnRange") : DefaultSpawnRange;
+        MinSpawnDelay = ReadShortOrInt(tag, "MinSpawnDelay", DefaultMinSpawnDelay);
+        MaxSpawnDelay = ReadShortOrInt(tag, "MaxSpawnDelay", DefaultMaxSpawnDelay);
+        SpawnCount = ReadShortOrInt(tag, "SpawnCount", DefaultSpawnCount);
+        MaxNearbyEntities = ReadShortOrInt(tag, "MaxNearbyEntities", DefaultMaxNearbyEntities);
+        RequiredPlayerRange = ReadShortOrInt(tag, "RequiredPlayerRange", DefaultRequiredPlayerRange);
+        SpawnRange = ReadShortOrInt(tag, "SpawnRange", DefaultSpawnRange);
         _displayEntity = null;
     }
 
@@ -366,6 +362,9 @@ public abstract class BaseSpawner
         SetNextSpawnData(level, pos, option.IsPresent ? option.GetOrThrow() : new SpawnData());
         return _nextSpawnData!;
     }
+
+    private static int ReadShortOrInt(CompoundTag tag, string key, int defaultValue)
+        => tag.GetShort(key)?.Value ?? tag.GetInt(key)?.Value ?? defaultValue;
 
     private static bool IsSpawnerBlockEnabled(ServerLevel level)
     {

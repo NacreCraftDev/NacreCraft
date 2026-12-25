@@ -7,7 +7,7 @@ The public repository contains the managed projects listed below: what each owns
 | Layer | Assembly | Owns | References |
 | --- | --- | --- | --- |
 | 0 | `NacreCraft.Logging` | Log levels, the console and file sinks, the per-thread log buffers, history for the GUI, log rotation and `.tar.zst` archiving. Usable before anything else starts. | BCL and `ZstdSharp.Port` |
-| 1 | `NacreCraft.Boot` | `AppPaths`, `EarlyCrashGuard`, `EmbeddedAssemblyLoader`, `NativeRelaunch`. The layer that must work before any kernel sub-library resolves. | Logging |
+| 1 | `NacreCraft.Boot` | `AppPaths`, `EarlyCrashGuard`, `EmbeddedAssemblyLoader`, `NativeRelaunch` and `Stage0Bootstrap`. The layer that must work before any kernel sub-library resolves; stage0 uses reflection into the old Hook/ModLoader so Boot keeps no compile-time modding dependency. | Logging |
 | 9 | `NacreCraft` | The kernel aggregate: `NacreCraftKernel.Initialize`, the module initializer, launch argument parsing, language loading, `SharedConstants` access, the built-in registry bootstrap and freeze, `ServerSettings`/`GameConfig` models, and the command-line argument file. | Boot, Registry, Storage, Resources, Network, Commands |
 
 The start projects reference `NacreCraft`, the side assembly and (when the mod loader is enabled) `ModLoader`. They do not reference the lower platform libraries directly; those come in through the kernel and gameplay graph.
@@ -45,10 +45,10 @@ The split is by project, not by conditional compilation. There is no `#if CLIENT
 
 | Layer | Assembly | Owns | References |
 | --- | --- | --- | --- |
-| 0 | `NacreCraft.Hook` | The Mono.Cecil-based hook engine: hook rules, anchor matching, mixin member moving, IL rewriting and the client side of the native ReJIT injection. | none (Mono.Cecil package) |
-| 2 | `NacreCraft.ModLoader` | The mod contract: static scanning, `ncmod.json` v2 validation, dependency solving, annotation and manifest rule assembly, load-time rewrites of kernel and mod assemblies, phase invocation and the read-only mod API facades. | Boot, Hook |
-| 12 | `NacreCraft.Loader` | A combined development host that takes `--server` or `--client`, runs the mod bootstrap and dispatches to `ServerMain` or `ClientMain`. | NacreCraft, ModLoader, Client, Server |
-| 12 | `NacreCraft.ServerStart` | The server process entry: early crash guard, kernel loader registration, `Server.Args` merge, mod bootstrap, failure window, then `ServerMain.Run`. Also the project that imports the kernel deploy, runtime overlay and ReadyToRun targets. | NacreCraft, Server, ModLoader |
+| 0 | `NacreCraft.Hook` | The Mono.Cecil-based hook engine: hook rules, anchor matching, mixin member moving, IL rewriting and the client side of the native ReJIT injection. Used both by stage0 to rewrite Hook/ModLoader/start/main/kernel and by the normal loader path. | none (Mono.Cecil package) |
+| 2 | `NacreCraft.ModLoader` | The mod contract: static scanning, `ncmod.json` v2 validation, dependency solving, annotation and manifest rule assembly, stage0-aware pre-applied second pass, load-time rewrites of kernel, loader, start, main and mod assemblies, phase invocation and the read-only mod API facades. | Boot, Hook |
+| 12 | `NacreCraft.Loader` | A combined development host that takes `--server` or `--client`, runs stage0, mod bootstrap and dispatches to `ServerMain` or `ClientMain`. | NacreCraft, ModLoader, Client, Server |
+| 12 | `NacreCraft.ServerStart` | The server process entry: early crash guard, kernel loader registration, early debug sink, stage0 rewrite pass, `Server.Args` merge, mod bootstrap, failure window, then `ServerMain.Run`. Also the project that imports the kernel deploy, runtime overlay and ReadyToRun targets. | NacreCraft, Server, ModLoader |
 | 12 | `NacreCraft.ClientStart` | The client process entry, with the same chain for the client side and `ClientMain.Run`. | NacreCraft, Client, ModLoader |
 
 ## Separate artifacts
@@ -67,4 +67,5 @@ The split is by project, not by conditional compilation. There is no `#if CLIENT
 - `NacreCraft.Network` contains framing and the protocol framework. Packets that describe gameplay belong to `NacreCraft.Game/Network/Protocol/Game`; handshake, status, login and configuration handlers belong to the side that owns them.
 - The kernel never hardcodes block, item or entity data. The game layer fills the registries through `GameBootstrap` before they freeze.
 - A type named `Block` or `Entity` is referenced by its fully qualified name where a namespace segment would otherwise clash.
-- The modding branch (`Hook`, `ModLoader`) may only reference the boot/logging layer (`Boot`, `Logging`, `Hook`). If `ModLoader` referenced a gameplay assembly, the bootstrap would resolve it before the rewriter could be installed.
+- The modding branch (`Hook`, `ModLoader`) may only reference the boot/logging layer (`Boot`, `Logging`, `Hook`). If `ModLoader` referenced a gameplay assembly, the ordinary fallback bootstrap would resolve it before the rewriter could be installed. Stage0 follows the same boundary by loading the old Hook/ModLoader through reflection from `Boot`.
+- `NacreCraft.Boot` and `NacreCraft.Logging` are the immutable host layer. Every other managed NacreCraft assembly, including `Hook`, `ModLoader`, the entry assemblies, the `NacreCraft` aggregate and kernel gameplay assemblies, is a valid injection target through ordinary `ncmod.json` rules.

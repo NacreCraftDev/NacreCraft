@@ -27,6 +27,8 @@ public static class ParticleTypes
     public static SimpleParticleType GlowSquidInk { get; private set; } = null!;
     public static SimpleParticleType Glow { get; private set; } = null!;
     public static SimpleParticleType Smoke { get; private set; } = null!;
+
+    public static SimpleParticleType Enchant { get; private set; } = null!;
     public static SimpleParticleType Explosion { get; private set; } = null!;
     public static SimpleParticleType Cloud { get; private set; } = null!;
     public static SimpleParticleType Flame { get; private set; } = null!;
@@ -86,7 +88,7 @@ public static class ParticleTypes
         SpellType("effect", false);                                       //23
         Simple("elder_guardian", true);                                   //24
         Simple("enchanted_hit", false);                                   //25
-        Simple("enchant", false);                                         //26
+        Enchant = Simple("enchant", false);                               //26
         Simple("end_rod", false);                                         //27
         EntityEffect = ColorType("entity_effect", false);                 //28
         Simple("explosion_emitter", true);                                //29

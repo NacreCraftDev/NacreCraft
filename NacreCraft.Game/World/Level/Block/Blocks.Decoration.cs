@@ -203,15 +203,70 @@ public static partial class Blocks
             => Shape;
     }
 
-    //EnchantingTableBlock enchanting table
-    public sealed class EnchantingTableBlock : NamedBlock
+    //EnchantingTableBlock enchanting table, maps to vanilla net.minecraft.world.level.block.EnchantingTableBlock
+    //Opens the enchantment menu and counts valid bookshelf arrangements around the table
+    public sealed class EnchantingTableBlock : BaseEntityBlock
     {
+        //BookShelfOffsets every offset within two blocks on the horizontal ring, maps to vanilla BOOKSHELF_OFFSETS
+        public static readonly IReadOnlyList<BlockPos> BookShelfOffsets = BuildBookshelfOffsets();
+
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(16.0, 0.0, 12.0);
 
         public EnchantingTableBlock(string name) : base(name) { }
 
+        private static IReadOnlyList<BlockPos> BuildBookshelfOffsets()
+        {
+            var offsets = new List<BlockPos>();
+            for (var x = -2; x <= 2; x++)
+            for (var y = 0; y <= 1; y++)
+            for (var z = -2; z <= 2; z++)
+            {
+                if (System.Math.Abs(x) != 2 && System.Math.Abs(z) != 2) continue;
+                offsets.Add(new BlockPos(x, y, z));
+            }
+            return offsets;
+        }
+
+        //IsValidBookShelf whether the offset has a bookshelf and a transmitter between it and the table, maps to vanilla isValidBookShelf
+        public static bool IsValidBookShelf(ServerLevel level, BlockPos pos, BlockPos offset)
+        {
+            var bookshelf = level.GetBlockState(new BlockPos(pos.X + offset.X, pos.Y + offset.Y, pos.Z + offset.Z));
+            if (bookshelf is not { } provider || provider.Owner.Id.Path != "bookshelf") return false;
+            var middleOffset = new BlockPos(offset.X / 2, offset.Y, offset.Z / 2);
+            var middle = level.GetBlockState(new BlockPos(pos.X + middleOffset.X, pos.Y + middleOffset.Y, pos.Z + middleOffset.Z));
+            return middle is { } transmitter && transmitter.Owner is BlockBehaviour behaviour && !behaviour.HasCollision;
+        }
+
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
+
+        public override bool UseShapeForLightOcclusion => true;
+
+        //NewBlockEntity creates the enchanting table block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new EnchantingTableBlockEntity(pos);
+
+        //UseOn opens the enchantment menu, maps to vanilla useWithoutItem
+        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face)
+        {
+            if (level.GetBlockEntity<EnchantingTableBlockEntity>(pos) is not { } table) return false;
+            player.OpenMenu(table);
+            return true;
+        }
+
+        //AnimateTick emits enchant particles above the table toward valid bookshelves, maps to vanilla animateTick
+        public override void AnimateTick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+        {
+            foreach (var offset in BookShelfOffsets)
+            {
+                if (random.NextInt(16) != 0 || !IsValidBookShelf(level, pos, offset)) continue;
+                var position = new Vec3(pos.X + 0.5, pos.Y + 2.0, pos.Z + 0.5);
+                var velocity = new Vec3(offset.X + random.NextFloat() - 0.5, offset.Y - random.NextFloat() - 1.0,
+                    offset.Z + random.NextFloat() - 0.5);
+                level.SendParticles(ParticleTypes.Enchant.Options, position, velocity, 0.0f, 1);
+            }
+        }
+
+        public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
     }
 
     //BrewingStandBlock brewing stand, maps to vanilla net.minecraft.world.level.block.BrewingStandBlock

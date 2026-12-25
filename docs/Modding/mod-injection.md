@@ -8,10 +8,16 @@ This page describes the engine. The rule syntax is in [Manifest reference](./mod
 
 | Mode | When | Mechanism |
 | --- | --- | --- |
-| `ILRewrite` | Before the target assembly is first loaded | `HookEngine.Rewrite` reads the PE, rewrites IL with Cecil, writes new bytes, and `EmbeddedAssemblyLoader` or `ModAssemblies.Load` loads those bytes. |
+| `ILRewrite` | Before the target assembly is first loaded | `HookEngine.Rewrite` reads the PE, rewrites IL with Cecil, writes new bytes, and the loader installs those bytes. Kernel targets use `EmbeddedAssemblyLoader`/`PreloadTargets`; loader chain, entry, main aggregate and mod targets are rewritten by stage0 before the entry runs. |
 | `RuntimeInject` | After the target is loaded and possibly JIT-compiled | `HookEngine.RewriteInMemory` rewrites the original bytes, `WireWriter` serializes each changed method, and `NativeInjector` calls `ncn_request_rewrite` in the native profiler, which submits the body to the CLR. |
 
 `ILRewrite` is the default. `RuntimeInject` needs the native layer attached at process start; without it the batch is skipped with a warning.
+
+### Stage0 for loader, start and main targets
+
+An ordinary mod's rule does not need a different syntax for `NacreCraft.Hook`, `NacreCraft.ModLoader`, `NacreCraft.ServerStart` / `ClientStart` / `Loader` or the `NacreCraft` aggregate. Stage0 scans the same normal mods and rules, rewrites the loader chain and entry point in a collectible context, unloads the old context, and runs the rewritten entry point in a private `AssemblyLoadContext`. Boot and Logging stay shared in Default. The rewritten loader then skips `ILRewrite` rules because those bytes are already loaded; only `RuntimeInject` and mod phases remain. See [Mod loading flow](./mod-loading.md#stage0-the-pre-entry-pass).
+
+`NacreCraft.Boot` and `NacreCraft.Logging` are host infrastructure and cannot be targets. Every other managed NacreCraft assembly is targetable. A replacement method in a mod assembly is preloaded into the same private context, so a rewritten loader or entry method can resolve it immediately.
 
 ## Rewrite pipeline
 
@@ -130,7 +136,7 @@ ncn_request_rewrite(moduleName, typeName, methodName, body, size)
 
 The native layer asks the CLR to replace the method body. The module is identified by the assembly's simple name, which works for kernel assemblies that were loaded from a byte stream and have no disk path. The original bytes are read from the disk path when the assembly has one, otherwise from the kernel directory.
 
-Runtime injection sees the original assembly bytes, not changes made by `ILRewrite`. If both modes target the same assembly, the runtime body overwrites the load-time changes for methods that both touch; the loader warns about this combination.
+Runtime injection sees the original assembly bytes, not changes made by `ILRewrite`. If both modes target the same assembly, the runtime body overwrites the load-time changes for methods that both touch; the loader warns about this combination. On a stage0 launch, load-time changes have already been installed into the private context before the runtime batch runs; the runtime batch still reads original bytes from disk, so the same overlap rule applies.
 
 ## Outcomes
 
@@ -155,9 +161,10 @@ The loader prints one line per non-landed rule after the rewrite pass. Use `--de
 
 ## Hard limits
 
-- The main library and the boot chain cannot be rewritten: `NacreCraft`, `Boot`, `Logging`, `Hook`, `ModLoader` and `Loader` are excluded from the injectable kernel set.
-- A target assembly that was already loaded cannot be rewritten by `ILRewrite`. The engine warns and the rule does not land.
-- `RuntimeInject` requires the native profiler. Without it the batch is skipped.
+- The boot layer is immutable: `NacreCraft.Boot` and `NacreCraft.Logging` are excluded from the injectable assembly set and stay in `AssemblyLoadContext.Default`.
+- `Hook`, `ModLoader`, the `ServerStart`/`ClientStart`/`Loader` entries, the `NacreCraft` main aggregate, `Config` and all kernel/gameplay assemblies are valid `ILRewrite` targets through ordinary mod rules. Stage0 rewrites the loader chain and entry before they execute; the normal loader handles kernel targets before first load.
+- A fallback-path target assembly that was already loaded before `PreloadTargets` cannot be rewritten; on the stage0 path those assemblies are read from disk and rewritten before the entry runs.
+- `RuntimeInject` requires the native profiler. Without it the batch is skipped. On a stage0 launch it searches the loader's private context first, so a rewritten entry assembly wins over the old host copy.
 - Injection is per method body, not per generic instantiation. A generic method's shared body is rewritten once.
 - The engine does not add new metadata members, fields or types. Mixins move existing members; content registration adds blocks and items through the registry, not through IL.
 - Rewritten IL must be verifiable enough for the JIT. A stack mismatch produces invalid IL and takes the process down on first call; the engine's signature and stack checks exist to catch the common cases before that point.

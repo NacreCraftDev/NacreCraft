@@ -124,6 +124,14 @@ public static class DataComponents
         new ObjectCodec<ItemEnchantments>(ItemEnchantments.Codec),
         new ObjectStreamCodec<ItemEnchantments>(ItemEnchantments.StreamCodec));
 
+    //ENCHANTABLE item enchantability value, maps to vanilla enchantable
+    public static readonly DataComponentType<object> ENCHANTABLE = Register(
+        "enchantable",
+        new ObjectCodec<NacreCraft.Game.World.Items.Enchanting.Enchantable>(
+            NacreCraft.Game.World.Items.Enchanting.Enchantable.Codec),
+        new ObjectStreamCodec<NacreCraft.Game.World.Items.Enchanting.Enchantable>(
+            NacreCraft.Game.World.Items.Enchanting.Enchantable.StreamCodec));
+
     //ADDITIONAL_TRADE_COST transient extra emerald cost applied by trade item modifiers, maps to vanilla additional_trade_cost
     public static readonly DataComponentType<object> ADDITIONAL_TRADE_COST = Register(
         "additional_trade_cost", null, new VarIntObjectCodec());
@@ -448,6 +456,7 @@ public static class DataComponents
         _ = CONTAINER;
         _ = ATTRIBUTE_MODIFIERS;
         _ = ENCHANTMENTS;
+        _ = ENCHANTABLE;
         _ = STORED_ENCHANTMENTS;
         _ = TRIM;
         _ = JUKEBOX_PLAYABLE;

@@ -1,4 +1,4 @@
-using System.Reflection.Metadata;
+﻿using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text.Json;
 
@@ -112,8 +112,8 @@ public static class ModScanner
             if (!ValidateManifest(manifestBytes, dllPath, problems, warnings))
                 return null;
 
-            var manifest = JsonSerializer.Deserialize<ModManifest>(manifestBytes);
-            if (manifest is null || manifest.Id.Length == 0)
+            var manifest = ParseManifest(manifestBytes);
+            if (manifest.Id.Length == 0)
                 return null;
             //The structural check reported unknown phases and duplicates; the typed model only ever keeps known phases, once each
             manifest.Entrypoints = SanitizeEntrypoints(manifest.Entrypoints);
@@ -140,6 +140,209 @@ public static class ModScanner
             problems?.Add($"Mod manifest failed to parse: {dllPath}");
             return null;
         }
+    }
+
+    //ParseManifest: binds the validated document to the typed model by hand
+    //System.Text.Json's generic deserializer caches reflection metadata for the target type; when the loader is
+    //running in a collectible stage0 context that cache pins the context and defeats unloading, so this path
+    //stays on JsonDocument and constructs the loader's own types directly
+    private static ModManifest ParseManifest(byte[] manifestBytes)
+    {
+        using var document = JsonDocument.Parse(manifestBytes);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new JsonException("manifest root must be an object");
+
+        var manifest = new ModManifest
+        {
+            Id = ReadString(root, "id") ?? string.Empty,
+            Version = ReadString(root, "version") ?? string.Empty,
+            DisplayName = ReadString(root, "name") ?? string.Empty,
+            Description = ReadString(root, "description") ?? string.Empty,
+            Authors = ReadStringList(root, "authors"),
+            Contributors = ReadStringList(root, "contributors"),
+            License = ReadString(root, "license") ?? string.Empty,
+            Contact = ReadContact(root, "contact"),
+            Icon = ReadString(root, "icon") ?? string.Empty,
+            EnvironmentValue = ReadString(root, "environment") ?? "both",
+            Entry = ReadString(root, "entry") ?? string.Empty,
+            Entrypoints = ReadEntrypoints(root, "entrypoints"),
+            Provides = ReadStringList(root, "provides"),
+            Breaks = ReadStringMap(root, "breaks"),
+            Conflicts = ReadStringMap(root, "conflicts"),
+            Depends = ReadStringMap(root, "depends"),
+            Hooks = ReadHooks(root, "hooks"),
+            Mixins = ReadMixins(root, "mixins"),
+        };
+        return manifest;
+    }
+
+    private static string? ReadString(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.String)
+            throw new JsonException($"{name} must be a string");
+        return value.GetString();
+    }
+
+    private static List<string> ReadStringList(JsonElement parent, string name)
+    {
+        var list = new List<string>();
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return list;
+        if (value.ValueKind != JsonValueKind.Array)
+            throw new JsonException($"{name} must be an array");
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+                throw new JsonException($"{name} must contain strings");
+            list.Add(item.GetString() ?? string.Empty);
+        }
+        return list;
+    }
+
+    private static Dictionary<string, string> ReadStringMap(JsonElement parent, string name)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return map;
+        if (value.ValueKind != JsonValueKind.Object)
+            throw new JsonException($"{name} must be an object");
+        foreach (var entry in value.EnumerateObject())
+        {
+            if (entry.Value.ValueKind != JsonValueKind.String)
+                throw new JsonException($"{name}.{entry.Name} must be a string");
+            map[entry.Name] = entry.Value.GetString() ?? string.Empty;
+        }
+        return map;
+    }
+
+    private static ModContact ReadContact(JsonElement parent, string name)
+    {
+        var contact = new ModContact();
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return contact;
+        if (value.ValueKind != JsonValueKind.Object)
+            throw new JsonException($"{name} must be an object");
+        contact.Homepage = ReadString(value, "homepage") ?? string.Empty;
+        contact.Sources = ReadString(value, "sources") ?? string.Empty;
+        contact.Issues = ReadString(value, "issues") ?? string.Empty;
+        return contact;
+    }
+
+    private static Dictionary<string, string[]> ReadEntrypoints(JsonElement parent, string name)
+    {
+        var map = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return map;
+        if (value.ValueKind != JsonValueKind.Object)
+            throw new JsonException($"{name} must be an object");
+        foreach (var entry in value.EnumerateObject())
+        {
+            if (entry.Value.ValueKind != JsonValueKind.Array)
+                throw new JsonException($"{name}.{entry.Name} must be an array");
+            var types = new List<string>();
+            foreach (var item in entry.Value.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                    throw new JsonException($"{name}.{entry.Name} must contain strings");
+                types.Add(item.GetString() ?? string.Empty);
+            }
+            map[entry.Name] = types.ToArray();
+        }
+        return map;
+    }
+
+    private static List<ModHookRule> ReadHooks(JsonElement parent, string name)
+    {
+        var hooks = new List<ModHookRule>();
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return hooks;
+        if (value.ValueKind != JsonValueKind.Array)
+            throw new JsonException($"{name} must be an array");
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new JsonException($"{name} entries must be objects");
+            var rule = new ModHookRule
+            {
+                Target = ReadString(item, "target") ?? string.Empty,
+                Method = ReadString(item, "method") ?? string.Empty,
+                HookTypeName = ReadString(item, "type") ?? "CallSite",
+                PatchModeName = ReadString(item, "patchMode") ?? "ILRewrite",
+                ReplaceType = ReadString(item, "replaceType") ?? string.Empty,
+                ReplaceMethod = ReadString(item, "replaceMethod") ?? string.Empty,
+                Label = ReadString(item, "label"),
+                Ordinal = ReadNullableInt(item, "ordinal"),
+                ArgumentIndex = ReadNullableInt(item, "argumentIndex"),
+                SliceFrom = ReadString(item, "sliceFrom"),
+                SliceTo = ReadString(item, "sliceTo"),
+                InType = ReadString(item, "inType"),
+                InMethod = ReadString(item, "inMethod"),
+                PlacementName = ReadString(item, "placement") ?? "Replace",
+                LocalIndex = ReadNullableInt(item, "localIndex"),
+                Locals = ReadNullableIntList(item, "locals"),
+                Priority = ReadNullableInt(item, "priority"),
+                ConstantValue = ReadConstant(item),
+                EnvironmentValue = ReadString(item, "environment") ?? "both",
+            };
+            hooks.Add(rule);
+        }
+        return hooks;
+    }
+
+    private static List<ModMixinRule> ReadMixins(JsonElement parent, string name)
+    {
+        var mixins = new List<ModMixinRule>();
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return mixins;
+        if (value.ValueKind != JsonValueKind.Array)
+            throw new JsonException($"{name} must be an array");
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new JsonException($"{name} entries must be objects");
+            mixins.Add(new ModMixinRule
+            {
+                Target = ReadString(item, "target") ?? string.Empty,
+                Source = ReadString(item, "source") ?? string.Empty,
+                Interfaces = ReadStringList(item, "interfaces"),
+            });
+        }
+        return mixins;
+    }
+
+    private static int? ReadNullableInt(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var result))
+            throw new JsonException($"{name} must be an integer");
+        return result;
+    }
+
+    private static List<int>? ReadNullableIntList(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        if (value.ValueKind != JsonValueKind.Array)
+            throw new JsonException($"{name} must be an array");
+        var list = new List<int>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var result))
+                throw new JsonException($"{name} must contain integers");
+            list.Add(result);
+        }
+        return list;
+    }
+
+    private static JsonElement? ReadConstant(JsonElement parent)
+    {
+        if (!parent.TryGetProperty("constantValue", out var value) || value.ValueKind == JsonValueKind.Null)
+            return null;
+        return value.Clone();
     }
 
     //ValidateManifest: the structural half of the manifest contract, checked on the parsed document

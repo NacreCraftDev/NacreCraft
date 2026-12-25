@@ -1,6 +1,7 @@
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
+using NacreCraft.Game.World.Entity.Animal.Bee;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
@@ -63,8 +64,8 @@ public class BeehiveBlock : BaseEntityBlock
     public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
         => state.GetValue(HoneyLevelProperty);
 
-    //NewBlockEntity NC has no BeehiveBlockEntity yet; bee storage, release and hive occupancy are an external gap
-    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => null;
+    //NewBlockEntity creates the beehive block entity holding occupants and honey state, maps to vanilla newBlockEntity
+    public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new BeehiveBlockEntity(pos);
 
     //UseOn item interaction harvests honeycomb with shears or honey with a glass bottle at full honey, maps to vanilla useItemOn
     public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, Direction face,
@@ -114,13 +115,32 @@ public class BeehiveBlock : BaseEntityBlock
         => UseOn(level, player, pos, state, face, InteractionHand.MainHand);
 
     //HiveContainsBees whether the hive holds any bees, maps to vanilla hiveContainsBees
-    //NC has no BeehiveBlockEntity yet, so an empty block entity always counts as empty
-    private static bool HiveContainsBees(ServerLevel level, BlockPos pos) => false;
+    private static bool HiveContainsBees(ServerLevel level, BlockPos pos)
+        => level.GetBlockEntity<BeehiveBlockEntity>(pos) is { } hive && !hive.IsEmpty();
 
     //ReleaseBeesAndResetHoneyLevel resets the honey level and releases all bees, maps to vanilla releaseBeesAndResetHoneyLevel
-    //Releasing the stored bees requires the missing BeehiveBlockEntity; the honey reset is carried out here
     public void ReleaseBeesAndResetHoneyLevel(ServerLevel level, BlockState state, BlockPos pos, ServerPlayer? player)
-        => ResetHoneyLevel(level, state, pos);
+    {
+        ResetHoneyLevel(level, state, pos);
+        if (level.GetBlockEntity<BeehiveBlockEntity>(pos) is { } hive)
+            hive.EmptyAllLivingFromHive(player, state, BeehiveBlockEntity.BeeReleaseStatus.Emergency);
+        if (HiveContainsBees(level, pos)) AngerNearbyBees(level, pos);
+    }
+
+    private static void AngerNearbyBees(ServerLevel level, BlockPos pos)
+    {
+        var area = new AABB(pos.X - 8.0, pos.Y - 6.0, pos.Z - 8.0, pos.X + 9.0, pos.Y + 7.0, pos.Z + 9.0);
+        var bees = level.GetEntitiesOfClass<Bee>(area);
+        if (bees.Count == 0) return;
+        var players = level.GetEntitiesOfClass<Player>(area,
+            player => !player.IsSpectator() && !player.IsRemoved);
+        if (players.Count == 0) return;
+        foreach (var bee in bees)
+        {
+            if (bee.GetTarget() is not null) continue;
+            bee.SetTarget(players[level.Random.NextInt(players.Count)]);
+        }
+    }
 
     //ResetHoneyLevel sets the honey level back to zero, maps to vanilla resetHoneyLevel
     public void ResetHoneyLevel(ServerLevel level, BlockState state, BlockPos pos)
@@ -146,9 +166,37 @@ public class BeehiveBlock : BaseEntityBlock
         => Rotate(state, StructureTransforms.GetRotation(mirror,
             state.GetValue(BlockStateProperties.HorizontalFacing).ToPrimitive()));
 
-    //PlayerDestroy handles emergency bee release when the hive is broken, maps to vanilla playerDestroy
+    //PlayerDestroy releases any remaining bees and angers nearby bees when the hive is broken, maps to vanilla playerDestroy
     public override void PlayerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state)
-        => base.PlayerDestroy(level, player, pos, state);
+    {
+        base.PlayerDestroy(level, player, pos, state);
+        if (level.GetBlockEntity<BeehiveBlockEntity>(pos) is { } hive)
+        {
+            hive.EmptyAllLivingFromHive(player, state, BeehiveBlockEntity.BeeReleaseStatus.Emergency);
+            Containers.UpdateNeighboursAfterDestroy(state, level, pos);
+            AngerNearbyBees(level, pos);
+        }
+    }
+
+    //UpdateShape releases the hive if a neighbouring fire block appears, maps to vanilla updateShape
+    public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
+        Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
+    {
+        if (neighbourState.Owner.Id.Path is "fire" or "soul_fire"
+            && level.GetBlockEntity<BeehiveBlockEntity>(pos) is { } hive)
+            hive.EmptyAllLivingFromHive(null, state, BeehiveBlockEntity.BeeReleaseStatus.Emergency);
+        return base.UpdateShape(level, pos, state, directionToNeighbour, neighbourPos, neighbourState);
+    }
+
+    //OnExplosionHit releases bees when a blast destroys the hive, maps to vanilla onExplosionHit
+    public override void OnExplosionHit(BlockState state, ServerLevel level, BlockPos pos, Explosion explosion,
+        Action<ItemStack, BlockPos> onHit)
+    {
+        if (level.GetBlockEntity<BeehiveBlockEntity>(pos) is { } hive)
+            hive.EmptyAllLivingFromHive(null, state, BeehiveBlockEntity.BeeReleaseStatus.Emergency);
+        AngerNearbyBees(level, pos);
+        base.OnExplosionHit(state, level, pos, explosion, onHit);
+    }
 
     //PlayerWillDestroy drops the hive item with its honey state when a creative player breaks a non-empty hive, maps to vanilla playerWillDestroy
     public override void PlayerWillDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state)

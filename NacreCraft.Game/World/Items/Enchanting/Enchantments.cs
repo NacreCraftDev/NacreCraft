@@ -62,4 +62,51 @@ public sealed record Enchantment(NacreCraft.Network.Chat.Component Description, 
     //ElementCodec the codec the registry loader registers, widened to the registry element type
     public static readonly Codec<NacreCraft.Registry.Enchantment> ElementCodec =
         DirectCodec.Xmap<Enchantment, NacreCraft.Registry.Enchantment>(value => value, value => (Enchantment)value);
+
+    //GetSupportedItems the items this enchantment can apply to, maps to vanilla getSupportedItems
+    public HolderSet<Item> GetSupportedItems() => Definition.SupportedItems;
+
+    //MatchingSlot whether this enchantment applies to the given equipment slot, maps to vanilla matchingSlot
+    public bool MatchingSlot(EquipmentSlot slot)
+        => Definition.Slots.Any(group => group.Test(slot));
+
+    //IsSupportedItem whether the item is in the supported items set, maps to vanilla isSupportedItem
+    public bool IsSupportedItem(ItemStack stack)
+        => !stack.IsEmpty() && stack.GetTypeHolder() is { } holder && Definition.SupportedItems.Contains(holder);
+
+    //IsPrimaryItem whether the item is supported and either no primary set is given or the item is in it, maps to vanilla isPrimaryItem
+    public bool IsPrimaryItem(ItemStack stack)
+    {
+        if (!IsSupportedItem(stack)) return false;
+        if (!Definition.PrimaryItems.IsPresent) return true;
+        return stack.GetTypeHolder() is { } holder && Definition.PrimaryItems.Get().Contains(holder);
+    }
+
+    //GetWeight selection weight used by enchanting and loot, maps to vanilla getWeight
+    public int GetWeight() => Definition.Weight;
+
+    //GetAnvilCost anvil cost multiplier, maps to vanilla getAnvilCost
+    public int GetAnvilCost() => Definition.AnvilCost;
+
+    //GetMinLevel minimum enchantment level, maps to vanilla getMinLevel
+    public int GetMinLevel() => 1;
+
+    //GetMaxLevel maximum enchantment level, maps to vanilla getMaxLevel
+    public int GetMaxLevel() => Definition.MaxLevel;
+
+    //GetMinCost minimum enchanting cost at a level, maps to vanilla getMinCost
+    public int GetMinCost(int level) => Definition.MinCost.Calculate(level);
+
+    //GetMaxCost maximum enchanting cost at a level, maps to vanilla getMaxCost
+    public int GetMaxCost(int level) => Definition.MaxCost.Calculate(level);
+
+    //CanEnchant whether the item belongs to the supported items set, maps to vanilla canEnchant
+    public bool CanEnchant(ItemStack stack) => IsSupportedItem(stack);
+
+    //AreCompatible whether two enchantments can coexist on one item, maps to vanilla areCompatible
+    public static bool AreCompatible(Holder<NacreCraft.Registry.Enchantment> enchantment,
+        Holder<NacreCraft.Registry.Enchantment> other)
+        => !Equals(enchantment.Value, other.Value)
+           && !(enchantment.Value is Enchantment first && first.ExclusiveSet.Contains(other))
+           && !(other.Value is Enchantment second && second.ExclusiveSet.Contains(enchantment));
 }

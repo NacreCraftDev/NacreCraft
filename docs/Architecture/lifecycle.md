@@ -4,35 +4,50 @@ This page follows one process from the first managed instruction to a running se
 
 Two properties shape the whole pipeline:
 
-- **Kernel assemblies load on demand.** The entry point must finish mod bootstrap before any gameplay assembly is resolved, or that assembly can no longer be rewritten. This is why the entry point is split into non-inlined layers and why the startup order is not simply "initialize everything, then run".
-- **The native layer needs a fresh process.** CoreCLR reads the profiler environment only while it starts, so a cold process restarts itself once to attach `nacrecraft_native`. The restarted process repeats the pipeline from the top.
+- **Kernel assemblies load on demand, and the loader chain is rewritten before the entry runs.** Kernel sub-libraries resolve through `EmbeddedAssemblyLoader`, so their first resolution is the rewrite window. Stage0 covers the assemblies that are already on disk or loaded before that window (`Hook`, `ModLoader`, the start entry, the `NacreCraft` aggregate and targeted mods); the full rule is in [Stage0](#stage0-the-pre-entry-pass). Gameplay assemblies still must not be resolved before the loader has preloaded their rewritten bytes, which is why the entry point is split into non-inlined layers.
+- **The native layer needs a fresh process.** CoreCLR reads the profiler environment only while it starts, so a cold process restarts itself once to attach `nacrecraft_native`. The restarted process repeats stage0 and the rest of the pipeline from the top.
 
 ## Shared entry pipeline
 
-`NacreCraft.ServerStart.Program.Main` and `NacreCraft.ClientStart.Program.Main` run the same five steps; only the environment value and the final main differ.
+`NacreCraft.ServerStart.Program.Main` and `NacreCraft.ClientStart.Program.Main` run the same steps; only the environment value and the final main differ. `NacreCraft.Loader` uses the same sequence with a `--server`/`--client` selector.
 
 | Node | Code | What it does |
 | --- | --- | --- |
 | 1. Early crash guard | `EarlyCrashGuard.Install` | Subscribes `AppDomain.UnhandledException` and `TaskScheduler.UnobservedTaskException` using only the BCL. A fault before the kernel handler exists still writes `crash-reports/early-<kind>-<time>.txt`. |
-| 2. Kernel loader | `EmbeddedAssemblyLoader.Initialize` | Registers the `AssemblyLoadContext.Default.Resolving` callback that reads `kernel/<name>.dll`. Idempotent; the kernel calls it again later. |
-| 3. Argument file | `LaunchArgsFile.Merge` | Merges `Server.Args` or `Client.Args` into the command line. A key present on the command line removes every occurrence of that key from the file, then the command line is appended. |
-| 4. Mod bootstrap | `ModBootstrap.Run(ModEnvironment.Server \| Client)` | Scans `mods/`, validates manifests, solves dependencies, assembles injection rules, installs the rewriter, preloads rewritten kernel assemblies, loads mod assemblies, and runs `preLaunch` then `main` for every mod. Details below. |
-| 5. Launch | `ServerMain.Run` / `ClientMain.Run` | If mod bootstrap collected problems and a GUI is available, extracts the language files and shows the mod load failure window. Then enters the side-specific startup. |
+| 2. Kernel loader | `EmbeddedAssemblyLoader.Initialize` | Registers the `AssemblyLoadContext.Default.Resolving` callback that reads `kernel/<name>.dll`, `libs/<name>.dll` and the root fallback. Idempotent; the kernel calls it again later. |
+| 3. Early debug sink | `Log.SetConsoleLevel` / `SetFileLevel` / `SetVerbose` | For `--debug`, opens the debug log output before stage0 without touching `DebugMode` in `Config`, which itself may be rewritten by a mod. |
+| 4. Stage0 | `Stage0Bootstrap.TryRun` | When mods contain load-time rules, rewrites the loader chain, entry assembly and targeted assemblies in a collectible context, unloads it, and invokes the rewritten entry point in a private context. Details below. |
+| 5. Argument file | `LaunchArgsFile.Merge` | Merges `Server.Args` or `Client.Args` into the command line. A key present on the command line removes every occurrence of that key from the file, then the command line is appended. |
+| 6. Mod bootstrap | `ModBootstrap.Run(ModEnvironment.Server \| Client)` | After stage0, scans the mods directory again with load-time rules already applied, assembles only `RuntimeInject` rules, and prepares/initializes mods. On the fallback path without stage0 it performs the full rule build and preload itself. Details below. |
+| 7. Launch | `ServerMain.Run` / `ClientMain.Run` | If mod bootstrap collected problems and a GUI is available, extracts the language files and shows the mod load failure window. Then enters the side-specific startup. |
 
-The mod bootstrap node is the reason steps 3–5 live in separate `NoInlining` methods. Compiling a method resolves the types named in its body; keeping the kernel calls out of the bootstrap method keeps the kernel unresolved until the rewriter is in place.
+The mod bootstrap node is the reason steps 5–7 live in separate `NoInlining` methods. Compiling a method resolves the types named in its body; keeping the kernel calls out of the bootstrap method keeps the kernel unresolved until the rewriter is in place. The early debug sink only uses `Log`, and stage0 only uses `Boot` plus reflection into the old loader copies, so `Config` and the rest of the kernel stay unresolved until stage0 finishes.
+
+### Stage0: the pre-entry pass
+
+`Stage0Bootstrap.TryRun` runs once at the top of the entry point. When the solved mod set has no `ILRewrite` rules it returns false and the normal single-phase path continues unchanged. Otherwise:
+
+1. A collectible `AssemblyLoadContext` loads the on-disk `NacreCraft.Hook` and `NacreCraft.ModLoader`. Because the collectible load cannot share loader types from Default, stage0 reaches them through reflection; old reflection objects never cross the helper boundary, so the old context can unload.
+2. It scans `mods/`, validates manifests and solves dependencies with the same `ModScanner` / `ModDependencies` code as a normal launch. The type index is built from every modifiable managed assembly: kernel `kernel/` libraries, `libs/` assemblies such as `NacreCraft`, `Hook`, `ModLoader`, and the current entry assembly. `NacreCraft.Boot` and `NacreCraft.Logging` are excluded as the immutable host layer.
+3. `ModHooks.Build` assembles the rules, then `HookEngine` rewrites every targeted assembly plus the entry assembly. Target mod assemblies are rewritten through the same engine when another mod targets them. `RuntimeInject` rules are recognized but not applied in this pass.
+4. The old context is unloaded. A `Stage0EntryLoadContext` loads every rewritten NacreCraft/mod image and the rewritten entry assembly into one private context. `Boot` and `Logging` remain in Default so the stage0 state, log sink and early crash guard are shared. NacreCraft references that were not rewritten are loaded into the private context from `kernel/` or `libs/` on demand.
+5. `Stage0Bootstrap` sets the `AppContext` marker recording that load-time rules are pre-applied and invokes the rewritten entry `Main`. The rewritten entry calls `TryRun` again, sees the reentry flag and continues with argument merging and `ModBootstrap.Run`.
+6. The rewritten `ModLoader` reads the marker, builds only `RuntimeInject` rules and skips `ILRewrite` and mixin rules because those instructions are already in the loaded images. Mod assemblies were already loaded into the private context by stage0, so `ModAssemblies.Load` and `ModLibs` reuse that context instead of loading duplicate copies.
+
+`Stage0Bootstrap` also survives the one-time native restart: a cold launch runs it in the parent and again in the restarted child, just as it repeats `ModBootstrap.Run` and the mod phases.
 
 ### Mod bootstrap nodes
 
 | Node | Code | What it does |
 | --- | --- | --- |
-| Scan | `ModScanner.ScanAll` | Reads each dll with `MetadataReader`, looks for the embedded `ncmod.json`, validates the v2 fields, collects annotated hook and mixin rules. No assembly is loaded. Duplicate mod ids drop every copy. |
+| Scan | `ModScanner.ScanAll` | Reads each dll with `MetadataReader`, looks for the embedded `ncmod.json`, validates the v2 fields, collects annotated hook and mixin rules and constructs the typed manifest without `JsonSerializer` type caching. No assembly is loaded. Duplicate mod ids drop every copy. In the stage0 path this runs once in the old collectible context and once in the rewritten loader. |
 | Solve | `ModDependencies.Solve` | Filters by `environment`, resolves `depends` through `provides` aliases and the virtual `nc-loader` id, enforces `breaks`, reports `conflicts`, adds `AssemblyRef` edges, and produces a dependency order. A cycle skips only its members. |
-| Embedded libraries | `ModLibs.Register` | Registers `.dll` resources embedded in mods as a fallback for assembly resolution (jar-in-jar). Must run before rules are assembled so replacement classes can resolve their dependencies. |
-| Rule assembly | `ModHooks.Build` | Builds a type-to-assembly index from kernel and mod metadata, merges annotation rules (first) and manifest rules, validates hook type, patch mode and placement, and records which mod claimed each injection point. Mods are processed in id order. |
-| Rewriter install | `EmbeddedAssemblyLoader.SetRewriter`, `ModAssemblies.Rewriter` | Kernel assemblies are rewritten when the resolution callback first reads them; mod assemblies are rewritten when `ModAssemblies.Load` reads them. |
-| Preload | `PreloadReplacers`, `PreloadTargets` | Replacement assemblies load first. Kernel assemblies named by an `ILRewrite` rule are read, rewritten and loaded immediately, before anything can resolve the original. |
-| Runtime injection | `ApplyRuntimeInjects` | For `RuntimeInject` rules, submits rewritten method bodies through the native ReJIT path. Skipped with a warning when the native layer is not attached or the target is not loaded yet. |
-| Prepare | `ModManager.LoadAllModsAsync` | Loads every solved mod assembly and resolves each entrypoint type: type exists, implements the phase interface, has a public parameterless constructor. No mod code runs yet. |
+| Embedded libraries | `ModLibs.Register` | Registers `.dll` resources embedded in mods as a fallback for assembly resolution in the loader's own `AssemblyLoadContext` (jar-in-jar). Must run before rules are assembled so replacement classes can resolve their dependencies. |
+| Rule assembly | `ModHooks.Build` | Builds a type-to-assembly index from the modifiable assembly metadata and mod metadata, merges annotation rules (first) and manifest rules, validates hook type, patch mode and placement, and records which mod claimed each injection point. After stage0, the same call runs with `skipILRewrite: true`, so only `RuntimeInject` rules and outcomes remain for the second pass. Mods are processed in id order. |
+| Rewriter install | `EmbeddedAssemblyLoader.SetRewriter`, `ModAssemblies.Rewriter` | On the fallback path without stage0, kernel assemblies are rewritten when the resolution callback first reads them and mod assemblies when `ModAssemblies.Load` reads them. On the stage0 path this is unnecessary: every load-time target was rewritten into the private context before the entry continued. |
+| Preload | `PreloadReplacers`, `PreloadTargets` | On the fallback path, replacement assemblies load first and kernel targets named by an `ILRewrite` rule are read, rewritten and loaded immediately. On the stage0 path, all preloads and mod assemblies already live in the private context. |
+| Runtime injection | `ApplyRuntimeInjects` | For `RuntimeInject` rules, submits rewritten method bodies through the native ReJIT path. Finds the target in the loader's context first (so a stage0 entry assembly wins over the old host copy in Default) and falls back to other loaded contexts. Skipped with a warning when the native layer is not attached or the target is not loaded yet. |
+| Prepare | `ModManager.LoadAllModsAsync` | Loads every solved mod assembly and resolves each entrypoint type: type exists, implements the phase interface, has a public parameterless constructor. No mod code runs yet. On the stage0 path the mod assemblies are already preloaded, so the manager reuses them. |
 | Phases | `ModManager.LoadAllModsAsync` | Runs `preLaunch` for every mod, then `main` for every mod, in dependency order. A failing mod is marked `Error`; the remaining mods continue. |
 | Snapshot | `NativeModSnapshot.Publish` | Hands the mod list to the native layer so a hardware-fault report can name the loaded mods. |
 
@@ -47,7 +62,7 @@ The mod bootstrap node is the reason steps 3–5 live in separate `NoInlining` m
 - Otherwise the process starts a child of itself with `CORECLR_ENABLE_PROFILING=1`, `CORECLR_PROFILER` set to the native GUID, `CORECLR_PROFILER_PATH` pointing at `nacrecraft_native`, and `NC_NATIVE_ATTACHED=1`. It forwards Ctrl+C, waits for the child, and exits with the child's code.
 - When the native library cannot be found, the run continues without it and only logs a warning.
 
-A cold start therefore normally executes the entry pipeline twice: the parent reaches the restart before `ServerMain.Run`/`ClientMain.Run` begins, and the child runs the whole pipeline with the profiler attached. The trigger is the first load of `NacreCraft.Util`, which is normally the JIT compiling `ServerMain.Run`/`ClientMain.Run` right after mod bootstrap. A mod whose entrypoint touches a `NacreCraft.Util` type can trigger it earlier, while phases are still running. In either case the parent stops before gameplay starts, and the child repeats the pipeline. Do not assume `preLaunch` or `main` ran only once in a cold launch: mod initialization must tolerate the restart.
+A cold start therefore normally executes the entry pipeline twice: the parent reaches the restart before `ServerMain.Run`/`ClientMain.Run` begins, and the child runs the whole pipeline with the profiler attached. The trigger is the first load of `NacreCraft.Util`, which is normally the JIT compiling `ServerMain.Run`/`ClientMain.Run` right after mod bootstrap, or earlier if a stage0 target or mod entrypoint touches it. In either case the parent stops before gameplay starts, and the child repeats stage0, mod bootstrap and the mod phases. Do not assume `preLaunch` or `main` ran only once in a cold launch: mod initialization must tolerate the restart.
 
 The native library is looked up beside the executable first, then under `runtimes/<rid>/native`. `NC_NATIVE_PATH` overrides the search.
 
