@@ -104,7 +104,7 @@ public sealed class ItemContainerContents : IEquatable<ItemContainerContents>
         var slots = new ItemStackTemplate?[lastNonEmpty + 1];
         for (var i = 0; i <= lastNonEmpty; i++)
             if (!itemStacks[i].IsEmpty())
-                slots[i] = ItemStackTemplate.FromNonEmptyStack(itemStacks[i]);
+                slots[i] = ItemStackTemplateExtensions.FromNonEmptyStack(itemStacks[i]);
         return new ItemContainerContents(slots, true);
     }
 

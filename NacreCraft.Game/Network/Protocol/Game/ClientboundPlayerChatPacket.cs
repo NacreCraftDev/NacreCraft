@@ -100,24 +100,10 @@ public sealed record ClientboundPlayerChatPacket(int GlobalIndex, Guid Sender, i
             buf.WriteLongsBigEndian(mask.Words);
         }
 
-        //ChatType.Bound: holder id + 1, sender name, then an optional target name; the inline holder form is not decoded
-        private static ChatTypeBoundData ReadChatTypeBound(FriendlyByteBuf buf)
-        {
-            var holderId = buf.ReadVarInt();
-            if (holderId == 0)
-                throw new NotSupportedException("Inline chat type is not implemented");
-            var name = ComponentSerialization.StreamCodec.Decode(buf);
-            var targetName = buf.ReadBoolean() ? ComponentSerialization.StreamCodec.Decode(buf) : null;
-            return new ChatTypeBoundData(holderId - 1, name, targetName);
-        }
+        //ChatType.Bound: holder id + 1, or 0 followed by an inline ChatType, then sender name and optional target name
+        private static ChatTypeBoundData ReadChatTypeBound(FriendlyByteBuf buf) => ChatTypeBoundData.Read(buf);
 
-        private static void WriteChatTypeBound(FriendlyByteBuf buf, ChatTypeBoundData chatType)
-        {
-            buf.WriteVarInt(chatType.ChatTypeId + 1);
-            ComponentSerialization.StreamCodec.Encode(buf, chatType.Name);
-            buf.WriteBoolean(chatType.TargetName is not null);
-            if (chatType.TargetName is not null) ComponentSerialization.StreamCodec.Encode(buf, chatType.TargetName);
-        }
+        private static void WriteChatTypeBound(FriendlyByteBuf buf, ChatTypeBoundData chatType) => chatType.Write(buf);
     }
 }
 
@@ -131,4 +117,36 @@ public sealed record FilterMaskData(int Type, long[] Words)
 }
 
 //ChatTypeBoundData resolved chat type with the sender name and an optional target name
-public sealed record ChatTypeBoundData(int ChatTypeId, Component Name, Component? TargetName);
+//InlineChatType is present when the holder was sent as id 0 followed by the direct ChatType payload
+public sealed record ChatTypeBoundData(int ChatTypeId, Component Name, Component? TargetName, ChatType? InlineChatType = null)
+{
+    //Read decodes the holder id, optional inline chat type, sender name and optional target name
+    public static ChatTypeBoundData Read(FriendlyByteBuf buf)
+    {
+        var holderId = buf.ReadVarInt();
+        ChatType? inline = null;
+        var chatTypeId = -1;
+        if (holderId == 0) inline = ChatType.DirectStreamCodec.Decode(buf);
+        else chatTypeId = holderId - 1;
+        var name = ComponentSerialization.StreamCodec.Decode(buf);
+        var targetName = buf.ReadBoolean() ? ComponentSerialization.StreamCodec.Decode(buf) : null;
+        return new ChatTypeBoundData(chatTypeId, name, targetName, inline);
+    }
+
+    //Write encodes the holder id or inline chat type, sender name and optional target name
+    public void Write(FriendlyByteBuf buf)
+    {
+        if (InlineChatType is not null)
+        {
+            buf.WriteVarInt(0);
+            ChatType.DirectStreamCodec.Encode(buf, InlineChatType);
+        }
+        else
+        {
+            buf.WriteVarInt(ChatTypeId + 1);
+        }
+        ComponentSerialization.StreamCodec.Encode(buf, Name);
+        buf.WriteBoolean(TargetName is not null);
+        if (TargetName is not null) ComponentSerialization.StreamCodec.Encode(buf, TargetName);
+    }
+}

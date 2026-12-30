@@ -95,6 +95,14 @@ public static class EnchantmentHelper
         return false;
     }
 
+    //HasTag whether any enchantment on the stack belongs to the tag, maps to vanilla EnchantmentHelper.hasTag
+    public static bool HasTag(ItemStack stack, TagKey<NacreCraft.Registry.Enchantment> tag)
+    {
+        foreach (var holder in GetEnchantmentsForCrafting(stack).EntrySet.Keys)
+            if (holder.Is(tag)) return true;
+        return false;
+    }
+
     //HasAnyEnchantments whether either enchantment component is non-empty, maps to vanilla hasAnyEnchantments
     public static bool HasAnyEnchantments(ItemStack stack)
         => GetEnchantments(stack, DataComponents.ENCHANTMENTS) is { IsEmpty: false }

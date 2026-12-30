@@ -23,6 +23,9 @@ public static class ItemTags
     //Swords swords used for sweep attacks when a fully charged swing lands, maps to vanilla SWORDS
     public static readonly TagKey<Item> Swords = Create("swords");
 
+    //BreaksDecoratedPots tools that shatter decorated pots into their sherds when mining them, maps to vanilla BREAKS_DECORATED_POTS
+    public static readonly TagKey<Item> BreaksDecoratedPots = Create("breaks_decorated_pots");
+
     //PigFood items a pig follows and breeds with, maps to vanilla PIG_FOOD
     public static readonly TagKey<Item> PigFood = Create("pig_food");
 

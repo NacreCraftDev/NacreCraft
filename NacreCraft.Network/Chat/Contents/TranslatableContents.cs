@@ -14,6 +14,36 @@ public sealed class TranslatableContents : ComponentContents
     //NO_ARGS empty argument array, maps to vanilla NO_ARGS
     public static readonly object[] NoArgs = Array.Empty<object>();
 
+    //PRIMITIVE_ARG_CODEC primitive translation arguments (string/number/boolean), maps to vanilla PRIMITIVE_ARG_CODEC
+    private static readonly Codec<object> PrimitiveArgCodec = new TranslatablePrimitiveArgCodec();
+
+    //ARG_CODEC a primitive or a nested Component, maps to vanilla ARG_CODEC
+    public static readonly Codec<object> ArgCodec = Codecs.Either<object, Component>(PrimitiveArgCodec, ComponentSerialization.Codec)
+        .Xmap<Alt<object, Component>, object>(
+            alt => alt.IsLeft ? alt.GetLeft().Get() : alt.GetRight().Get(),
+            value => value is Component component
+                ? Alt<object, Component>.Right(component)
+                : Alt<object, Component>.Left(value));
+
+    //MAP_CODEC translatable content codec, maps to vanilla TranslatableContents.MAP_CODEC
+    public static readonly MapCodec<TranslatableContents> MAP_CODEC =
+        RecordCodecBuilder.Of3<TranslatableContents, string, Optional<string>, Optional<IReadOnlyList<object>>>(
+            Codecs.String.FieldOf("translate").ForGetter((TranslatableContents value) => value.Key),
+            Codecs.String.LenientOptionalFieldOf("fallback")
+                .ForGetter((TranslatableContents value) => Optional<string>.OfNullable(value.Fallback)),
+            ArgCodec.ListOf().OptionalFieldOf("with")
+                .ForGetter((TranslatableContents value) => value.Args.Length == 0
+                    ? Optional<IReadOnlyList<object>>.Empty()
+                    : Optional<IReadOnlyList<object>>.Of(value.Args)),
+            (key, fallback, args) => new TranslatableContents(
+                key,
+                fallback.IsPresent ? fallback.Get() : null,
+                args.IsPresent && args.Get().Count > 0 ? args.Get().ToArray() : NoArgs));
+
+    //CONTENT_CODEC widened component codec
+    public static readonly MapCodec<ComponentContents> CONTENT_CODEC =
+        MAP_CODEC.Xmap<TranslatableContents, ComponentContents>(value => value, value => (TranslatableContents)value);
+
     //FORMAT_PATTERN placeholder pattern, maps to vanilla FORMAT_PATTERN
     //The two capture groups are the positional index and the format letter; when the positional index is omitted, arguments are taken in order of appearance
     private static readonly Regex FormatPattern =
@@ -30,7 +60,7 @@ public sealed class TranslatableContents : ComponentContents
         Args = args;
     }
 
-    public MapCodec<ComponentContents> Codec() => throw new NotImplementedException();
+    public MapCodec<ComponentContents> Codec() => CONTENT_CODEC;
 
     //Decompose splits the template into text segments for the current language, maps to vanilla decompose
     //When the template lacks a translation the key itself is used; a failed expansion outputs the segment as-is so no characters are lost
@@ -148,4 +178,58 @@ public sealed class TranslatableContents : ComponentContents
 
     public override string ToString()
         => $"translation{{key='{Key}'{(Fallback is not null ? $", fallback='{Fallback}'" : "")}, args={string.Join(",", Args)}}}";
+}
+
+//TranslatablePrimitiveArgCodec codec for primitive translation arguments, maps to vanilla ExtraCodecs.JAVA argument filter
+internal sealed class TranslatablePrimitiveArgCodec : ScalarCodec<object>
+{
+    public override DataResult<object> Parse<U>(DynamicOps<U> ops, U input)
+    {
+        var text = ops.GetStringValue(input);
+        if (text.Result().IsPresent) return DataResult<object>.Success(text.GetOrThrow());
+        //NbtOps represents a boolean as ByteTag, while integers use IntTag/LongTag; keep the boolean type on roundtrip
+        if (input is NacreCraft.Nbt.ByteTag byteTag)
+            return DataResult<object>.Success(byteTag.Value != 0);
+        var number = ops.GetNumberValue(input);
+        if (number.Result().IsPresent)
+        {
+            var value = number.GetOrThrow();
+            if (Math.Floor(value) == value)
+            {
+                if (value >= int.MinValue && value <= int.MaxValue)
+                    return DataResult<object>.Success((int)value);
+                if (value >= long.MinValue && value <= long.MaxValue)
+                    return DataResult<object>.Success((long)value);
+            }
+            return DataResult<object>.Success(value);
+        }
+        var flag = ops.GetBooleanValue(input);
+        if (flag.Result().IsPresent) return DataResult<object>.Success(flag.GetOrThrow());
+        return DataResult<object>.Error(() => "Translation argument must be a string, number, boolean or component");
+    }
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, object value)
+    {
+        switch (value)
+        {
+            case string text:
+                return DataResult<U>.Success(ops.CreateString(text));
+            case bool flag:
+                return DataResult<U>.Success(ops.CreateBoolean(flag));
+            case int number:
+                return DataResult<U>.Success(ops.CreateInt(number));
+            case long number:
+                return DataResult<U>.Success(ops.CreateLong(number));
+            case short number:
+                return DataResult<U>.Success(ops.CreateShort(number));
+            case byte number:
+                return DataResult<U>.Success(ops.CreateByte(number));
+            case float number:
+                return DataResult<U>.Success(ops.CreateFloat(number));
+            case double number:
+                return DataResult<U>.Success(ops.CreateDouble(number));
+            default:
+                return DataResult<U>.Error(() => $"Unsupported translation argument type {value.GetType().Name}");
+        }
+    }
 }

@@ -1,5 +1,4 @@
 using NacreCraft.Codec;
-using NacreCraft.DataFixer.Util;
 
 namespace NacreCraft.Network.Chat.Contents;
 
@@ -12,20 +11,29 @@ public interface PlainTextContents : ComponentContents
     //Empty empty text instance, maps to vanilla EMPTY
     public static readonly PlainTextContents Empty = new LiteralContents(string.Empty);
 
+    //MAP_CODEC plain text content codec, maps to vanilla PlainTextContents.MAP_CODEC
+    public static readonly MapCodec<PlainTextContents> MAP_CODEC = RecordCodecBuilder.Of1<PlainTextContents, string>(
+        Codecs.String.FieldOf("text").ForGetter((PlainTextContents value) => value.Text),
+        text => Create(text));
+
+    //CONTENT_CODEC MAP_CODEC widened to ComponentContents for the component type matcher
+    public static readonly MapCodec<ComponentContents> CONTENT_CODEC =
+        MAP_CODEC.Xmap<PlainTextContents, ComponentContents>(value => value, value => (PlainTextContents)value);
+
     //Create returns Empty for an empty string, otherwise LiteralContents, maps to vanilla create
     public static PlainTextContents Create(string text)
         => text.Length == 0 ? Empty : new LiteralContents(text);
 
-    //Codec returns a MapCodec placeholder, to be completed by the Codec subsystem
-    MapCodec<ComponentContents> Codec() => throw new NotImplementedException();
+    //Codec returns the content codec, maps to vanilla codec
+    MapCodec<ComponentContents> Codec() => CONTENT_CODEC;
 }
 
 //LiteralContents plain text literal implementation, maps to vanilla PlainTextContents.LiteralContents
 //Overrides Visit to feed text to the consumer, aligning with vanilla visit behavior
 public sealed record LiteralContents(string Text) : PlainTextContents
 {
-    //Codec is explicitly implemented, to be completed by the Codec subsystem
-    public MapCodec<ComponentContents> Codec() => throw new NotImplementedException();
+    //Codec returns the shared plain text content codec
+    public MapCodec<ComponentContents> Codec() => PlainTextContents.CONTENT_CODEC;
 
     //Visit unstyled consumer directly invokes the delegate with text
     public Optional<T> Visit<T>(FormattedText.ContentConsumer<T> output) => output(Text);

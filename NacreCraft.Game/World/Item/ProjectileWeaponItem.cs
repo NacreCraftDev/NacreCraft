@@ -258,7 +258,7 @@ public sealed class CrossbowItem(string name) : ProjectileWeaponItem(name)
             : TakeProjectile(ammo, player);
         if (projectileStack.IsEmpty()) return false;
         stack.Set<object>(DataComponents.CHARGED_PROJECTILES,
-            ChargedProjectiles.Of(ItemStackTemplate.FromNonEmptyStack(projectileStack)));
+            ChargedProjectiles.Of(ItemStackTemplateExtensions.FromNonEmptyStack(projectileStack)));
         return true;
     }
 

@@ -759,8 +759,22 @@ public static class SoundEvents
     public static readonly SoundEvent CropBreak = Create("block.crop.break");
     //CROP_PLANTED item.crop.plant
     public static readonly SoundEvent CropPlanted = Create("item.crop.plant");
+    //CONDUIT_ACTIVATE block.conduit.activate
+    public static readonly SoundEvent ConduitActivate = Create("block.conduit.activate");
+    //CONDUIT_AMBIENT block.conduit.ambient
+    public static readonly SoundEvent ConduitAmbient = Create("block.conduit.ambient");
+    //CONDUIT_AMBIENT_SHORT block.conduit.ambient.short
+    public static readonly SoundEvent ConduitAmbientShort = Create("block.conduit.ambient.short");
+    //CONDUIT_ATTACK_TARGET block.conduit.attack.target
+    public static readonly SoundEvent ConduitAttackTarget = Create("block.conduit.attack.target");
+    //CONDUIT_DEACTIVATE block.conduit.deactivate
+    public static readonly SoundEvent ConduitDeactivate = Create("block.conduit.deactivate");
     //DECORATED_POT_BREAK block.decorated_pot.break
     public static readonly SoundEvent DecoratedPotBreak = Create("block.decorated_pot.break");
+    //DECORATED_POT_INSERT block.decorated_pot.insert
+    public static readonly SoundEvent DecoratedPotInsert = Create("block.decorated_pot.insert");
+    //DECORATED_POT_INSERT_FAIL block.decorated_pot.insert_fail
+    public static readonly SoundEvent DecoratedPotInsertFail = Create("block.decorated_pot.insert_fail");
     //DECORATED_POT_FALL block.decorated_pot.fall
     public static readonly SoundEvent DecoratedPotFall = Create("block.decorated_pot.fall");
     //DECORATED_POT_HIT block.decorated_pot.hit

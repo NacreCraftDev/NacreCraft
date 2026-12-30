@@ -1,11 +1,16 @@
 namespace NacreCraft.Network.Chat;
 
+using NacreCraft.Codec;
 using NacreCraft.Registry;
+using NacreCraft.Registry.Codec;
 
 //Font description, maps to vanilla net.minecraft.network.chat.FontDescription
 //Describes the font resource or atlas sprite used when rendering text
 public interface FontDescription
 {
+    //CODEC font description codec, maps to vanilla FontDescription.CODEC
+    public static readonly Codec<FontDescription> CODEC = new FontDescriptionCodec();
+
     //Default font, maps to vanilla DEFAULT
     public static readonly Resource Default = new(Identifier.WithDefaultNamespace("default"));
 
@@ -54,4 +59,16 @@ public interface FontDescription
 
         public override string ToString() => $"{Name}:{Id}{(Hat ? ":hat" : string.Empty)}";
     }
+}
+
+//FontDescriptionCodec serializes resource fonts by identifier and rejects the glyph-specific forms, maps to vanilla FontDescription.CODEC
+internal sealed class FontDescriptionCodec : ScalarCodec<FontDescription>
+{
+    public override DataResult<FontDescription> Parse<U>(DynamicOps<U> ops, U input)
+        => IdentifierCodec.Instance.Parse(ops, input).Map(value => (FontDescription)new FontDescription.Resource(value));
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, FontDescription value)
+        => value is FontDescription.Resource resource
+            ? IdentifierCodec.Instance.EncodeStart(ops, resource.Id)
+            : DataResult<U>.Error(() => $"Unsupported font description type: {value}");
 }

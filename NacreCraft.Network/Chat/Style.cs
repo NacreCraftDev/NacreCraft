@@ -53,6 +53,12 @@ public sealed class Style
     public bool IsStrikethrough => _strikethrough == true;
     public bool IsUnderlined => _underlined == true;
     public bool IsObfuscated => _obfuscated == true;
+    //Nullable flag values preserve explicit false overrides for serialization, maps to vanilla Style.bold/italic/underlined/strikethrough/obfuscated
+    public bool? Bold => _bold;
+    public bool? Italic => _italic;
+    public bool? Strikethrough => _strikethrough;
+    public bool? Underlined => _underlined;
+    public bool? Obfuscated => _obfuscated;
     public bool IsEmpty => this == Empty;
     public ClickEvent? ClickEvent => _clickEvent;
     public HoverEvent? HoverEvent => _hoverEvent;

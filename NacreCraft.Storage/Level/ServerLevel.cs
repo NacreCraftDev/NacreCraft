@@ -429,6 +429,11 @@ public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityIns
     public void PlaySound(SoundEvent sound, SoundSource source, BlockPos pos, float volume, float pitch)
         => BlockUpdateSink?.PlaySound(sound, source, pos.X + 0.5, pos.Y + 0.5, pos.Z + 0.5, volume, pitch);
 
+    //PlaySound plays a sound at exact world coordinates, maps to vanilla Level.playSound with x/y/z
+    public void PlaySound(SoundEvent sound, SoundSource source, double x, double y, double z,
+        float volume, float pitch)
+        => BlockUpdateSink?.PlaySound(sound, source, x, y, z, volume, pitch);
+
     //WriteBlockState writes only the state and heightmap without any interactions, maps to the write part of vanilla LevelChunk.setBlockState
     protected virtual BlockState? WriteBlockState(BlockPos pos, BlockState state)
     {

@@ -65,6 +65,9 @@ public static class BlockStateProperties
     //Whether the daylight detector outputs inverted; when inverted it signals at night and not during the day, maps to vanilla INVERTED
     public static readonly BooleanProperty Inverted = new("inverted");
 
+    //Whether a decorated pot was cracked by a projectile or tool, maps to vanilla CRACKED
+    public static readonly BooleanProperty Cracked = new("cracked");
+
     //Note block pitch 0-24 covering two octaves, maps to vanilla NOTE
     public static readonly IntegerProperty Note = new("note", 0, 24);
 

@@ -1,11 +1,15 @@
 namespace NacreCraft.Network.Chat;
 
 using System.Globalization;
+using NacreCraft.Codec;
 
 //Text color, maps to vanilla net.minecraft.network.chat.TextColor
 //Supports named colors and custom RGB colors
 public sealed class TextColor
 {
+    //CODEC text color codec, maps to vanilla TextColor.CODEC
+    public static readonly Codec<TextColor> CODEC = new TextColorCodec();
+
     private const string CustomColorPrefix = "#";
 
     private static readonly Dictionary<string, TextColor> NamedColors = new();
@@ -109,4 +113,17 @@ public sealed class TextColor
     public static bool operator !=(TextColor? left, TextColor? right) => !(left == right);
 
     public override string ToString() => Serialize();
+}
+
+//TextColorCodec serializes colors by their named or hex form, maps to vanilla TextColor.CODEC
+internal sealed class TextColorCodec : ScalarCodec<TextColor>
+{
+    public override DataResult<TextColor> Parse<U>(DynamicOps<U> ops, U input)
+        => ops.GetStringValue(input).FlatMap(text =>
+            TextColor.ParseColor(text) is { } color
+                ? DataResult<TextColor>.Success(color)
+                : DataResult<TextColor>.Error(() => $"Unknown color: {text}"));
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, TextColor value)
+        => DataResult<U>.Success(ops.CreateString(value.Serialize()));
 }

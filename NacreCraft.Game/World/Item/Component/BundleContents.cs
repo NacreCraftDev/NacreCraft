@@ -99,13 +99,21 @@ public sealed class BundleContents : TooltipComponent
 
     //GetWeight a bundle counts as 1/16, a bee-filled one counts as 1, everything else is the reciprocal of its stack limit
     private static DataResult<Fraction> GetWeight(ItemInstance item)
+        => GetWeight(item.Get(DataComponents.BUNDLE_CONTENTS) as BundleContents,
+            item.Get(DataComponents.BEES) as Bees, item.GetMaxStackSize());
+
+    private static DataResult<Fraction> GetWeight(ItemStackTemplate item)
+        => GetWeight(item.Get<object>(DataComponents.BUNDLE_CONTENTS) as BundleContents,
+            item.Get<object>(DataComponents.BEES) as Bees, item.GetMaxStackSize());
+
+    private static DataResult<Fraction> GetWeight(BundleContents? bundle, Bees? bees, int maxStackSize)
     {
-        if (item.Get(DataComponents.BUNDLE_CONTENTS) is BundleContents bundle)
+        if (bundle is not null)
         {
             return bundle.Weight().Map(nestedWeight => nestedWeight.Add(BundleInBundleWeight));
         }
-        if (item.Get(DataComponents.BEES) is Bees bees && bees.Occupants.Count > 0) return BeehiveWeight;
-        return DataResult<Fraction>.Success(Fraction.GetFraction(1, item.GetMaxStackSize()));
+        if (bees is not null && bees.Occupants.Count > 0) return BeehiveWeight;
+        return DataResult<Fraction>.Success(Fraction.GetFraction(1, maxStackSize));
     }
 
     //Mutable mutable bundle, handles the actual insert and remove
@@ -194,7 +202,7 @@ public sealed class BundleContents : TooltipComponent
         public BundleContents ToImmutable()
         {
             var templates = new List<ItemStackTemplate>(_items.Count);
-            foreach (var item in _items) templates.Add(ItemStackTemplate.FromNonEmptyStack(item));
+            foreach (var item in _items) templates.Add(ItemStackTemplateExtensions.FromNonEmptyStack(item));
             return new BundleContents(templates, _selectedItem);
         }
 

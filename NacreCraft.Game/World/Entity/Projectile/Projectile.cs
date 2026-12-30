@@ -352,6 +352,26 @@ public abstract class Projectile : NacreCraft.Registry.Entity, TraceableEntity
         }
     }
 
+    //MayInteract whether the projectile may modify blocks at the position, maps to vanilla Entity.mayInteract
+    public virtual bool MayInteract(ServerLevel level, BlockPos pos) => true;
+
+    //MayBreak whether the projectile may break blocks such as decorated pots, maps to vanilla Projectile.mayBreak
+    public bool MayBreak(ServerLevel level)
+        => IsImpactProjectile()
+           && level.GameRules?.GetBool(NacreCraft.Game.World.Level.GameRules.ProjectilesCanBreakBlocks) != false;
+
+    //IsImpactProjectile whether this projectile belongs to impact_projectiles, with a fallback when entity type tags are not bound
+    private bool IsImpactProjectile()
+    {
+        if (HasEntityTypeTag(Type, EntityTypeTags.IMPACT_PROJECTILES)) return true;
+        if (BuiltInRegistries.ENTITY_TYPE.Get(EntityTypeTags.IMPACT_PROJECTILES) is not null) return false;
+        var path = Id.Path;
+        return path.EndsWith("arrow", StringComparison.Ordinal)
+               || path is "firework_rocket" or "snowball" or "fireball" or "small_fireball"
+                   or "egg" or "trident" or "dragon_fireball" or "wither_skull" or "wind_charge"
+                   or "breeze_wind_charge";
+    }
+
     //CanHitEntity whether the entity can be hit by this projectile; removed ones and the owner while still on it do not count
     public virtual bool CanHitEntity(NacreCraft.Registry.Entity entity)
     {

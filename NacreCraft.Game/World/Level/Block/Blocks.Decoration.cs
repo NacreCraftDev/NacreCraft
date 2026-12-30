@@ -3,6 +3,8 @@ using NacreCraft.Game.Server;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
+using NacreCraft.Game.World.Items.Component;
+using NacreCraft.Game.World.Items.Enchanting;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Particle;
@@ -509,8 +511,8 @@ public static partial class Blocks
     }
 
     //DaylightDetectorBlock daylight detector, outputs 0-15 from sky light and sun angle, inverted takes the complement
-    //Vanilla refreshes every 20 ticks via the block entity ticker; this project has no ticker channel, so scheduled ticks reschedule themselves for the same period
-    public sealed class DaylightDetectorBlock : NamedBlock
+    //The block entity ticker refreshes the signal every 20 ticks, matching the vanilla ticker
+    public sealed class DaylightDetectorBlock : BaseEntityBlock
     {
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(16.0, 0.0, 6.0);
 
@@ -567,25 +569,20 @@ public static partial class Blocks
         public override int OwnSignal(ServerLevel level, BlockPos pos, BlockState state)
             => state.GetValue(BlockStateProperties.Power);
 
-        //OnPlace computes once on placement and schedules the refresh cycle, maps to the first tick after the vanilla block entity is created
+        //NewBlockEntity creates the daylight detector block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new DaylightDetectorBlockEntity(pos);
+
+        //OnPlace computes once on placement; subsequent refreshes run from the block entity ticker
         public override void OnPlace(ServerLevel level, BlockPos pos, BlockState state, BlockState oldState,
             bool movedByPiston)
         {
             if (ReferenceEquals(oldState.Owner, state.Owner)) return;
             UpdateSignalStrength(level, pos, state);
-            level.ScheduleTick(pos, state.Owner, NextRefreshDelay(level));
         }
 
-        //Tick recomputes and reschedules at every multiple of 20, maps to gameTime % 20 in the vanilla tickEntity
+        //Tick still handles a stale scheduled tick from an older save without rescheduling; the block entity ticker owns the refresh cycle
         public override void Tick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
-        {
-            UpdateSignalStrength(level, pos, state);
-            level.ScheduleTick(pos, state.Owner, NextRefreshDelay(level));
-        }
-
-        //NextRefreshDelay ticks until the next multiple of 20, so all detectors refresh on the same tick like vanilla
-        private static int NextRefreshDelay(ServerLevel level)
-            => RefreshPeriod - (int)(level.GameTime % RefreshPeriod);
+            => UpdateSignalStrength(level, pos, state);
 
         //UseOn bare-hand right click toggles inverted, maps to vanilla useWithoutItem
         //Adventure and spectator modes cannot change it, same as vanilla player.mayBuild
@@ -601,7 +598,7 @@ public static partial class Blocks
 
         //UpdateSignalStrength recomputes the output strength from sky light and sun angle, maps to the vanilla method of the same name
         //Inverted takes 15 minus sky light directly; normal multiplies by the cosine of the sun height and drops to 0 at night
-        private static void UpdateSignalStrength(ServerLevel level, BlockPos pos, BlockState state)
+        public static void UpdateSignalStrength(ServerLevel level, BlockPos pos, BlockState state)
         {
             var target = EffectiveSkyBrightness(level, pos);
             var sunAngle = SunAngle(level) * (float)(Math.PI / 180.0);
@@ -731,15 +728,65 @@ public static partial class Blocks
             => Shape;
     }
 
-    //ConduitBlock conduit
-    public sealed class ConduitBlock : NamedBlock
+    //ConduitBlock conduit, maps to vanilla net.minecraft.world.level.block.ConduitBlock
+    //Waterloggable block entity block whose conduit searches for a prismarine frame and powers the conduit entity every 40 ticks
+    public sealed class ConduitBlock : BaseEntityBlock, SimpleWaterloggedBlock
     {
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Cube(6.0);
 
+        private static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
+
         public ConduitBlock(string name) : base(name) { }
+
+        //Properties states follow waterlogged in blocks.txt
+        public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>
+        {
+            ["waterlogged"] = WaterloggedProperty,
+        };
+
+        //Vanilla conduit defaults to waterlogged
+        protected override BlockState CreateDefaultState()
+            => StateDefinition.PossibleStates[0].SetValue(WaterloggedProperty, true);
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
+
+        //NewBlockEntity creates the conduit block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new ConduitBlockEntity(pos);
+
+        //GetFluidState a waterlogged conduit holds a water source, maps to vanilla getFluidState
+        public override FluidState GetFluidState(BlockState state)
+            => state.GetValue(WaterloggedProperty) ? Fluids.Water.GetSourceState(false) : base.GetFluidState(state);
+
+        //UpdateShape schedules the water tick while waterlogged, maps to vanilla updateShape
+        public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
+            Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
+        {
+            if (state.GetValue(WaterloggedProperty))
+                level.ScheduleTick(pos, Fluids.Water, Fluids.Water.GetTickDelay(level));
+            return base.UpdateShape(level, pos, state, directionToNeighbour, neighbourPos, neighbourState);
+        }
+
+        //GetStateForPlacement waterlogs only when the replaced fluid is a full water column, maps to vanilla getStateForPlacement
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing)
+        {
+            var fluidState = level.GetFluidState(pos);
+            return DefaultBlockState.SetValue(WaterloggedProperty, fluidState.IsWater && fluidState.IsFull);
+        }
+
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing, Direction lookingDirection)
+            => GetStateForPlacement(level, pos, face, horizontalFacing);
+
+        public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
+
+        //AnimateTick emits the conduit nautilus particles from the block entity's active frame, maps to the client ticker animation
+        public override void AnimateTick(ServerLevel level, BlockPos pos, BlockState state, RandomSource random)
+        {
+            if (level.GetBlockEntity<ConduitBlockEntity>(pos) is { } conduit)
+                ConduitBlockEntity.AnimationTick(level, pos, conduit, random);
+        }
     }
 
     //StonecutterBlock stonecutter
@@ -771,15 +818,198 @@ public static partial class Blocks
         }
     }
 
-    //DecoratedPotBlock decorated pot
-    public sealed class DecoratedPotBlock : NamedBlock
+    //DecoratedPotBlock decorated pot, maps to vanilla net.minecraft.world.level.block.DecoratedPotBlock
+    //Waterloggable single-item container whose facing selects the display direction and whose cracked state drops its sherds
+    public sealed class DecoratedPotBlock : BaseEntityBlock, SimpleWaterloggedBlock
     {
         private static readonly VoxelShape Shape = NacreCraft.Registry.Block.Column(14.0, 0.0, 16.0);
 
+        private static readonly EnumProperty<NacreCraft.Registry.Enums.Direction> FacingProperty =
+            BlockStateProperties.HorizontalFacing;
+        private static readonly BooleanProperty WaterloggedProperty = BlockStateProperties.Waterlogged;
+        private static readonly BooleanProperty CrackedProperty = BlockStateProperties.Cracked;
+
         public DecoratedPotBlock(string name) : base(name) { }
+
+        //Properties states follow facing|waterlogged|cracked in blocks.txt
+        public override IDictionary<string, PropertyBase> Properties => new Dictionary<string, PropertyBase>
+        {
+            ["facing"] = FacingProperty,
+            ["waterlogged"] = WaterloggedProperty,
+            ["cracked"] = CrackedProperty,
+        };
+
+        //Vanilla decorated pot starts facing north, dry and uncracked
+        protected override BlockState CreateDefaultState()
+            => StateDefinition.PossibleStates[0]
+                .SetValue(FacingProperty, NacreCraft.Registry.Enums.Direction.north)
+                .SetValue(WaterloggedProperty, false)
+                .SetValue(CrackedProperty, false);
 
         public override VoxelShape GetShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
             => Shape;
+
+        //NewBlockEntity creates the decorated pot block entity, maps to vanilla newBlockEntity
+        public override BlockEntity? NewBlockEntity(BlockPos pos, BlockState state) => new DecoratedPotBlockEntity(pos);
+
+        //GetFluidState a waterlogged pot holds a water source, maps to vanilla getFluidState
+        public override FluidState GetFluidState(BlockState state)
+            => state.GetValue(WaterloggedProperty) ? Fluids.Water.GetSourceState(false) : base.GetFluidState(state);
+
+        //UpdateShape schedules the water tick while waterlogged, maps to vanilla updateShape
+        public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,
+            Direction directionToNeighbour, BlockPos neighbourPos, BlockState neighbourState)
+        {
+            if (state.GetValue(WaterloggedProperty))
+                level.ScheduleTick(pos, Fluids.Water, Fluids.Water.GetTickDelay(level));
+            return base.UpdateShape(level, pos, state, directionToNeighbour, neighbourPos, neighbourState);
+        }
+
+        //GetStateForPlacement faces the player's horizontal direction and picks up waterlogging from the cell, maps to vanilla getStateForPlacement
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing)
+            => DefaultBlockState
+                .SetValue(FacingProperty, horizontalFacing.ToState())
+                .SetValue(WaterloggedProperty, level.GetFluidState(pos).Is(Fluids.Water))
+                .SetValue(CrackedProperty, false);
+
+        public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,
+            Direction horizontalFacing, Direction lookingDirection)
+            => GetStateForPlacement(level, pos, face, horizontalFacing);
+
+        //UseOn item interaction inserts one matching item or wobbles negatively, maps to vanilla useItemOn and try-with-empty-hand fallback
+        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state,
+            Direction face, InteractionHand hand)
+        {
+            var held = player.GetItemInHand(hand);
+            if (held.IsEmpty()) return UseOn(level, player, pos, state, face);
+            if (level.GetBlockEntity<DecoratedPotBlockEntity>(pos) is not { } pot) return false;
+            var potItem = pot.GetTheItem();
+            if (!potItem.IsEmpty()
+                && (!potItem.IsSameItemAndComponentsAs(held) || potItem.GetCount() >= potItem.GetMaxStackSize()))
+                return UseOn(level, player, pos, state, face);
+            pot.Wobble(DecoratedPotBlockEntity.WobbleStyle.Positive);
+            player.AwardStat(GameStats.ItemUsed.Get(held.GetItem()));
+            var awarded = held.CopyWithCount(1);
+            if (!player.HasInfiniteMaterials()) held.Shrink(1);
+            float pitchBend;
+            if (pot.IsEmpty())
+            {
+                pot.SetTheItem(awarded);
+                pitchBend = (float)awarded.GetCount() / awarded.GetMaxStackSize();
+            }
+            else
+            {
+                potItem.Grow(1);
+                pot.SetTheItem(potItem);
+                pitchBend = (float)potItem.GetCount() / potItem.GetMaxStackSize();
+            }
+            level.PlaySound(SoundEvents.DecoratedPotInsert, SoundSource.Blocks, pos, 1.0f,
+                0.7f + 0.5f * pitchBend);
+            level.SendParticles(ParticleTypes.DustPlume.Options,
+                new Vec3(pos.X + 0.5, pos.Y + 1.2, pos.Z + 0.5), Vec3.Zero, 0.0f, 7);
+            level.GameEvent(player, GameEvent.BlockChange, pos);
+            return true;
+        }
+
+        //UseOn bare-hand interaction plays the insert-fail wobble, maps to vanilla useWithoutItem
+        public override bool UseOn(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state,
+            Direction face)
+        {
+            if (level.GetBlockEntity<DecoratedPotBlockEntity>(pos) is not { } pot) return false;
+            level.PlaySound(SoundEvents.DecoratedPotInsertFail, SoundSource.Blocks, pos, 1.0f, 1.0f);
+            pot.Wobble(DecoratedPotBlockEntity.WobbleStyle.Negative);
+            level.GameEvent(player, GameEvent.BlockChange, pos);
+            return true;
+        }
+
+        //PlayerWillDestroy cracks the pot instead of shattering it when the tool belongs to breaks_decorated_pots and lacks the shattering-preventing enchantment
+        public override void PlayerWillDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state)
+        {
+            var tool = player.GetItemInHand(InteractionHand.MainHand);
+            if (IsPotBreakingTool(tool)
+                && !EnchantmentHelper.HasTag(tool, EnchantmentTags.PREVENTS_DECORATED_POT_SHATTERING))
+                level.SetBlock(pos, state.SetValue(CrackedProperty, true), BlockUpdateFlags.None);
+            base.PlayerWillDestroy(level, player, pos, state);
+        }
+
+        //IsPotBreakingTool whether the tool shatters decorated pots
+        //Falls back to the vanilla tag contents when the item tag data is not bound
+        private static bool IsPotBreakingTool(ItemStack tool)
+        {
+            if (tool.Is(ItemTags.BreaksDecoratedPots)) return true;
+            if (BuiltInRegistries.ITEM.Get(ItemTags.BreaksDecoratedPots) is not null) return false;
+            var path = tool.GetItem().Id.Path;
+            return path.EndsWith("_sword", StringComparison.Ordinal)
+                   || path.EndsWith("_axe", StringComparison.Ordinal)
+                   || path.EndsWith("_pickaxe", StringComparison.Ordinal)
+                   || path.EndsWith("_shovel", StringComparison.Ordinal)
+                   || path.EndsWith("_hoe", StringComparison.Ordinal)
+                   || path is "trident" or "mace";
+        }
+
+        //OnProjectileHit a breaking projectile cracks the pot and destroys it with drops, maps to vanilla onProjectileHit
+        public override void OnProjectileHit(ServerLevel level, BlockState state, BlockHitResult hit,
+            NacreCraft.Game.World.Entity.Projectile projectile)
+        {
+            var pos = hit.BlockPos;
+            if (projectile.MayInteract(level, pos) && projectile.MayBreak(level))
+            {
+                level.SetBlock(pos, state.SetValue(CrackedProperty, true), BlockUpdateFlags.None);
+                level.BlockUpdateSink?.DestroyBlock(pos, true, BlockUpdateFlags.UpdateLimitDefault);
+            }
+        }
+
+        //GetDrops a cracked pot drops its four ordered decorations while an intact pot drops itself with its decorations component
+        //PlayerWillDestroy already wrote the cracked state into the level, so the effective state at the position takes precedence over the caller's snapshot
+        public override IEnumerable<ItemStack> GetDrops(ServerLevel level, NacreCraft.Registry.Entity? breaker,
+            BlockPos pos, BlockState state, BlockEntity? blockEntity, ItemStack tool,
+            float? explosionRadius = null)
+        {
+            var effectiveState = level.GetBlockState(pos) is { } current && ReferenceEquals(current.Owner, this)
+                ? current
+                : state;
+            if (effectiveState.GetValue(CrackedProperty))
+            {
+                if (blockEntity is not DecoratedPotBlockEntity crackedPot) return Array.Empty<ItemStack>();
+                return crackedPot.GetDecorations().Ordered()
+                    .Select(item => new ItemStack(item.BuiltInRegistryHolder, 1, DataComponentPatch.Empty))
+                    .ToList();
+            }
+            if (blockEntity is DecoratedPotBlockEntity pot)
+                return new[] { DecoratedPotBlockEntity.CreateDecoratedPotInstance(pot.GetDecorations()) };
+            return base.GetDrops(level, breaker, pos, effectiveState, blockEntity, tool, explosionRadius);
+        }
+
+        //GetCloneItemStack copies the pot block item with its current decorations, maps to vanilla getCloneItemStack
+        public override ItemStack GetCloneItemStack(ServerLevel level, BlockPos pos, BlockState state)
+            => level.GetBlockEntity<DecoratedPotBlockEntity>(pos) is { } pot
+                ? DecoratedPotBlockEntity.CreateDecoratedPotInstance(pot.GetDecorations())
+                : base.GetCloneItemStack(level, pos, state);
+
+        //AffectNeighborsAfterRemoval notifies neighbours so comparators recompute, maps to vanilla affectNeighborsAfterRemoval
+        public override void AffectNeighborsAfterRemoval(ServerLevel level, BlockPos pos, BlockState state,
+            bool movedByPiston)
+            => Containers.UpdateNeighboursAfterDestroy(state, level, pos);
+
+        public override bool HasAnalogOutputSignal => true;
+
+        //GetAnalogOutputSignal comparator output from the single-slot container fullness, maps to vanilla getAnalogOutputSignal
+        public override int GetAnalogOutputSignal(ServerLevel level, BlockPos pos, BlockState state,
+            Direction direction)
+            => AbstractContainerMenu.GetRedstoneSignalFromBlockEntity(level.GetBlockEntity<BlockEntity>(pos));
+
+        //Rotate turns the facing with the structure rotation, maps to vanilla rotate
+        public BlockState Rotate(BlockState state, StructureRotation rotation)
+            => state.SetValue(FacingProperty,
+                StructureTransforms.Rotate(rotation, state.GetValue(FacingProperty).ToPrimitive()).ToState());
+
+        //Mirror mirrors the facing, maps to vanilla mirror
+        public BlockState Mirror(BlockState state, StructureMirror mirror)
+            => Rotate(state, StructureTransforms.GetRotation(mirror,
+                state.GetValue(FacingProperty).ToPrimitive()));
+
+        public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
     }
 
     //HeavyCoreBlock heavy core

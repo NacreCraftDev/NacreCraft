@@ -13,7 +13,7 @@ public sealed class ChatType
     public ChatTypeDecoration Narration { get; }
 
     //DIRECT_STREAM_CODEC directly codes the two ChatTypeDecoration fields, maps to vanilla DIRECT_STREAM_CODEC
-    public static StreamCodec<RegistryFriendlyByteBuf, ChatType> DirectStreamCodec { get; }
+    public static StreamCodec<FriendlyByteBuf, ChatType> DirectStreamCodec { get; }
         = new ChatTypeDirectCodec();
 
     //STREAM_CODEC encodes Holder through the CHAT_TYPE registry id, maps to vanilla STREAM_CODEC
@@ -74,16 +74,16 @@ public sealed class ChatType
 }
 
 //ChatTypeDirectCodec directly codes the two ChatTypeDecoration fields of ChatType
-internal sealed class ChatTypeDirectCodec : StreamCodec<RegistryFriendlyByteBuf, ChatType>
+internal sealed class ChatTypeDirectCodec : StreamCodec<FriendlyByteBuf, ChatType>
 {
-    public ChatType Decode(RegistryFriendlyByteBuf buf)
+    public ChatType Decode(FriendlyByteBuf buf)
     {
         var chat = ChatTypeDecoration.StreamCodec.Decode(buf);
         var narration = ChatTypeDecoration.StreamCodec.Decode(buf);
         return new(chat, narration);
     }
 
-    public void Encode(RegistryFriendlyByteBuf buf, ChatType value)
+    public void Encode(FriendlyByteBuf buf, ChatType value)
     {
         ChatTypeDecoration.StreamCodec.Encode(buf, value.Chat);
         ChatTypeDecoration.StreamCodec.Encode(buf, value.Narration);
@@ -154,14 +154,16 @@ internal sealed class ChatTypeBoundCodec : StreamCodec<RegistryFriendlyByteBuf, 
 //decoration, and the data pack only uses the plain style
 internal sealed class ChatTypeCodec : AbstractMapCodec<ChatType>
 {
-    private static readonly MapCodec<ChatTypeDecoration> Decoration =
-        RecordCodecBuilder.Of2<ChatTypeDecoration, string, IReadOnlyList<string>>(
+    private static readonly Codec<ChatTypeDecoration> Decoration =
+        RecordCodecBuilder.Of3<ChatTypeDecoration, string, IReadOnlyList<ChatTypeDecoration.Parameter>, Style>(
             Codecs.String.FieldOf("translation_key")
                 .ForGetter<ChatTypeDecoration, string>(decoration => decoration.TranslationKey),
-            Codecs.String.ListOf().FieldOf("parameters")
-                .ForGetter<ChatTypeDecoration, IReadOnlyList<string>>(
-                    decoration => decoration.Parameters.Select(parameter => parameter.GetName()).ToList()),
-            (key, parameters) => new ChatTypeDecoration(key, parameters.Select(ParseParameter).ToList(), Style.Empty));
+            new ChatTypeParameterCodec().ListOf().FieldOf("parameters")
+                .ForGetter<ChatTypeDecoration, IReadOnlyList<ChatTypeDecoration.Parameter>>(
+                    decoration => decoration.Parameters),
+            StyleSerialization.CODEC.OptionalFieldOf("style", Style.Empty)
+                .ForGetter<ChatTypeDecoration, Style>(decoration => decoration.Style),
+            (key, parameters, style) => new ChatTypeDecoration(key, parameters.ToList(), style));
 
     public override DataResult<ChatType> Decode<U>(DynamicOps<U> ops, MapLike<U> input)
     {
@@ -175,7 +177,11 @@ internal sealed class ChatTypeCodec : AbstractMapCodec<ChatType>
     }
 
     public override RecordBuilder<U> EncodeTo<U>(DynamicOps<U> ops, ChatType value, RecordBuilder<U> builder)
-        => throw new NotSupportedException("encoding chat types is not supported yet");
+    {
+        builder.Add("chat", Decoration.EncodeStart(ops, value.Chat).GetOrThrow());
+        builder.Add("narration", Decoration.EncodeStart(ops, value.Narration).GetOrThrow());
+        return builder;
+    }
 
     private static DataResult<ChatTypeDecoration> ReadDecoration<U>(DynamicOps<U> ops, MapLike<U> input, string name)
     {
@@ -183,12 +189,4 @@ internal sealed class ChatTypeCodec : AbstractMapCodec<ChatType>
         if (!tag.IsPresent) return DataResult<ChatTypeDecoration>.Error(() => $"missing {name} decoration");
         return ops.GetMap(tag.Get()).FlatMap(map => Decoration.Decode(ops, map));
     }
-
-    //ParseParameter maps the serialized parameter name back to the enum, unknown names fall back to sender like vanilla
-    private static ChatTypeDecoration.Parameter ParseParameter(string name) => name switch
-    {
-        "target" => ChatTypeDecoration.Parameter.TARGET,
-        "content" => ChatTypeDecoration.Parameter.CONTENT,
-        _ => ChatTypeDecoration.Parameter.SENDER
-    };
 }

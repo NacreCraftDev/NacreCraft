@@ -22,9 +22,10 @@ public sealed record CustomAll(Identifier Id, Optional<CompoundTag> Additions) :
 
     public Optional<ClickEvent> CreateAction(IReadOnlyDictionary<string, Action.ValueGetter> parameters)
     {
-        var tag = Additions.IsPresent ? (CompoundTag)Additions.Get().Copy() : new CompoundTag();
-        foreach (var (key, value) in parameters) tag.Put(key, value.AsTag());
-        return Optional<ClickEvent>.Of(new ClickEvent.Custom(Id, Optional<CompoundTag>.Of(tag)));
+        var tag = Additions.IsPresent ? Additions.Get().Copy() : new CompoundTag();
+        if (tag is CompoundTag compound)
+            foreach (var (key, value) in parameters) compound.Put(key, value.AsTag());
+        return Optional<ClickEvent>.Of(new ClickEvent.Custom(Id, Optional<Tag>.Of(tag)));
     }
 }
 

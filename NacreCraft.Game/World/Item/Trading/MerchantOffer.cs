@@ -9,7 +9,7 @@ namespace NacreCraft.Game.World.Items.Trading;
 public sealed class MerchantOffer
 {
     private static readonly Codec<ItemStack> StackCodec =
-        ItemStackTemplate.PersistentCodec.Xmap(template => template.Create(), stack => ItemStackTemplate.FromStack(stack));
+        ItemStackTemplate.PersistentCodec.Xmap(template => template.Create(), stack => ItemStackTemplateExtensions.FromStack(stack));
 
     public static readonly Codec<MerchantOffer> Codec = RecordCodecBuilder.Of10(
         ItemCost.Codec.FieldOf("buy").ForGetter((MerchantOffer offer) => offer.BaseCostA),

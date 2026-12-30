@@ -341,7 +341,7 @@ public sealed class ParticleOptionsCodec : AbstractMapCodec<NacreCraft.Game.Worl
                 BlockStateField.EncodeTo(ops, block.State, builder);
                 break;
             case ItemParticleOption item:
-                ItemField.EncodeTo(ops, ItemStackTemplate.FromStack(item.Item), builder);
+                ItemField.EncodeTo(ops, ItemStackTemplateExtensions.FromStack(item.Item), builder);
                 break;
             case DustParticleOptions dust:
                 ColorRgbField.EncodeTo(ops, dust.Color, builder);

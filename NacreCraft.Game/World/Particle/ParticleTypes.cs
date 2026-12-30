@@ -29,6 +29,10 @@ public static class ParticleTypes
     public static SimpleParticleType Smoke { get; private set; } = null!;
 
     public static SimpleParticleType Enchant { get; private set; } = null!;
+
+    public static SimpleParticleType Nautilus { get; private set; } = null!;
+
+    public static SimpleParticleType DustPlume { get; private set; } = null!;
     public static SimpleParticleType Explosion { get; private set; } = null!;
     public static SimpleParticleType Cloud { get; private set; } = null!;
     public static SimpleParticleType Flame { get; private set; } = null!;
@@ -144,7 +148,7 @@ public static class ParticleTypes
         Simple("bubble_pop", false);                                      //79
         Simple("current_down", false);                                    //80
         Simple("bubble_column_up", false);                                //81
-        Simple("nautilus", false);                                        //82
+        Nautilus = Simple("nautilus", false);                             //82
         Simple("dolphin", false);                                         //83
         Simple("campfire_cosy_smoke", true);                              //84
         Simple("campfire_signal_smoke", true);                            //85
@@ -176,7 +180,7 @@ public static class ParticleTypes
         Simple("scrape", true);                                           //111
         ShriekType("shriek", false);                                      //112
         Simple("egg_crack", false);                                       //113
-        Simple("dust_plume", false);                                      //114
+        DustPlume = Simple("dust_plume", false);                          //114
         TrialSpawnerDetection = Simple("trial_spawner_detection", true);  //115
         TrialSpawnerDetectionOminous = Simple("trial_spawner_detection_ominous", true); //116
         VaultConnection = Simple("vault_connection", true);               //117

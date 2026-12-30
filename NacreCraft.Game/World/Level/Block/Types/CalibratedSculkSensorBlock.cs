@@ -50,9 +50,6 @@ public class CalibratedSculkSensorBlock : BaseEntityBlock, SimpleWaterloggedBloc
     private static readonly SoundEvent AmethystResonateSound =
         new(Identifier.WithDefaultNamespace("block.amethyst_block.resonate"));
 
-    //Local block entity type for the calibrated sensor, vanilla id and raw id 35; BlockEntityTypes does not register it yet
-    private static readonly BlockEntityType SensorEntityType = new CalibratedSculkSensorType();
-
     private readonly string _name;
 
     public CalibratedSculkSensorBlock(string name) : base(name) => _name = name;
@@ -236,98 +233,4 @@ public class CalibratedSculkSensorBlock : BaseEntityBlock, SimpleWaterloggedBloc
     public override bool IsPathfindable(BlockState state, PathComputationType type) => false;
 
     public override bool UseShapeForLightOcclusion => true;
-
-    //CalibratedSculkSensorType local block entity type, vanilla id and raw id 35
-    private sealed class CalibratedSculkSensorType : BlockEntityType
-    {
-        public override Identifier Id => Identifier.WithDefaultNamespace("calibrated_sculk_sensor");
-        public override int RawId => 35;
-        public override BlockEntity Create(BlockPos pos) => new CalibratedSculkSensorBlockEntity(pos);
-    }
-
-    //CalibratedSculkSensorBlockEntity the sensor's vibration storage and calibrated frequency filter
-    //BlockEntityTypes does not register the calibrated type yet; this uses the local type with the vanilla id so behavior works in memory
-    private sealed class CalibratedSculkSensorBlockEntity : BlockEntity, VibrationSystem
-    {
-        public const int ListenerRange = 16;
-
-        private readonly VibrationSystem.Listener _listener;
-        private readonly VibrationSystem.User _user;
-
-        public CalibratedSculkSensorBlockEntity(BlockPos pos) : base(SensorEntityType, pos)
-        {
-            _user = new CalibratedVibrationUser(this, pos);
-            _listener = new VibrationSystem.Listener(this);
-        }
-
-        public int LastVibrationFrequency { get; set; }
-
-        public VibrationSystem.Data VibrationData { get; } = new();
-
-        public VibrationSystem.User VibrationUser => _user;
-
-        public VibrationSystem.Listener Listener => _listener;
-
-        public BlockState? BlockState => Level?.GetBlockState(Pos);
-
-        public override void Tick()
-        {
-            if (Level is { } level) VibrationSystem.Ticker.Tick(level, VibrationData, _user);
-        }
-
-        public override void SaveAdditional(CompoundTag tag)
-            => tag.PutInt("last_vibration_frequency", LastVibrationFrequency);
-
-        public override void LoadAdditional(CompoundTag tag)
-            => LastVibrationFrequency = tag.GetIntOr("last_vibration_frequency", 0);
-
-        //CalibratedVibrationUser the sensor's listener behaviour with the 16 block radius and frequency filter, maps to vanilla CalibratedSculkSensorBlockEntity.VibrationUser
-        private sealed class CalibratedVibrationUser(CalibratedSculkSensorBlockEntity sensor, BlockPos pos)
-            : VibrationSystem.User
-        {
-            private readonly BlockPositionSource _positionSource = new(pos);
-
-            public int ListenerRadius => ListenerRange;
-
-            public PositionSource PositionSource => _positionSource;
-
-            public bool CanTriggerAvoidVibration => true;
-
-            public bool RequiresAdjacentChunksToBeTicking => true;
-
-            //CanReceiveVibration filters by the comparator signal entering the facing side, then runs the base sensor checks
-            public bool CanReceiveVibration(ServerLevel level, BlockPos sourcePos, GameEvent gameEvent,
-                GameEvent.Context context)
-            {
-                if (sensor.BlockState is not { } state || !CanActivate(state)) return false;
-                var comparisonType = GetBackSignal(level, pos, state);
-                var frequency = VibrationSystem.GetGameEventFrequency(gameEvent);
-                if (comparisonType != 0 && frequency != comparisonType) return false;
-                if (sourcePos == pos
-                    && (ReferenceEquals(gameEvent, GameEvent.BlockDestroy)
-                        || ReferenceEquals(gameEvent, GameEvent.BlockPlace))) return false;
-                return frequency != 0;
-            }
-
-            private static int GetBackSignal(ServerLevel level, BlockPos pos, BlockState state)
-            {
-                var direction = state.GetValue(FACING).ToPrimitive().Opposite;
-                return level.GetSignal(pos.Offset(direction), direction);
-            }
-
-            public void OnReceiveVibration(ServerLevel level, BlockPos sourcePos, GameEvent gameEvent,
-                NacreCraft.Registry.Entity? entity, NacreCraft.Registry.Entity? projectileOwner,
-                float receivingDistance)
-            {
-                if (sensor.BlockState is not { } state || !CanActivate(state)) return;
-                if (state.Owner is not CalibratedSculkSensorBlock block) return;
-                var frequency = VibrationSystem.GetGameEventFrequency(gameEvent);
-                sensor.LastVibrationFrequency = frequency;
-                var power = VibrationSystem.GetRedstoneStrengthForDistance(receivingDistance, ListenerRange);
-                block.Activate(entity, level, pos, state, power, frequency);
-            }
-
-            public void OnDataChanged() => sensor.Level?.BlockEntityChanged(sensor.Pos);
-        }
-    }
 }

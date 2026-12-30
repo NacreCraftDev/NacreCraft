@@ -59,7 +59,7 @@ public sealed record ChargedProjectiles(IReadOnlyList<ItemStackTemplate> Items)
         var list = new List<ItemStackTemplate>(items.Count);
         foreach (var stack in items)
         {
-            if (!stack.IsEmpty() && list.Count < 1024) list.Add(ItemStackTemplate.FromStack(stack));
+            if (!stack.IsEmpty() && list.Count < 1024) list.Add(ItemStackTemplateExtensions.FromStack(stack));
         }
         return list.Count == 0 ? Empty : new ChargedProjectiles(list);
     }
@@ -86,5 +86,5 @@ public sealed record SulfurCubeContent(ItemStackTemplate AbsorbedBlockItemStack)
             value => value.AbsorbedBlockItemStack);
 
     public static SulfurCubeContent OfNonEmpty(ItemStack stack)
-        => new(ItemStackTemplate.FromNonEmptyStack(stack));
+        => new(ItemStackTemplateExtensions.FromNonEmptyStack(stack));
 }

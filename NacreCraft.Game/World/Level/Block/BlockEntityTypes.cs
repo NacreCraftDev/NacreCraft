@@ -130,6 +130,38 @@ public static class BlockEntityTypes
         public override BlockEntity Create(BlockPos pos) => new EnchantingTableBlockEntity(pos);
     }
 
+    //DaylightDetectorType daylight detector type, index 17 in vanilla BlockEntityTypes declaration order
+    public sealed class DaylightDetectorType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("daylight_detector");
+        public override int RawId => 17;
+        public override BlockEntity Create(BlockPos pos) => new DaylightDetectorBlockEntity(pos);
+    }
+
+    //ConduitType conduit type, index 25 in vanilla BlockEntityTypes declaration order
+    public sealed class ConduitType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("conduit");
+        public override int RawId => 25;
+        public override BlockEntity Create(BlockPos pos) => new ConduitBlockEntity(pos);
+    }
+
+    //CalibratedSculkSensorType calibrated sculk sensor type, index 35 in vanilla BlockEntityTypes declaration order
+    public sealed class CalibratedSculkSensorType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("calibrated_sculk_sensor");
+        public override int RawId => 35;
+        public override BlockEntity Create(BlockPos pos) => new CalibratedSculkSensorBlockEntity(pos);
+    }
+
+    //DecoratedPotType decorated pot type, index 41 in vanilla BlockEntityTypes declaration order
+    public sealed class DecoratedPotType : BlockEntityType
+    {
+        public override Identifier Id => Identifier.WithDefaultNamespace("decorated_pot");
+        public override int RawId => 41;
+        public override BlockEntity Create(BlockPos pos) => new DecoratedPotBlockEntity(pos);
+    }
+
     //BellType bell type, index 30 in vanilla BlockEntityTypes declaration order
     public sealed class BellType : BlockEntityType
     {
@@ -247,6 +279,14 @@ public static class BlockEntityTypes
     public static readonly BrewingStandType BREWING_STAND = new();
 
     public static readonly EnchantingTableType ENCHANTING_TABLE = new();
+
+    public static readonly DaylightDetectorType DAYLIGHT_DETECTOR = new();
+
+    public static readonly ConduitType CONDUIT = new();
+
+    public static readonly CalibratedSculkSensorType CALIBRATED_SCULK_SENSOR = new();
+
+    public static readonly DecoratedPotType DECORATED_POT = new();
 
     public static readonly SpawnerType SPAWNER = new();
 
@@ -412,6 +452,10 @@ public static class BlockEntityTypes
         Register(CREAKING_HEART);
         Register(BREWING_STAND);
         Register(ENCHANTING_TABLE);
+        Register(DAYLIGHT_DETECTOR);
+        Register(CONDUIT);
+        Register(CALIBRATED_SCULK_SENSOR);
+        Register(DECORATED_POT);
         Register(BELL);
         Register(BEEHIVE);
         Register(BARREL);

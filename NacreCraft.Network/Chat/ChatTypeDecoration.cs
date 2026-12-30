@@ -1,3 +1,5 @@
+using NacreCraft.Codec;
+
 namespace NacreCraft.Network.Chat;
 
 //ChatTypeDecoration chat type decoration, maps to vanilla net.minecraft.network.chat.ChatTypeDecoration
@@ -9,7 +11,18 @@ public sealed class ChatTypeDecoration
     public List<Parameter> Parameters { get; }
     public Style Style { get; }
 
-    public static StreamCodec<RegistryFriendlyByteBuf, ChatTypeDecoration> StreamCodec { get; }
+    //CODEC data pack codec, maps to vanilla ChatTypeDecoration.CODEC
+    public static readonly Codec<ChatTypeDecoration> CODEC =
+        RecordCodecBuilder.Of3<ChatTypeDecoration, string, IReadOnlyList<Parameter>, Style>(
+            Codecs.String.FieldOf("translation_key").ForGetter((ChatTypeDecoration value) => value.TranslationKey),
+            new ChatTypeParameterCodec().ListOf().FieldOf("parameters")
+                .ForGetter((ChatTypeDecoration value) => value.Parameters),
+            StyleSerialization.CODEC.OptionalFieldOf("style", Style.Empty)
+                .ForGetter((ChatTypeDecoration value) => value.Style),
+            (key, parameters, style) => new ChatTypeDecoration(key, parameters.ToList(), style));
+
+    //StreamCodec network codec, maps to vanilla ChatTypeDecoration.STREAM_CODEC
+    public static StreamCodec<FriendlyByteBuf, ChatTypeDecoration> StreamCodec { get; }
         = new ChatTypeDecorationCodec();
 
     public ChatTypeDecoration(string translationKey, List<Parameter> parameters, Style style)
@@ -27,13 +40,13 @@ public sealed class ChatTypeDecoration
     public static ChatTypeDecoration IncomingDirectMessage(string translationKey)
         => new(translationKey,
             new List<Parameter> { Parameter.SENDER, Parameter.CONTENT },
-            Style.Empty.WithColor(0x808080));
+            Style.Empty.WithColor(0x808080).WithItalic(true));
 
     //OutgoingDirectMessage gray italic TARGET+CONTENT, aligns with vanilla outgoingDirectMessage
     public static ChatTypeDecoration OutgoingDirectMessage(string translationKey)
         => new(translationKey,
             new List<Parameter> { Parameter.TARGET, Parameter.CONTENT },
-            Style.Empty.WithColor(0x808080));
+            Style.Empty.WithColor(0x808080).WithItalic(true));
 
     //TeamMessage TARGET+SENDER+CONTENT, aligns with vanilla teamMessage
     public static ChatTypeDecoration TeamMessage(string translationKey)
@@ -42,7 +55,6 @@ public sealed class ChatTypeDecoration
             Style.Empty);
 
     //Parameter decoration parameter enum, aligns with vanilla ChatTypeDecoration.Parameter
-    //Coded by VarInt id; out-of-range falls back to SENDER via BY_ID
     public enum Parameter
     {
         SENDER = 0,
@@ -58,7 +70,7 @@ public static class ParameterExtensions
     public static ChatTypeDecoration.Parameter ById(int id)
         => id >= 0 && id <= 2 ? (ChatTypeDecoration.Parameter)id : ChatTypeDecoration.Parameter.SENDER;
 
-    //GetName returns the lowercase name, aligns with vanilla getSerializedName
+    //GetName returns the lowercase name, aligns to getSerializedName
     public static string GetName(this ChatTypeDecoration.Parameter parameter) => parameter switch
     {
         ChatTypeDecoration.Parameter.SENDER => "sender",
@@ -68,59 +80,42 @@ public static class ParameterExtensions
     };
 }
 
-//ChatTypeDecorationCodec codes the chat type decoration: translationKey(string) + parameters(VarInt length-prefixed list) + style
-//The simplified Style codec uses a packed byte of flags + the necessary fields covering color/bold/italic/underlined/strikethrough/obfuscated
-internal sealed class ChatTypeDecorationCodec : StreamCodec<RegistryFriendlyByteBuf, ChatTypeDecoration>
+//ChatTypeParameterCodec parameter enum codec by serialized name, maps to vanilla Parameter.CODEC
+internal sealed class ChatTypeParameterCodec : ScalarCodec<ChatTypeDecoration.Parameter>
 {
-    public ChatTypeDecoration Decode(RegistryFriendlyByteBuf buf)
+    public override DataResult<ChatTypeDecoration.Parameter> Parse<U>(DynamicOps<U> ops, U input)
+        => ops.GetStringValue(input).FlatMap(name => name switch
+        {
+            "sender" => DataResult<ChatTypeDecoration.Parameter>.Success(ChatTypeDecoration.Parameter.SENDER),
+            "target" => DataResult<ChatTypeDecoration.Parameter>.Success(ChatTypeDecoration.Parameter.TARGET),
+            "content" => DataResult<ChatTypeDecoration.Parameter>.Success(ChatTypeDecoration.Parameter.CONTENT),
+            _ => DataResult<ChatTypeDecoration.Parameter>.Error(() => $"Unknown decoration parameter {name}")
+        });
+
+    public override DataResult<U> EncodeStart<U>(DynamicOps<U> ops, ChatTypeDecoration.Parameter value)
+        => DataResult<U>.Success(ops.CreateString(value.GetName()));
+}
+
+//ChatTypeDecorationCodec codes the chat type decoration: translationKey(string) + parameters(VarInt length-prefixed list) + style
+internal sealed class ChatTypeDecorationCodec : StreamCodec<FriendlyByteBuf, ChatTypeDecoration>
+{
+    public ChatTypeDecoration Decode(FriendlyByteBuf buf)
     {
         var key = buf.ReadString();
         int count = buf.ReadVarInt();
         var parameters = new List<ChatTypeDecoration.Parameter>(count);
         for (int i = 0; i < count; i++)
             parameters.Add(ParameterExtensions.ById(buf.ReadVarInt()));
-        var style = ReadStyle(buf);
+        var style = StyleSerialization.StreamCodec.Decode(buf);
         return new(key, parameters, style);
     }
 
-    public void Encode(RegistryFriendlyByteBuf buf, ChatTypeDecoration value)
+    public void Encode(FriendlyByteBuf buf, ChatTypeDecoration value)
     {
         buf.WriteString(value.TranslationKey);
         buf.WriteVarInt(value.Parameters.Count);
         foreach (var p in value.Parameters)
             buf.WriteVarInt((int)p);
-        WriteStyle(buf, value.Style);
-    }
-
-    //ReadStyle simplified Style decode: packed byte flags + corresponding fields
-    internal static Style ReadStyle(RegistryFriendlyByteBuf buf)
-    {
-        byte flags = buf.ReadByte();
-        var style = Style.Empty;
-        if ((flags & 0x01) != 0)
-        {
-            var color = TextColor.ParseColor(buf.ReadString());
-            if (color is not null) style = style.WithColor(color);
-        }
-        if ((flags & 0x02) != 0) style = style.WithBold(true);
-        if ((flags & 0x04) != 0) style = style.WithItalic(true);
-        if ((flags & 0x08) != 0) style = style.WithUnderlined(true);
-        if ((flags & 0x10) != 0) style = style.WithStrikethrough(true);
-        if ((flags & 0x20) != 0) style = style.WithObfuscated(true);
-        return style;
-    }
-
-    //WriteStyle simplified Style encode: packed byte flags + corresponding fields
-    internal static void WriteStyle(RegistryFriendlyByteBuf buf, Style style)
-    {
-        byte flags = 0;
-        if (style.Color is not null) flags |= 0x01;
-        if (style.IsBold) flags |= 0x02;
-        if (style.IsItalic) flags |= 0x04;
-        if (style.IsUnderlined) flags |= 0x08;
-        if (style.IsStrikethrough) flags |= 0x10;
-        if (style.IsObfuscated) flags |= 0x20;
-        buf.WriteByte(flags);
-        if (style.Color is not null) buf.WriteString(style.Color.Serialize());
+        StyleSerialization.StreamCodec.Encode(buf, value.Style);
     }
 }

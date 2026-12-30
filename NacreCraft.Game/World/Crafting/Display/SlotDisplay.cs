@@ -166,7 +166,7 @@ public abstract class SlotDisplay
 
         public ItemStackSlotDisplay(ItemStackTemplate stack) => Stack = stack;
 
-        public ItemStackSlotDisplay(ItemStack stack) : this(ItemStackTemplate.FromNonEmptyStack(stack))
+        public ItemStackSlotDisplay(ItemStack stack) : this(ItemStackTemplateExtensions.FromNonEmptyStack(stack))
         {
         }
 
@@ -345,7 +345,7 @@ public abstract class SlotDisplay
 
     //ItemDisplayResult convenience for wrapping a recipe result stack
     public static SlotDisplay OfStack(ItemStack stack)
-        => stack.IsEmpty() ? Empty.Instance : new ItemStackSlotDisplay(ItemStackTemplate.FromNonEmptyStack(stack));
+        => stack.IsEmpty() ? Empty.Instance : new ItemStackSlotDisplay(ItemStackTemplateExtensions.FromNonEmptyStack(stack));
 
     //OfIngredient ingredient display matching vanilla Ingredient.display
     public static SlotDisplay OfIngredient(Ingredient ingredient)
