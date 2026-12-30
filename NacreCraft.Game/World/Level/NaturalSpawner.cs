@@ -1,6 +1,7 @@
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.Block;
+using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.LevelGen.Structure;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -445,6 +446,88 @@ public static class NaturalSpawner
         if (!fluidState.IsEmpty) return false;
         if (blockState.Is(BlockTags.PreventMobSpawningInside)) return false;
         return true;
+    }
+
+    //SpawnMobsForChunkGeneration creates the initial creatures of a newly generated chunk, maps to vanilla spawnMobsForChunkGeneration
+    //Only the CREATURE category is placed; biome creature probability drives repeated group attempts
+    public static void SpawnMobsForChunkGeneration(WorldGenRegion region, Holder<Biome> biome, ChunkPos chunkPos,
+        RandomSource random)
+    {
+        var mobSettings = biome.Value.MobSettings;
+        if (!mobSettings.Spawners.TryGetValue(MobCategory.Creature, out var mobs) || mobs.Count == 0) return;
+        if (!(region.GameRules?.GetBool(GameRules.SpawnMobs) ?? true)) return;
+        var level = region.SpawnLevel;
+        level.Random = region.Random;
+        var xo = chunkPos.MinBlockX;
+        var zo = chunkPos.MinBlockZ;
+        while (random.NextFloat() < mobSettings.CreatureSpawnProbability)
+        {
+            var spawnerData = PickWeighted(mobs, random);
+            if (spawnerData is null) continue;
+            var count = spawnerData.MinCount + random.NextInt(1 + spawnerData.MaxCount - spawnerData.MinCount);
+            SpawnGroupData? groupSpawnData = null;
+            var x = xo + random.NextInt(16);
+            var z = zo + random.NextInt(16);
+            var startX = x;
+            var startZ = z;
+            for (var i = 0; i < count; i++)
+            {
+                var success = false;
+                for (var attempts = 0; !success && attempts < 4; attempts++)
+                {
+                    var type = BuiltInRegistries.ENTITY_TYPE.GetValue(spawnerData.Type);
+                    if (type is null) continue;
+                    var pos = GetTopNonCollidingPos(region, level, type, x, z);
+                    if (type.CanSummon && SpawnPlacements.IsSpawnPositionOk(type, level, pos))
+                    {
+                        var width = type.Width;
+                        var fx = Mth.Clamp((double)x, xo + (double)width, xo + 16.0 - (double)width);
+                        var fz = Mth.Clamp((double)z, zo + (double)width, zo + 16.0 - (double)width);
+                        var spawnPos = new BlockPos((int)Math.Floor(fx), pos.Y, (int)Math.Floor(fz));
+                        if (HasNoCollision(level, type.GetSpawnAABB(fx, pos.Y, fz))
+                            && SpawnPlacements.CheckSpawnRules(type, level, EntitySpawnReason.CHUNK_GENERATION,
+                                spawnPos, level.Random))
+                        {
+                            var mob = GetMobForSpawn(level, spawnerData.Type);
+                            if (mob is null) continue;
+                            mob.SnapTo(fx, pos.Y, fz, random.NextFloat() * 360.0f, 0.0f);
+                            if (mob.CheckSpawnRules(level, EntitySpawnReason.CHUNK_GENERATION)
+                                && mob.CheckSpawnObstruction(level))
+                            {
+                                groupSpawnData = mob.FinalizeSpawn(level, EntitySpawnReason.CHUNK_GENERATION,
+                                    groupSpawnData);
+                                level.AddEntity(mob);
+                                success = true;
+                            }
+                        }
+                    }
+                    x += random.NextInt(5) - random.NextInt(5);
+                    z += random.NextInt(5) - random.NextInt(5);
+                    while (x < xo || x >= xo + 16 || z < zo || z >= zo + 16)
+                    {
+                        x = startX + random.NextInt(5) - random.NextInt(5);
+                        z = startZ + random.NextInt(5) - random.NextInt(5);
+                    }
+                }
+            }
+        }
+    }
+
+    //GetTopNonCollidingPos finds the column top through the type's heightmap and applies its placement adjustment
+    //Ceiling dimensions walk down from the roof and stop on the first open cell above the floor, maps to vanilla getTopNonCollidingPos
+    private static BlockPos GetTopNonCollidingPos(WorldGenRegion region, WorldGenRegionLevel level,
+        EntityType<object> type, int x, int z)
+    {
+        var heightType = SpawnPlacements.GetHeightmap(type) ?? Heightmap.Types.MotionBlockingNoLeaves;
+        var pos = new BlockPos(x, region.GetHeight(heightType, x, z), z);
+        if (region.HasCeiling)
+        {
+            do { pos = pos.Offset(Direction.Down); }
+            while (level.GetBlockState(pos) is { } state && !state.IsAir);
+            do { pos = pos.Offset(Direction.Down); }
+            while ((level.GetBlockState(pos)?.IsAir ?? true) && pos.Y > level.MinBuildHeight);
+        }
+        return SpawnPlacements.AdjustSpawnPosition(type, level, pos);
     }
 
     //IsInNetherFortressBounds checks whether pos lies inside a generated nether fortress structure, maps to vanilla

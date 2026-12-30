@@ -275,7 +275,9 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
             var built = ChunkGenerationHelper.CreateGeneratorAndPipeline(
                 chunkGenerator, minSectionY, sectionsCount, random ?? RandomSource.Create(), pf,
                 worldSeed, (x, z) => created?.ChunkSource.GetLoadedChunk(x, z),
-                _settings.GenerateStructures);
+                _settings.GenerateStructures,
+                hostLevelProvider: () => created,
+                generatedEntitySink: entity => created?.EnqueueWorldGenEntity(entity));
             generator = built.Generator;
             structures = built.Structures;
             stagePipeline = built.Pipeline;

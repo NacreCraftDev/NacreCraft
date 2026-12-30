@@ -24,7 +24,9 @@ public static class ChunkGenerationHelper
         PalettedContainerFactory factory,
         long worldSeed = 0L,
         Func<int, int, ChunkAccess?>? chunkProvider = null,
-        bool generateStructures = true)
+        bool generateStructures = true,
+        Func<ServerLevel?>? hostLevelProvider = null,
+        Action<NacreCraft.Registry.Entity>? generatedEntitySink = null)
     {
         var level = new SimpleLevelHeightAccessor(minSectionY, sectionsCount);
         //The world seed is injected into the generator; noise random state and structure placement derive from it, decoupled from the caller's random source
@@ -44,7 +46,7 @@ public static class ChunkGenerationHelper
             //A shared instance would corrupt the RandomSource internal state and stall generation
             //Deriving the seed from the coordinate keeps a chunk reproducible
             var processor = new ChunkStatusProcessor(generator, RandomSource.Create(baseSeed + pos.Pack()),
-                structureRegistry, worldSeed, chunkProvider, structures);
+                structureRegistry, worldSeed, chunkProvider, structures, hostLevelProvider, generatedEntitySink);
             return GenerateChunk(processor, level, factory, pos);
         };
         return (generatorFunc, structures);
@@ -61,7 +63,9 @@ public static class ChunkGenerationHelper
             PalettedContainerFactory factory,
             long worldSeed = 0L,
             Func<int, int, ChunkAccess?>? chunkProvider = null,
-            bool generateStructures = true)
+            bool generateStructures = true,
+            Func<ServerLevel?>? hostLevelProvider = null,
+            Action<NacreCraft.Registry.Entity>? generatedEntitySink = null)
     {
         var level = new SimpleLevelHeightAccessor(minSectionY, sectionsCount);
         generator.WorldSeed = worldSeed;
@@ -74,11 +78,11 @@ public static class ChunkGenerationHelper
         Func<ChunkPos, ChunkAccess?> generatorFunc = pos =>
         {
             var processor = new ChunkStatusProcessor(generator, RandomSource.Create(baseSeed + pos.Pack()),
-                structureRegistry, worldSeed, chunkProvider, structures);
+                structureRegistry, worldSeed, chunkProvider, structures, hostLevelProvider, generatedEntitySink);
             return GenerateChunk(processor, level, factory, pos);
         };
         var pipeline = new StagePipeline(generator, level, factory, baseSeed, worldSeed, chunkProvider,
-            structureRegistry, structures);
+            structureRegistry, structures, hostLevelProvider, generatedEntitySink);
         return (generatorFunc, structures, pipeline);
     }
 
@@ -92,7 +96,9 @@ public static class ChunkGenerationHelper
         PalettedContainerFactory factory,
         long worldSeed = 0L,
         Func<int, int, ChunkAccess?>? chunkProvider = null,
-        bool generateStructures = true)
+        bool generateStructures = true,
+        Func<ServerLevel?>? hostLevelProvider = null,
+        Action<NacreCraft.Registry.Entity>? generatedEntitySink = null)
     {
         var level = new SimpleLevelHeightAccessor(minSectionY, sectionsCount);
         generator.WorldSeed = worldSeed;
@@ -102,7 +108,8 @@ public static class ChunkGenerationHelper
         {
             ShouldGenerateStructures = generateStructures,
         };
-        return new StagePipeline(generator, level, factory, baseSeed, worldSeed, chunkProvider, structureRegistry, structures);
+        return new StagePipeline(generator, level, factory, baseSeed, worldSeed, chunkProvider, structureRegistry, structures,
+            hostLevelProvider, generatedEntitySink);
     }
 
     //StagePipeline owns the per-chunk processor and exposes one status at a time
@@ -116,11 +123,15 @@ public static class ChunkGenerationHelper
         private readonly Func<int, int, ChunkAccess?>? _chunkProvider;
         private readonly StructurePlacementRegistry _structureRegistry;
         private readonly StructureFeatureManager _structures;
+        private readonly Func<ServerLevel?>? _hostLevelProvider;
+        private readonly Action<NacreCraft.Registry.Entity>? _generatedEntitySink;
         private readonly System.Collections.Concurrent.ConcurrentDictionary<long, ChunkStatusProcessor> _processors = new();
 
         public StagePipeline(ChunkGenerator generator, SimpleLevelHeightAccessor level, PalettedContainerFactory factory,
             long baseSeed, long worldSeed, Func<int, int, ChunkAccess?>? chunkProvider,
-            StructurePlacementRegistry structureRegistry, StructureFeatureManager structures)
+            StructurePlacementRegistry structureRegistry, StructureFeatureManager structures,
+            Func<ServerLevel?>? hostLevelProvider,
+            Action<NacreCraft.Registry.Entity>? generatedEntitySink)
         {
             _generator = generator;
             _level = level;
@@ -130,6 +141,8 @@ public static class ChunkGenerationHelper
             _chunkProvider = chunkProvider;
             _structureRegistry = structureRegistry;
             _structures = structures;
+            _hostLevelProvider = hostLevelProvider;
+            _generatedEntitySink = generatedEntitySink;
         }
 
         public ChunkAccess CreateChunk(ChunkPos pos)
@@ -137,7 +150,7 @@ public static class ChunkGenerationHelper
             var proto = new ProtoChunk(pos, _level.MinSectionY, _level.SectionsCount,
                 _factory.CreateForBlockStates, _factory.CreateForBiomes);
             var processor = new ChunkStatusProcessor(_generator, RandomSource.Create(_baseSeed + pos.Pack()),
-                _structureRegistry, _worldSeed, _chunkProvider, _structures);
+                _structureRegistry, _worldSeed, _chunkProvider, _structures, _hostLevelProvider, _generatedEntitySink);
             _processors[pos.Pack()] = processor;
             return proto;
         }

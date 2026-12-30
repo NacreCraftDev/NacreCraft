@@ -19,6 +19,13 @@ public sealed class ChunkStatusProcessor
     private readonly Func<int, int, ChunkAccess?>? _chunkProvider;
     //_regions one neighbour region per chunk, shared by every stage that reads neighbours
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ChunkAccess, WorldGenRegion> _regions = new();
+    //_hostLevelProvider resolves the live level owning the chunk being generated; null for standalone tests
+    private readonly Func<ServerLevel?>? _hostLevelProvider;
+    //_generatedEntitySink receives entities created by the SPAWN stage for main-thread enqueueing; null captures locally
+    private readonly Action<NacreCraft.Registry.Entity>? _generatedEntitySink;
+
+    //GeneratedEntities captures entities created by the SPAWN stage when no external sink is installed
+    public System.Collections.Concurrent.ConcurrentQueue<NacreCraft.Registry.Entity> GeneratedEntities { get; } = new();
 
     //FinalHeightmaps final heightmap set, maps to vanilla ChunkStatus.FINAL_HEIGHTMAPS
     //OCEAN_FLOOR counts only solid blocks that block movement; the other three include fluids and non-opaque blocks
@@ -44,12 +51,16 @@ public sealed class ChunkStatusProcessor
     //sharedStructures is shared across the dimension by the generation chain, so structures assembled in neighbour chunks are visible during this chunk's decoration
     public ChunkStatusProcessor(ChunkGenerator generator, RandomSource random,
         StructurePlacementRegistry? structureRegistry, long seed, Func<int, int, ChunkAccess?>? chunkProvider = null,
-        StructureFeatureManager? sharedStructures = null)
+        StructureFeatureManager? sharedStructures = null,
+        Func<ServerLevel?>? hostLevelProvider = null,
+        Action<NacreCraft.Registry.Entity>? generatedEntitySink = null)
     {
         _generator = generator;
         _random = random;
         _seed = seed;
         _chunkProvider = chunkProvider;
+        _hostLevelProvider = hostLevelProvider;
+        _generatedEntitySink = generatedEntitySink;
         StructureFeatures = sharedStructures
             ?? (structureRegistry is null
                 ? new StructureFeatureManager()
@@ -122,7 +133,15 @@ public sealed class ChunkStatusProcessor
     private WorldGenRegion GetOrCreateRegion(ChunkAccess chunk)
         => _regions.GetValue(chunk, target =>
         {
-            var region = new WorldGenRegion(target.MinSectionY, target.SectionsCount);
+            var region = new WorldGenRegion(target.MinSectionY, target.SectionsCount)
+            {
+                CenterChunk = target.Pos,
+                Seed = _seed,
+                BiomeSource = _generator.BiomeSource,
+                HostLevel = _hostLevelProvider?.Invoke(),
+                GeneratedEntitySink = _generatedEntitySink ?? (entity => GeneratedEntities.Enqueue(entity)),
+                Random = _random,
+            };
             region.AddChunk(target);
             if (_chunkProvider is null) return region;
             for (var offsetX = -DecorationWriteRadius; offsetX <= DecorationWriteRadius; offsetX++)
@@ -221,8 +240,6 @@ public sealed class ChunkStatusProcessor
             //Decoration may only write the centre chunk and its neighbours, out-of-range writes are dropped silently, matching the vanilla WorldGenRegion write radius
             //Structure placement and feature placement both happen inside this region, structures before features
             var region = GetOrCreateRegion(chunk);
-            region.Seed = _seed;
-            region.CenterChunk = chunk.Pos;
             region.WriteRadius = DecorationWriteRadius;
             _generator.ApplyBiomeDecoration(region, chunk, StructureFeatures);
             return true;
@@ -233,9 +250,15 @@ public sealed class ChunkStatusProcessor
             //Not repeated here to avoid lighting the same chunk twice
             return true;
         }
-        if (status == ChunkStatus.SPAWN || status == ChunkStatus.HEIGHTMAPS)
+        if (status == ChunkStatus.SPAWN)
         {
-            //Mob spawning placeholder; real wiring needs the matching subsystem ready
+            //The SPAWN stage creates the biome's initial creatures while the chunk is still a ProtoChunk
+            //Entities are routed through the region's entity sink so the live level can enqueue them on its main thread
+            _generator.SpawnOriginalMobs(GetOrCreateRegion(chunk));
+            return true;
+        }
+        if (status == ChunkStatus.HEIGHTMAPS)
+        {
             //Heightmaps are not handled here: vanilla 26.2 has no separate HEIGHTMAPS stage; heightmaps are computed up front
             //from FINAL_HEIGHTMAPS before FEATURES, covered by GetHeight's lazy fill and incremental maintenance on block changes
             return true;

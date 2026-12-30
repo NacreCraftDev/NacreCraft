@@ -84,6 +84,11 @@ public sealed class FlatLevelSource : ChunkGenerator
     {
     }
 
+    //SpawnOriginalMobs flat worlds do not create creatures during chunk generation, maps to vanilla FlatLevelSource
+    public override void SpawnOriginalMobs(WorldGenRegion region)
+    {
+    }
+
     public override int GetMinY() => 0;
 
     public override int GetGenDepth() => 384;

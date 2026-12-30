@@ -465,6 +465,17 @@ public class NoiseBasedChunkGenerator : ChunkGenerator
         return result;
     }
 
+    //SpawnOriginalMobs creates the biome's initial creatures for a newly generated chunk, maps to vanilla spawnOriginalMobs
+    public override void SpawnOriginalMobs(WorldGenRegion region)
+    {
+        if (Settings.DisableMobGeneration) return;
+        var center = region.CenterChunk;
+        var biome = region.GetBiome(center.GetMiddleBlockPosition(region.MaxBuildHeight - 1));
+        var random = new LegacyRandomSource(RandomSupport.GenerateUniqueSeed());
+        WorldgenRandom.SetDecorationSeed(random, region.Seed, center.MinBlockX, center.MinBlockZ);
+        NaturalSpawner.SpawnMobsForChunkGeneration(region, biome, center, random);
+    }
+
     //GetBiome delegates to BiomeSource for biome lookup
     public Biome GetBiome(int x, int y, int z)
         => BiomeSource.GetBiome(x, y, z);

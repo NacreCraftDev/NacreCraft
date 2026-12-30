@@ -29,6 +29,8 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
     //_pendingEntityLoads, entities read back in the background, consumed by the main-thread tick
     //Entity reads are heavy IO; leaving them on the main thread would stall the chunk load callback for a whole tick
     private readonly ConcurrentQueue<ChunkEntities<NacreCraft.Registry.Entity>> _pendingEntityLoads = new();
+    //_pendingWorldGenEntities, creatures created by the SPAWN stage on worker threads, consumed on the main thread
+    private readonly ConcurrentQueue<NacreCraft.Registry.Entity> _pendingWorldGenEntities = new();
     private long _levelTick;
 
     public int MinSectionY { get; }
@@ -414,6 +416,20 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
     public bool RemoveEntity(NacreCraft.Registry.Entity entity)
         => _entityManager.RemoveEntity(entity);
 
+    //EnqueueWorldGenEntity queues an entity created by chunk generation for main-thread insertion
+    public void EnqueueWorldGenEntity(NacreCraft.Registry.Entity entity)
+        => _pendingWorldGenEntities.Enqueue(entity);
+
+    //DrainPendingWorldGenEntities inserts entities produced by worker-thread SPAWN stages, maps to the worldgen entity handoff in ChunkMap
+    private void DrainPendingWorldGenEntities()
+    {
+        while (_pendingWorldGenEntities.TryDequeue(out var entity))
+        {
+            if (!AddEntity(entity))
+                Log.Warning($"Failed to add generated entity {entity.Type?.Id} at {entity.BlockPosition()}");
+        }
+    }
+
     //Tick, per-frame level scheduling, maps to vanilla ServerLevel.tick
     //1. tick ChunkSource to advance chunk scheduling; finished chunks move into the cache and trigger the entity load callback
     //2. tick the entity manager to advance visible entities and handle cross-chunk moves
@@ -425,6 +441,7 @@ public sealed class PersistentServerLevel : SimpleServerLevel, BlockGetter
         _chunkSource.Tick();
         //Chunk scheduling just triggered entity reads; completed ones land here so entities added this tick still catch the entity tick
         DrainPendingEntityLoads();
+        DrainPendingWorldGenEntities();
         //Chunks retrieved directly through GetChunk without the load callback get their scheduled tick container registered here
         foreach (var chunk in _chunkSource.LoadedChunks) EnsureChunkTicksRegistered(chunk);
         //Entity advance filters by simulation distance; chunk entities beyond it stay standby in the index

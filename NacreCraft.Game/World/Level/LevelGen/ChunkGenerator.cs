@@ -59,6 +59,10 @@ public abstract class ChunkGenerator
     public abstract void ApplyBiomeDecoration(WorldGenRegion region, ChunkAccess chunk,
         StructureFeatureManager structures);
 
+    //SpawnOriginalMobs creates the biome's initial creatures for a newly generated chunk, maps to vanilla spawnOriginalMobs
+    //Noise-based generators populate creatures here; generators without terrain mobs intentionally do nothing
+    public abstract void SpawnOriginalMobs(WorldGenRegion region);
+
     //FeaturesPerStep per-step feature table sorted by global index, built from the possible biomes and cached on first access
     //The ordering keeps placement consistent for the same position across different chunk viewpoints, or the same seed would grow different terrain
     private IReadOnlyList<FeatureSorter.StepFeatureData>? _featuresPerStep;

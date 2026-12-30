@@ -67,6 +67,11 @@ public sealed class DebugLevelSource : ChunkGenerator
     {
     }
 
+    //SpawnOriginalMobs debug worlds do not create animals during chunk generation, maps to vanilla DebugLevelSource
+    public override void SpawnOriginalMobs(WorldGenRegion region)
+    {
+    }
+
     public override void BuildSurface(object region, object structures, ChunkAccess chunk, RandomSource random)
     {
     }
