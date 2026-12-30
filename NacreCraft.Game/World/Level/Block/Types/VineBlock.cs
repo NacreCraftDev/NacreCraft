@@ -128,7 +128,7 @@ public class VineBlock : BlockBehaviour
     }
 
     //CanSupportAtFace whether a neighbor or the vine above can hold the face in that direction, maps to vanilla canSupportAtFace
-    private bool CanSupportAtFace(ServerLevel level, BlockPos pos, Direction direction)
+    private bool CanSupportAtFace(IBlockReader level, BlockPos pos, Direction direction)
     {
         if (direction == Direction.Down) return false;
         var relativePos = pos.Offset(direction);
@@ -151,7 +151,7 @@ public class VineBlock : BlockBehaviour
             level.GetBlockState(neighbourPos.X, neighbourPos.Y, neighbourPos.Z));
 
     //IsAcceptableNeighbour server-level overload treating an unloaded chunk as not attachable
-    private static bool IsAcceptableNeighbour(ServerLevel level, BlockPos neighbourPos, Direction directionToNeighbour)
+    private static bool IsAcceptableNeighbour(IBlockReader level, BlockPos neighbourPos, Direction directionToNeighbour)
         => level.GetBlockState(neighbourPos) is { } neighbourState
             && CanAttachTo(directionToNeighbour, neighbourPos, neighbourState);
 
@@ -171,7 +171,7 @@ public class VineBlock : BlockBehaviour
     }
 
     //GetUpdatedState drops every face that can no longer be supported, maps to vanilla getUpdatedState
-    private BlockState GetUpdatedState(ServerLevel level, BlockState state, BlockPos pos)
+    private BlockState GetUpdatedState(IBlockReader level, BlockState state, BlockPos pos)
     {
         var abovePos = pos.Offset(Direction.Up);
         if (state.GetValue(Up))

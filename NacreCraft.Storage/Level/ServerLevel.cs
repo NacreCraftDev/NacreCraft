@@ -68,7 +68,7 @@ public abstract class ServerLevel : ILevelReader, IBlockReader, NacreCraft.Regis
     public static Func<GameRuleMap>? GameRulesProvider { get; set; }
 
     //GameRules the game rule data of this level, null until the server installed the provider
-    public GameRuleMap? GameRules => GameRulesProvider?.Invoke();
+    public virtual GameRuleMap? GameRules => GameRulesProvider?.Invoke();
 
     //ParticlesHook broadcasts one particle to the clients that should see it
     //The server installs it because delivery needs the player list, which the level does not reference

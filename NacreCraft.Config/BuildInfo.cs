@@ -9,10 +9,10 @@ public static class BuildInfo
     public const string GameVersion = "1.0";
 
     //BuildNumber increments once per source-changing build
-    public const string BuildNumber = "784";
+    public const string BuildNumber = "793";
 
     //BuildDate compile time, yyyyMMddHHmmss
-    public const string BuildDate = "20261231025453";
+    public const string BuildDate = "20261231031020";
 
     //Display "version.build", the form the startup banner prints
     public static string Display => $"{GameVersion}.{BuildNumber}";

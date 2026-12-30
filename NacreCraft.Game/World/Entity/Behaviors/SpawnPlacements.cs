@@ -6,8 +6,7 @@ using NacreCraft.Util.Random;
 namespace NacreCraft.Game.World.Entity;
 
 //SpawnPlacements the per-entity spawn placement table, maps to vanilla net.minecraft.world.entity.SpawnPlacements
-//The table is keyed by entity type; NC's entity registry only holds a handful of types, so no vanilla rows are registered yet.
-//The lookup/check API is complete so mob registrations can add rows as the mob classes land
+//The table is keyed by entity type; unregistered types use no restrictions and the motion-blocking-no-leaves heightmap
 public static class SpawnPlacements
 {
     public delegate bool SpawnPredicate(EntityType<object> type, ServerLevel level, EntitySpawnReason spawnReason,
@@ -23,23 +22,26 @@ public static class SpawnPlacements
         => DataByType[type] = new Data(heightMap, placement, predicate);
 
     //CheckSpawnRules runs the registered predicate, maps to vanilla checkSpawnRules
+    //An unregistered type has no extra rules and therefore passes, matching vanilla's missing-row branch
     public static bool CheckSpawnRules(EntityType<object> type, ServerLevel level, EntitySpawnReason spawnReason,
         BlockPos pos, RandomSource random)
-        => DataByType.TryGetValue(type, out var data) && data.Predicate(type, level, spawnReason, pos, random);
+        => !DataByType.TryGetValue(type, out var data) || data.Predicate(type, level, spawnReason, pos, random);
 
-    //GetPlacementType the placement rule of a type, null when unregistered, maps to vanilla getPlacementType
+    //GetPlacementType the placement rule of a type, maps to vanilla getPlacementType
+    //Unregistered types use the no-restrictions rule
     public static SpawnPlacementType? GetPlacementType(EntityType<object> type)
-        => DataByType.TryGetValue(type, out var data) ? data.Placement : null;
+        => DataByType.TryGetValue(type, out var data) ? data.Placement : SpawnPlacementTypes.NoRestrictions;
 
     //GetHeightmap the heightmap a type spawns against, maps to vanilla getHeightmapType
+    //Unregistered types use motion blocking without leaves
     public static Heightmap.Types? GetHeightmap(EntityType<object> type)
-        => DataByType.TryGetValue(type, out var data) ? data.HeightMap : null;
+        => DataByType.TryGetValue(type, out var data) ? data.HeightMap : Heightmap.Types.MotionBlockingNoLeaves;
 
     //IsSpawnPositionOk whether the placement rule accepts the position, maps to vanilla isSpawnPositionOk
     public static bool IsSpawnPositionOk(EntityType<object> type, ServerLevel level, BlockPos pos)
-        => GetPlacementType(type) is { } placement && placement.IsSpawnPositionOk(level, pos, type);
+        => GetPlacementType(type)!.IsSpawnPositionOk(level, pos, type);
 
     //AdjustSpawnPosition adjusts a candidate position for the type, maps to vanilla adjustSpawnPosition
     public static BlockPos AdjustSpawnPosition(EntityType<object> type, ServerLevel level, BlockPos candidate)
-        => GetPlacementType(type) is { } placement ? placement.AdjustSpawnPosition(level, candidate) : candidate;
+        => GetPlacementType(type)!.AdjustSpawnPosition(level, candidate);
 }

@@ -14,7 +14,7 @@ namespace NacreCraft.Game.World.Level.LevelGen;
 //Holds a ServerLevel reference; GetChunk delegates to ServerLevel for real wiring
 //Falls back to an in-memory dictionary without a ServerLevel, keeping old test scenarios working
 //Implements IBlockReader so survival checks and worldgen predicates can query the region directly
-public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
+public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader, BlockGetter
 {
     private readonly ServerLevel? _level;
     private readonly Dictionary<long, ChunkAccess> _fallbackChunks = new();
@@ -42,8 +42,8 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
         SectionsCount = sectionsCount;
     }
 
-    //WorldGenRegion legacy constructor uses the in-memory dictionary placeholder without a ServerLevel
-    //Kept for phase D test scenarios; real scenarios should pass a ServerLevel
+    //WorldGenRegion legacy constructor uses an in-memory chunk dictionary without a ServerLevel
+    //Kept for standalone unit scenarios; real level integration should pass a ServerLevel
     public WorldGenRegion(int minSectionY, int sectionsCount)
     {
         _level = null;
@@ -73,8 +73,18 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
     //Decoration limits writes to a 3x3 around the centre chunk and out-of-range writes fail silently, maps to vanilla WorldGenRegion.writeRadius
     public int WriteRadius { get; set; } = -1;
 
-    //CenterChunk base chunk of the write radius, only used when WriteRadius is non-negative
-    public ChunkPos CenterChunk { get; set; }
+    private ChunkPos _centerChunk;
+
+    //CenterChunk base chunk of the write radius and the anchor of the biome palette lookup
+    public ChunkPos CenterChunk
+    {
+        get => _centerChunk;
+        set
+        {
+            _centerChunk = value;
+            _biomeManager = null;
+        }
+    }
 
     //Seed seed of the world this region belongs to; decoration derives its seeds from it, maps to vanilla WorldGenLevel.getSeed
     public long Seed { get; set; }
@@ -170,6 +180,8 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
         }
         if (BiomeSource is not null)
             return BiomeSource.GetBiomeHolder(pos.X, pos.Y, pos.Z);
+        if ((_level?.ChunkGeneratorObject ?? HostLevel?.ChunkGeneratorObject) is ChunkGenerator generator)
+            return generator.BiomeSource.GetBiomeHolder(pos.X, pos.Y, pos.Z);
         return HostLevel?.GetBiome(pos) ?? _level?.GetBiome(pos) ?? WrapBiome(Biome.Plains);
     }
 
@@ -181,6 +193,8 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
             return chunk.GetNoiseBiome(quartX, quartY, quartZ);
         if (BiomeSource is not null)
             return BiomeSource.GetBiomeHolder(quartX * 4, quartY * 4, quartZ * 4);
+        if ((_level?.ChunkGeneratorObject ?? HostLevel?.ChunkGeneratorObject) is ChunkGenerator generator)
+            return generator.BiomeSource.GetBiomeHolder(quartX * 4, quartY * 4, quartZ * 4);
         return HostLevel?.GetBiome(new BlockPos(quartX * 4, quartY * 4, quartZ * 4))
                ?? _level?.GetBiome(new BlockPos(quartX * 4, quartY * 4, quartZ * 4))
                ?? WrapBiome(Biome.Plains);
@@ -190,6 +204,8 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
     private Biome FallbackBiome(int x, int y, int z)
     {
         if (BiomeSource is not null) return BiomeSource.GetBiome(x, y, z);
+        if ((_level?.ChunkGeneratorObject ?? HostLevel?.ChunkGeneratorObject) is ChunkGenerator generator)
+            return generator.BiomeSource.GetBiome(x, y, z);
         var pos = new BlockPos(x, y, z);
         if (HostLevel?.GetBiome(pos) is { } hostBiome) return hostBiome.Value;
         if (_level?.GetBiome(pos) is { } liveBiome) return liveBiome.Value;

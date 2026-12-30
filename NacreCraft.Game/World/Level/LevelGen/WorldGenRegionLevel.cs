@@ -37,6 +37,8 @@ public sealed class WorldGenRegionLevel : SimpleServerLevel
 
     public WorldGenRegion Region => _region;
 
+    public override GameRuleMap? GameRules => _region.GameRules;
+
     public override int MinBuildHeight => _region.MinSectionY * 16;
 
     public override int MaxBuildHeight => (_region.MaxSectionY + 1) * 16;
