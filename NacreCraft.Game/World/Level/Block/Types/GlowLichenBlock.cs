@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Level.Material;
+﻿using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
@@ -92,7 +92,7 @@ public class GlowLichenBlock : MultifaceSpreadeableBlock, SimpleWaterloggedBlock
     }
 
     //CanSurvive every occupied face must still have a supporting neighbor, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var hasAtLeastOneFace = false;
         foreach (var direction in Direction.Values)

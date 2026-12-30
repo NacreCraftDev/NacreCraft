@@ -16,7 +16,7 @@ namespace NacreCraft.Storage;
 //ServerLevel, server level abstract class, maps to vanilla net.minecraft.world.level.ServerLevel
 //Holds the dimension identifier and the level data access entry point; the block update chain also lives here as the single entry point for all world changes
 //Implements ILevelReader, exposing the set of reads the predicate layer needs to the Registry side
-public abstract class ServerLevel : ILevelReader, NacreCraft.Registry.IEntityInsideHost,
+public abstract class ServerLevel : ILevelReader, IBlockReader, NacreCraft.Registry.IEntityInsideHost,
     NacreCraft.Registry.IEntityBlockEffectHost
 {
     //HorizontalLimit, the horizontal world bound, the vanilla ±30,000,000 block limit

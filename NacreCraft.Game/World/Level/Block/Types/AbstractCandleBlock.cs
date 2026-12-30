@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Entity;
+﻿using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
 using NacreCraft.Game.World.Level.Material;
@@ -151,7 +151,7 @@ public class AbstractCandleBlock : BlockBehaviour, SimpleWaterloggedBlock
     }
 
     //CanSurvive candle needs a sturdy center face below, candle cake needs a solid block below, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         var belowState = level.GetBlockState(belowPos);

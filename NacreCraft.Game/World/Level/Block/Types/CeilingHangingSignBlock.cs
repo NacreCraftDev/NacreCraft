@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Material;
@@ -79,7 +79,7 @@ public class CeilingHangingSignBlock : SignBlock, HangingSignBlock
             && face == Direction.Down;
 
     //CanSurvive the block above must support the center of its downward face, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var abovePos = pos.Offset(Direction.Up);
         return level.GetBlockState(abovePos) is { } above

@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
@@ -95,7 +95,7 @@ public class AmethystClusterBlock : AmethystBlock, SimpleWaterloggedBlock
         => _shapes[state.GetValue(FacingProperty).ToPrimitive()];
 
     //CanSurvive the face of the adjacent block opposite the facing must be sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var direction = state.GetValue(FacingProperty).ToPrimitive();
         var adjacentPos = pos.Offset(direction.Opposite);

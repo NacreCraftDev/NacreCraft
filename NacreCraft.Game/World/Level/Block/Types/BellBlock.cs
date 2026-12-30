@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level;
@@ -249,7 +249,7 @@ public class BellBlock : BaseEntityBlock
     }
 
     //CanSurvive checks that the support block behind the attachment is sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var connectionDir = GetConnectedDirection(state).Opposite;
         return CanAttach(level, pos, connectionDir);

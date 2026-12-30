@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Phys.Collision;
+﻿using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
@@ -63,7 +63,7 @@ public class CocoaBlock : HorizontalDirectionalBlock, BonemealableBlock
         => ShapeByAge[state.GetValue(AgeProperty)][state.GetValue(FacingProperty).ToPrimitive()];
 
     //CanSurvive the cell in the facing direction, where the pod attaches, must be in supports_cocoa, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var supportPos = pos.Offset(state.GetValue(FacingProperty).ToPrimitive());
         return level.GetBlockState(supportPos) is { } supportState && supportState.Is(BlockTags.SupportsCocoa);

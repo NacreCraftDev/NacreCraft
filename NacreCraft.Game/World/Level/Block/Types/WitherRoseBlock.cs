@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items.Component;
@@ -29,7 +29,7 @@ public class WitherRoseBlock : FlowerBlock
 
     public override Identifier Id => Identifier.WithDefaultNamespace(_name);
 
-    protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+    protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
         => belowState.Is(BlockTags.SupportsWitherRose);
 
     //OnEntityInside applies wither to living entities on non-peaceful difficulties, maps to vanilla WitherRoseBlock.entityInside

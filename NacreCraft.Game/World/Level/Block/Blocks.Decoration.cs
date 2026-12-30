@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.World.Entity;
@@ -123,7 +123,7 @@ public static partial class Blocks
 
         //CanSurvive it dies when the sides touch a full block or lava; above must not be a fluid and below must be the same family or supports_cactus
         //Maps to vanilla canSurvive; vanilla uses legacySolid for the sides but this project's block table has no such column, so a full-block collision shape is used as an approximation
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             foreach (var direction in Horizontals)
             {
@@ -162,7 +162,7 @@ public static partial class Blocks
         public CactusFlowerBlock(string name) : base(name) { }
 
         //MayPlaceOn the block below is accepted directly if it is support_override_cactus_flower, otherwise it checks the center of the upward face, maps to vanilla mayPlaceOn
-        protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+        protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
             => belowState.Owner is BlockBehaviour behaviour
                 && (behaviour.IsInTag(BlockTags.SupportOverrideCactusFlower)
                     || behaviour.IsFaceSturdy(EmptyBlockGetter.Instance, belowPos, belowState,
@@ -1290,7 +1290,7 @@ public static partial class Blocks
 
         //CanSurvive fire must stand on a block whose top face is sturdy enough, maps to vanilla BaseFireBlock.canSurvive
         //Direction fully qualified: this file imports both the Primitives and Registry.Enums Direction
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var belowPos = pos.Offset(NacreCraft.Primitives.Direction.Down);
             return level.GetBlockState(belowPos) is { } support
@@ -1619,7 +1619,7 @@ public static partial class Blocks
                 [state.GetValue(BlockStateProperties.FacingProperty).ToPrimitive()];
 
         //CanSurvive what is behind must be an extended base or the moving segment, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var basePos = pos.Offset(state.GetValue(BlockStateProperties.FacingProperty).ToPrimitive().Opposite);
             if (level.GetBlockState(basePos) is not { } baseState) return false;

@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Particle;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -86,7 +86,7 @@ public class TorchBlock : BlockBehaviour
         CollisionContext context) => Shape;
 
     //CanSurvive the center of the upward face of the block below must be sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         return level.GetBlockState(belowPos) is { } belowState

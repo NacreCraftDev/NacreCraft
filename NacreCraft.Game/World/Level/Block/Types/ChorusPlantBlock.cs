@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Phys.Collision;
+﻿using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
@@ -97,7 +97,7 @@ public class ChorusPlantBlock : PipeBlock
 
     //CanSurvive a plant needs a plant or support below, or a horizontal plant neighbor whose own below is plant or support
     //and it cannot have both an air blocker above and a solid below around a horizontal join, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowState = level.GetBlockState(pos.Offset(Direction.Down)) ?? Blocks.AIR.DefaultBlockState;
         var aboveState = level.GetBlockState(pos.Offset(Direction.Up)) ?? Blocks.AIR.DefaultBlockState;

@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -141,7 +141,7 @@ public class StemBlock : Blocks.VegetationBlock, BonemealableBlock
     protected override TagKey<NacreCraft.Registry.Block> SupportTag => _stemSupportTag;
 
     //MayPlaceOn stems only sit on the stem support tag, maps to vanilla mayPlaceOn
-    protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+    protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
         => belowState.Is(_stemSupportTag);
 
     //RandomTick advances the age under sufficient light or grows the fruit at full age, maps to vanilla randomTick
@@ -245,7 +245,7 @@ internal static class CropGrowth
     }
 
     //HasSufficientLight whether raw brightness reaches the crop minimum of eight, maps to vanilla CropBlock.hasSufficientLight
-    public static bool HasSufficientLight(ServerLevel level, BlockPos pos)
+    public static bool HasSufficientLight(IBlockReader level, BlockPos pos)
         => level.GetMaxLocalRawBrightness(pos) >= 8;
 
     //IsSameCrop whether the block at the position is the same crop type, maps to blockState.is(type)

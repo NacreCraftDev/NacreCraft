@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
@@ -289,13 +289,17 @@ public abstract class BlockBehaviour : NacreCraft.Registry.Block, IBlockUpdateBe
     };
 
     //CanSurvive whether the state can stay at the current position, checked on shape updates, maps to vanilla canSurvive which always survives by default
-    public virtual bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state) => true;
+    public virtual bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state) => true;
 
     //IsFaceSturdy whether a face is sturdy enough to attach to, used by attached blocks like torches and levers, maps to vanilla isFaceSturdy
     //Must use the real world given by the caller: a moving piston's shape comes from its block entity and fences/walls read neighbor chunks
     //Using an empty world view would judge these blocks as having no shape, and attachments above a retracting piston would be dropped the moment it retracts
     //A persistent level implements BlockGetter and is used directly, in-memory levels that cannot give shapes fall back to the empty view
     public virtual bool IsFaceSturdy(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+        => IsFaceSturdy(level as BlockGetter ?? EmptyBlockGetter.Instance, pos, state, direction, SupportType.Full);
+
+    //IsFaceSturdy read-only overload used by survival checks and worldgen predicates
+    public virtual bool IsFaceSturdy(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
         => IsFaceSturdy(level as BlockGetter ?? EmptyBlockGetter.Instance, pos, state, direction, SupportType.Full);
 
     public virtual bool IsFaceSturdy(BlockGetter level, BlockPos pos, BlockState state, Direction direction,

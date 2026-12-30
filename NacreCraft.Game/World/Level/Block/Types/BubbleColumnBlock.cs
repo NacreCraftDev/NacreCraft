@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Items.Component;
@@ -197,7 +197,7 @@ public class BubbleColumnBlock : BlockBehaviour, BucketPickup
     }
 
     //CanSurvive the cell below must be a bubble column or a block that starts a column, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         if (level.GetBlockState(belowPos) is not { } belowState) return false;

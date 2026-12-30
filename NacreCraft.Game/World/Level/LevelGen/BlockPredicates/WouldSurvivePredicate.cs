@@ -1,4 +1,5 @@
 using NacreCraft.Codec;
+using NacreCraft.Game.World.Level.Block;
 using NacreCraft.Primitives;
 using NacreCraft.Registry.State;
 
@@ -28,8 +29,12 @@ public class WouldSurvivePredicate : BlockPredicate
 
     public BlockState State => _state;
 
-    //NacreCraft has no BlockState.canSurvive yet, so always true as a placeholder
-    public override bool Test(WorldGenRegion level, BlockPos origin) => true;
+    //Test whether the state can survive at origin offset by offset, maps to vanilla test
+    public override bool Test(WorldGenRegion level, BlockPos origin)
+    {
+        var pos = origin.Offset(_offset);
+        return _state.Owner is BlockBehaviour behaviour && behaviour.CanSurvive(level, pos, _state);
+    }
 
     public override BlockPredicateType Type => BlockPredicateType.WouldSurvive;
 }

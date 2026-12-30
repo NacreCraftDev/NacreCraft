@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -42,7 +42,7 @@ public class SoulFireBlock : BlockBehaviour
         Direction horizontalFacing)
         => FireBlock.GetState(level, pos);
 
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var below = pos.Offset(Direction.Down);
         return level.GetBlockState(below) is { } belowState && CanSurviveOnBlock(belowState);

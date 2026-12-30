@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -109,7 +109,7 @@ public class MossyCarpetBlock : BlockBehaviour, BonemealableBlock
     }
 
     //CanSurvive bottom carpets need a non-air block below while toppers need another bottom carpet below, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         if (level.GetBlockState(pos.Offset(Direction.Down)) is not { } belowState) return false;
         if (state.GetValue(BottomProperty)) return !belowState.IsAir;

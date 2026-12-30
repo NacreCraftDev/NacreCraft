@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -65,7 +65,7 @@ public class DoublePlantBlock : Blocks.VegetationBlock
         level.SetBlock(abovePos, CopyWaterloggedFrom(level, abovePos, upperState), BlockUpdateFlags.All);
     }
 
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         if (state.GetValue(BlockStateProperties.DoubleBlockHalfProperty) == DoubleBlockHalf.upper)
         {

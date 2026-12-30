@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using GameStats = NacreCraft.Game.Stats.Stats;
 using NacreCraft.Game.World.Inventory;
 using NacreCraft.Game.World.Phys.Collision;
@@ -85,7 +85,7 @@ public class GrindstoneBlock : BlockBehaviour
         => GetShape(state, level, pos, context);
 
     //Grindstone never drops when the block behind is removed, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state) => true;
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state) => true;
 
     //GetStateForPlacement places on the floor/ceiling when clicked up/down, otherwise on the clicked wall, maps to face-attached placement
     public override BlockState? GetStateForPlacement(ServerLevel level, BlockPos pos, Direction face,

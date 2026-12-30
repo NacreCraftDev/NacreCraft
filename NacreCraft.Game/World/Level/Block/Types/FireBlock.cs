@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.LevelGen;
 using NacreCraft.Game.World.Level.Portal;
@@ -336,7 +336,7 @@ public class FireBlock : BlockBehaviour
         _ => null,
     };
 
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var below = pos.Offset(Direction.Down);
         var belowState = level.GetBlockState(below);

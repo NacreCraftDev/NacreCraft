@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Level.LevelGen.Structure;
 using NacreCraft.Game.World.Level.Redstone;
 using NacreCraft.Game.World.Particle;
@@ -159,7 +159,7 @@ public class RedStoneWireBlock : BlockBehaviour
         .SetValue(SOUTH, RedstoneSide.side)
         .SetValue(WEST, RedstoneSide.side);
 
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var below = pos.Offset(Direction.Down);
         return level.GetBlockState(below) is { } support && CanSurviveOn(level, below, support);

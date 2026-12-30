@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Level.Material;
+﻿using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -75,11 +75,11 @@ public class BaseCoralWallFanBlock : BaseCoralPlantTypeBlock
         => GetPlacementState(level, pos, face, horizontalFacing, lookingDirection);
 
     //CanSurvive the face of the support block opposite the facing must be sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => CanSurvive(level, pos, state.GetValue(FacingProperty).ToPrimitive());
 
     //CanSurvive helper with an explicit facing
-    public static bool CanSurvive(ServerLevel level, BlockPos pos, Direction facing)
+    public static bool CanSurvive(IBlockReader level, BlockPos pos, Direction facing)
     {
         var relativePos = pos.Offset(facing.Opposite);
         return level.GetBlockState(relativePos) is { } relativeState

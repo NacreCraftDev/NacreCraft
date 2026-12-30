@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -90,7 +90,7 @@ public class ChorusFlowerBlock : BlockBehaviour
 
     //CanSurvive the flower needs a plant or support below, or exactly one horizontal plant neighbor with all others air
     //and air directly below, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowState = level.GetBlockState(pos.Offset(Direction.Down)) ?? Blocks.AIR.DefaultBlockState;
         if (IsPlant(belowState) || belowState.Is(BlockTags.SupportsChorusFlower)) return true;

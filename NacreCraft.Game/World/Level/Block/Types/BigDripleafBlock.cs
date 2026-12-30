@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
@@ -159,7 +159,7 @@ public class BigDripleafBlock : BlockBehaviour, SimpleWaterloggedBlock, Bonemeal
         => state.GetValue(WATERLOGGED) ? Fluids.Water.GetSourceState(false) : base.GetFluidState(state);
 
     //CanSurvive a leaf rests on another leaf, a stem or a supports_big_dripleaf block, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var below = level.GetBlockState(pos.Offset(Direction.Down));
         return below is { } b

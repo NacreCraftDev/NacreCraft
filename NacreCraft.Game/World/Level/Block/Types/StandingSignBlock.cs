@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -49,7 +49,7 @@ public class StandingSignBlock : SignBlock, PlainSignBlock
             .SetValue(WaterloggedProperty, false);
 
     //CanSurvive the block below must be solid, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         return level.GetBlockState(belowPos) is { } below && BlockSupport.IsSolid(level, belowPos, below);

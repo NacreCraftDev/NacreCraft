@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Level.Material;
@@ -105,7 +105,7 @@ public class WallHangingSignBlock : SignBlock, HangingSignBlock
     }
 
     //CanSurvive the side attachment must still be present, maps to the canPlace check expected by updateShape
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => CanPlace(state, level, pos);
 
     //GetStateForPlacement picks a horizontal look direction not parallel to the clicked face with valid side support, maps to vanilla getStateForPlacement

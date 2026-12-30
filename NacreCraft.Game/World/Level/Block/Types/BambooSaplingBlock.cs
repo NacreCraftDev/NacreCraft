@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Phys.Collision;
+﻿using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
@@ -35,7 +35,7 @@ public class BambooSaplingBlock : BlockBehaviour, BonemealableBlock
         => Shape;
 
     //CanSurvive the block below must be in supports_bamboo, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => level.GetBlockState(pos.Offset(Direction.Down)) is { } below && below.Is(BlockTags.SupportsBamboo);
 
     //UpdateShape removes itself without support and turns into bamboo when a bamboo stalk appears above, maps to vanilla updateShape

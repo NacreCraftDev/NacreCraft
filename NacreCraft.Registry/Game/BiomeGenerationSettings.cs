@@ -29,10 +29,31 @@ public sealed class BiomeGenerationSettings
     //Features placed feature sets per step; the index is the GenerationStep.Decoration ordinal
     public IReadOnlyList<HolderSet<PlacedFeature>> Features { get; }
 
+    //_featureSet lazily collected placed features of every step; vanilla caches the same lookup on first hasFeature
+    private HashSet<PlacedFeature>? _featureSet;
+
     public BiomeGenerationSettings(HolderSet<ConfiguredWorldCarver> carvers, IReadOnlyList<HolderSet<PlacedFeature>> features)
     {
         Carvers = carvers;
         Features = features;
+    }
+
+    //HasFeature whether the feature belongs to this biome's generation settings, maps to vanilla BiomeGenerationSettings.hasFeature
+    //Placed features are registry elements without value equality, so identity matching is used
+    public bool HasFeature(PlacedFeature feature)
+    {
+        if (_featureSet is null)
+        {
+            var set = new HashSet<PlacedFeature>(ReferenceEqualityComparer.Instance);
+            foreach (var step in Features)
+            {
+                if (step is null) continue;
+                foreach (var holder in step)
+                    if (holder.IsBound()) set.Add(holder.Value);
+            }
+            _featureSet = set;
+        }
+        return _featureSet.Contains(feature);
     }
 
     //PlainBuilder builder over already resolved holders, maps to vanilla BiomeGenerationSettings.PlainBuilder

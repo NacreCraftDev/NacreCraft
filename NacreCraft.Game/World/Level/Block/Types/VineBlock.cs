@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Phys.Collision;
+﻿using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
@@ -99,7 +99,7 @@ public class VineBlock : BlockBehaviour
     }
 
     //CanSurvive at least one face remains attached, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => HasFaces(GetUpdatedState(level, state, pos));
 
     //UpdateShape recomputes the faces when a neighbor on any supported side changes and turns to air when none remain

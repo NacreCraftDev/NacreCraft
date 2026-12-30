@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Level.Material;
+﻿using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -56,7 +56,7 @@ public class LadderBlock : BlockBehaviour, SimpleWaterloggedBlock
     }
 
     //CanSurvive the support block at the opposite side of the facing must be sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var direction = state.GetValue(FacingProperty).ToPrimitive();
         return CanAttachTo(level, pos.Offset(direction.Opposite), direction);

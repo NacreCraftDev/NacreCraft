@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity.Monster;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -113,7 +113,7 @@ public class PitcherCropBlock : DoublePlantBlock, BonemealableBlock
     }
 
     //CanSurvive lower halves need sufficient light and support, upper halves use the double plant pairing check, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         if (state.GetValue(BlockStateProperties.DoubleBlockHalfProperty) == DoubleBlockHalf.lower
             && !CropGrowth.HasSufficientLight(level, pos))

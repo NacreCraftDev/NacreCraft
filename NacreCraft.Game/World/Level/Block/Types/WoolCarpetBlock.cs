@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Items;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -55,7 +55,7 @@ public class WoolCarpetBlock : BlockBehaviour
         => IsWool ? Shapes.Block() : Shape;
 
     //CanSurvive carpets need a non-air block below, maps to vanilla CarpetBlock.canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => IsWool || level.GetBlockState(pos.Offset(Direction.Down)) is { IsAir: false };
 
     //UpdateShape removes a carpet when its support disappears, maps to vanilla CarpetBlock.updateShape

@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Entity;
+﻿using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -75,11 +75,11 @@ public static partial class Blocks
             => BlockTags.SupportsVegetation;
 
         //MayPlaceOn whether the cell below can support this block, maps to vanilla mayPlaceOn
-        protected virtual bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+        protected virtual bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
             => belowState.Owner is BlockBehaviour behaviour && behaviour.IsInTag(SupportTag);
 
         //CanSurvive only checks the cell below, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var below = pos.Offset(Direction.Down);
             return level.GetBlockState(below) is { } belowState && MayPlaceOn(level, below, belowState);
@@ -166,7 +166,7 @@ public static partial class Blocks
         public SeagrassBlock(string name) : base(name) { }
 
         //MayPlaceOn the upward face of the cell below must be sturdy and a magma block cannot support it, maps to vanilla mayPlaceOn
-        protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+        protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
             => belowState.Owner is BlockBehaviour behaviour
                 && behaviour.IsFaceSturdy(level, belowPos, belowState, Direction.Up)
                 && !behaviour.IsInTag(BlockTags.CannotSupportSeagrass);
@@ -182,13 +182,13 @@ public static partial class Blocks
 
         public TallSeagrassBlock(string name) : base(name) { }
 
-        protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+        protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
             => belowState.Owner is BlockBehaviour behaviour
                 && behaviour.IsFaceSturdy(level, belowPos, belowState, Direction.Up)
                 && !behaviour.IsInTag(BlockTags.CannotSupportSeagrass);
 
         //CanSurvive the upper half only accepts its own lower half and the lower half checks the support face and requires full water, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             if (state.GetValue(BlockStateProperties.DoubleBlockHalfProperty) == DoubleBlockHalf.upper)
             {
@@ -216,7 +216,7 @@ public static partial class Blocks
 
         //CanSurvive passes directly on the same type below; on soil the four neighbors below must have water or frosted ice, maps to vanilla canSurvive
         //The water side uses the vanilla supports_sugar_cane_adjacently fluid tag whose content is water, so it is checked as water here
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var belowPos = pos.Offset(Direction.Down);
             if (level.GetBlockState(belowPos) is not { } belowState) return false;
@@ -247,7 +247,7 @@ public static partial class Blocks
 
         //MayPlaceOn the cell below is water or supports_lily_pad and its own cell must have no fluid, maps to vanilla mayPlaceOn
         //The vanilla fluid side uses the supports_lily_pad tag whose content is water
-        protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+        protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
         {
             var supported = belowState.FluidState.IsWater
                 || (belowState.Owner is BlockBehaviour behaviour
@@ -282,7 +282,7 @@ public static partial class Blocks
         public SporeBlossomBlock(string name) : base(name) { }
 
         //CanSurvive the downward face of the cell above must hold by its center check and its own cell must not be submerged, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var abovePos = pos.Offset(Direction.Up);
             if (level.GetBlockState(abovePos) is not { } aboveState
@@ -330,7 +330,7 @@ public static partial class Blocks
         public SmallDripleafBlock(string name) : base(name) { }
 
         //MayPlaceOn passes when the cell below is supports_small_dripleaf, otherwise when the cell above is a water source it uses the plain vegetation support face, maps to vanilla mayPlaceOn
-        protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+        protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
         {
             if (belowState.Owner is BlockBehaviour behaviour
                 && behaviour.IsInTag(BlockTags.SupportsSmallDripleaf)) return true;
@@ -339,7 +339,7 @@ public static partial class Blocks
         }
 
         //CanSurvive the upper half only accepts its own lower half and the lower half checks the support face, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             if (state.GetValue(BlockStateProperties.DoubleBlockHalfProperty) == DoubleBlockHalf.upper)
             {
@@ -363,7 +363,7 @@ public static partial class Blocks
         public HangingRootsBlock(string name) : base(name) { }
 
         //CanSurvive the downward face of the cell above must be sturdy enough, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var abovePos = pos.Offset(Direction.Up);
             return level.GetBlockState(abovePos) is { } aboveState

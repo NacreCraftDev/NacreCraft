@@ -51,7 +51,7 @@ public static partial class Blocks
             => state.GetValue(RailShapeProperty).IsSlope() ? SlopeShape : FlatShape;
 
         //CanSurvive requires support below, maps to vanilla canSupportRigidBlock
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
             => CanSupportRigid(level, pos.Offset(Direction.Down));
 
         //OnPlace recomputes the shape the moment it becomes a rail, maps to vanilla onPlace

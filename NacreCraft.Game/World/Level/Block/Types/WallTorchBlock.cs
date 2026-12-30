@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Particle;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -68,11 +68,11 @@ public class WallTorchBlock : TorchBlock
         => WallTorchShapes[state.GetValue(FacingProperty).ToPrimitive()];
 
     //CanSurvive the face of the block opposite the facing must be sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => CanSurvive(level, pos, state.GetValue(FacingProperty).ToPrimitive());
 
     //CanSurvive helper with an explicit facing
-    public static bool CanSurvive(ServerLevel level, BlockPos pos, Direction facing)
+    public static bool CanSurvive(IBlockReader level, BlockPos pos, Direction facing)
     {
         var relativePos = pos.Offset(facing.Opposite);
         return level.GetBlockState(relativePos) is { } relativeState

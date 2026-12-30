@@ -6,7 +6,7 @@ using NacreCraft.Util.Random;
 namespace NacreCraft.Game.World.Level.LevelGen.Placement;
 
 //BiomeFilter biome filter, maps to vanilla BiomeFilter
-//Vanilla looks up the biome by position and validates feature ownership; always passes until biome lookup is wired up
+//Looks up the biome at the candidate position and validates that the current placed feature belongs to it
 public sealed class BiomeFilter : PlacementFilter
 {
     public static readonly BiomeFilter Instance = new();
@@ -19,8 +19,13 @@ public sealed class BiomeFilter : PlacementFilter
     public static BiomeFilter Biome() => Instance;
 
     protected override bool ShouldPlace(PlacementContext context, RandomSource random, BlockPos origin)
-        //Placeholder: WorldGenRegion has no position-based biome and feature lookup yet, so always pass
-        => true;
+    {
+        var feature = context.TopFeature
+            ?? throw new InvalidOperationException(
+                "Tried to biome check an unregistered feature, or a feature that should not restrict the biome");
+        var biome = context.Level.GetBiome(origin);
+        return biome.Value.Generation.HasFeature(feature);
+    }
 
     public override PlacementModifierType Type => BiomeFilterType.Instance;
 }

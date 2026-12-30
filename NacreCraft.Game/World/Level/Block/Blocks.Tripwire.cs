@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -53,7 +53,7 @@ public static partial class Blocks
             => HookShapes[state.GetValue(BlockStateProperties.HorizontalFacing).ToPrimitive()];
 
         //CanSurvive the back of the facing needs a sturdy face to support it, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var direction = state.GetValue(BlockStateProperties.HorizontalFacing).ToPrimitive();
             var behind = pos.Offset(direction.Opposite);

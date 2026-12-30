@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
@@ -103,7 +103,7 @@ public class FlowerPotBlock : BlockBehaviour
         => Shape;
 
     //CanSurvive the block below must have a sturdy upward face, matching the flower pot survival rule
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         return level.GetBlockState(belowPos) is { } below

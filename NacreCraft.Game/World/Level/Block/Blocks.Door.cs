@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -193,7 +193,7 @@ public static partial class Blocks
         }
 
         //CanSurvive the lower half needs support below and the upper needs itself below, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var below = pos.Offset(Direction.Down);
             var belowState = level.GetBlockState(below);

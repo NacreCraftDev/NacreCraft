@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Entity;
@@ -86,7 +86,7 @@ public static partial class Blocks
             return state;
         }
 
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var connected = GetConnectedDirection(state);
             var supportPos = pos.Offset(connected.Opposite);
@@ -400,7 +400,7 @@ public static partial class Blocks
             return state;
         }
 
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
             => IsSupportSturdy(level, pos.Offset(Direction.Down), Direction.Up);
 
         //NotifyNeighbors notifies each of the six directions once, maps to vanilla notifyNeighbors
@@ -492,7 +492,7 @@ public static partial class Blocks
             return state;
         }
 
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var facing = state.GetValue(BlockStateProperties.HorizontalFacing).ToPrimitive();
             return IsSupportSturdy(level, pos.Offset(facing.Opposite), facing);
@@ -546,7 +546,7 @@ public static partial class Blocks
             return state;
         }
 
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var below = pos.Offset(Direction.Down);
             var support = level.GetBlockState(below);
@@ -768,7 +768,7 @@ public static partial class Blocks
             => DefaultBlockState.SetValue(BlockStateProperties.HorizontalFacing, horizontalFacing.Opposite.ToState());
 
         //CanSurvive only checks whether the cell below can support it, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var below = pos.Offset(Direction.Down);
             return CanSurviveOn(level, below, level.GetBlockState(below));

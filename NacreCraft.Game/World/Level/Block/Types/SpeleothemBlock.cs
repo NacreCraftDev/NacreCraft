@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Damage;
 using NacreCraft.Game.World.Entity;
@@ -83,7 +83,7 @@ public class SpeleothemBlock : BlockBehaviour, SimpleWaterloggedBlock, Fallable
     protected static BlockState StateAt(ServerLevel level, BlockPos pos)
         => level.GetBlockState(pos) ?? Blocks.AIR.DefaultBlockState;
 
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         => IsValidSpeleothemPlacement(level, pos, state.GetValue(TIP_DIRECTION).ToPrimitive());
 
     public override BlockState UpdateShape(ServerLevel level, BlockPos pos, BlockState state,

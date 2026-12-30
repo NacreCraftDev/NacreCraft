@@ -21,8 +21,9 @@ public class MatchingBiomesPredicate : BlockPredicate
 
     public HolderSet<Biome> Biomes => _biomes;
 
-    //NacreCraft has no position-based biome lookup yet, so everything matches as a placeholder
-    public override bool Test(WorldGenRegion level, BlockPos origin) => true;
+    //Test whether the biome at the position is in the configured holder set, maps to vanilla test
+    public override bool Test(WorldGenRegion level, BlockPos origin)
+        => _biomes.Contains(level.GetBiome(origin));
 
     public override BlockPredicateType Type => BlockPredicateType.MatchingBiomes;
 }

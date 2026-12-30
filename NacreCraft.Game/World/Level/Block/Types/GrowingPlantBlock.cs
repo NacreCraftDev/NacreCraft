@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Phys.Collision;
+﻿using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
@@ -75,7 +75,7 @@ public class GrowingPlantBlock : BlockBehaviour
 
     //CanSurvive the cell opposite the growth direction must hold the plant: a head, a body, or a sturdy face
     //maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var attachedToPos = pos.Offset(GrowthDirection.Opposite);
         if (level.GetBlockState(attachedToPos) is not { } attachedToState) return false;

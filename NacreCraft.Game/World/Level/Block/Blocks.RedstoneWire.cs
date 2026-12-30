@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Level.Redstone;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -125,7 +125,7 @@ public static partial class Blocks
             .SetValue(BlockStateProperties.WestRedstone, RedstoneSide.side);
 
         //CanSurvive the upward face of the cell below is sturdy or the block itself is a hopper, maps to vanilla canSurvive
-        public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+        public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
         {
             var below = pos.Offset(Direction.Down);
             return level.GetBlockState(below) is { } support && CanSurviveOn(level, below, support);

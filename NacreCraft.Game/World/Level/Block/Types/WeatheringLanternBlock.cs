@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -97,7 +97,7 @@ public class WeatheringLanternBlock : BlockBehaviour, SimpleWaterloggedBlock, We
     }
 
     //CanSurvive the support face above (hanging) or below (standing) must be sturdy at the center column, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var connected = GetConnectedDirection(state);
         var supportDirection = connected.Opposite;

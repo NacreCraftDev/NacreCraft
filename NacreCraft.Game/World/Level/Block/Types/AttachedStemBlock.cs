@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -106,7 +106,7 @@ public class AttachedStemBlock : Blocks.VegetationBlock
     protected override TagKey<NacreCraft.Registry.Block> SupportTag => _supportTag;
 
     //MayPlaceOn attached stems sit on the same support tag as the stem, maps to vanilla mayPlaceOn
-    protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+    protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
         => belowState.Is(_supportTag);
 
     //GetShape selects the arm shape pointing along the facing, maps to vanilla getShape

@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
@@ -57,7 +57,7 @@ public class WallSignBlock : SignBlock, PlainSignBlock
         => WallShapes[state.GetValue(FacingProperty).ToPrimitive()];
 
     //CanSurvive the block behind the facing side must be solid, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var supportPos = pos.Offset(state.GetValue(FacingProperty).ToPrimitive().Opposite);
         return level.GetBlockState(supportPos) is { } support && BlockSupport.IsSolid(level, supportPos, support);

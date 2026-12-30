@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Data.WorldGen.Features;
 using NacreCraft.Game.World.Level.LevelGen.Features.Impl.Vegetation;
 using NacreCraft.Game.World.Level.LevelGen.Features.Impl.Trees;
@@ -75,11 +75,11 @@ public class MushroomBlock : Blocks.VegetationBlock, BonemealableBlock
         => Shape;
 
     //MayPlaceOn mushrooms stand on any solid render block, maps to vanilla mayPlaceOn
-    protected override bool MayPlaceOn(ServerLevel level, BlockPos belowPos, BlockState belowState)
+    protected override bool MayPlaceOn(IBlockReader level, BlockPos belowPos, BlockState belowState)
         => belowState.Owner.SolidRender(belowState);
 
     //CanSurvive mushrooms need the override tag or dim light below thirteen and a solid block below, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         var belowState = level.GetBlockState(belowPos);

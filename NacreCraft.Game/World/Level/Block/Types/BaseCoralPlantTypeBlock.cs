@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Level.Material;
+﻿using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -101,7 +101,7 @@ public class BaseCoralPlantTypeBlock : BlockBehaviour, SimpleWaterloggedBlock
     }
 
     //CanSurvive the upward face of the block below must be sturdy, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var below = pos.Offset(Direction.Down);
         return level.GetBlockState(below) is { } belowState

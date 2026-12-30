@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Phys.Collision;
+﻿using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
 using NacreCraft.Registry;
@@ -54,7 +54,7 @@ public class LeafLitterBlock : Blocks.VegetationBlock
         NacreCraft.Registry.Enums.PushReaction.destroy;
 
     //CanSurvive leaf litter sits on any block with a sturdy upward face, maps to vanilla canSurvive
-    public override bool CanSurvive(ServerLevel level, BlockPos pos, BlockState state)
+    public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
     {
         var belowPos = pos.Offset(Direction.Down);
         return level.GetBlockState(belowPos) is { } below
