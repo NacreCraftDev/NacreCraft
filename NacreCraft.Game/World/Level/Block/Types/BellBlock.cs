@@ -256,20 +256,20 @@ public class BellBlock : BaseEntityBlock
     }
 
     //CanAttach checks whether the neighbour toward direction has a sturdy face, maps to FaceAttachedHorizontalDirectionalBlock.canAttach
-    private static bool CanAttach(ServerLevel level, BlockPos pos, Direction direction)
+    private static bool CanAttach(IBlockReader level, BlockPos pos, Direction direction)
     {
         var neighbourPos = pos.Offset(direction);
         if (level.GetBlockState(neighbourPos) is not { } neighbourState) return false;
         return IsFaceSturdy(level, neighbourPos, neighbourState, direction.Opposite);
     }
 
-    private static bool IsFaceSturdy(ServerLevel level, BlockPos pos, Direction direction)
+    private static bool IsFaceSturdy(IBlockReader level, BlockPos pos, Direction direction)
     {
         if (level.GetBlockState(pos) is not { } state) return false;
         return IsFaceSturdy(level, pos, state, direction);
     }
 
-    private static bool IsFaceSturdy(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+    private static bool IsFaceSturdy(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
         => state.Owner is BlockBehaviour behaviour && behaviour.IsFaceSturdy(level, pos, state, direction);
 
     //GetConnectedDirection direction from the bell to its support, maps to vanilla getConnectedDirection

@@ -129,5 +129,8 @@ public class BonemealableFeaturePlacerBlock : BlockBehaviour, BonemealableBlock
             StructureFeatureManager structures)
         {
         }
+
+        //Feature-only context never drives the SPAWN status
+        public override void SpawnOriginalMobs(WorldGenRegion region) { }
     }
 }

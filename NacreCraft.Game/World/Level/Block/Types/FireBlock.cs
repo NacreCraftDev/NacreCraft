@@ -578,7 +578,7 @@ public class FireBlock : BlockBehaviour
     }
 
     //IsValidFireLocation whether at least one neighbour is flammable, maps to vanilla isValidFireLocation
-    private bool IsValidFireLocation(ServerLevel level, BlockPos pos)
+    private bool IsValidFireLocation(IBlockReader level, BlockPos pos)
     {
         foreach (var direction in Direction.Values)
         {

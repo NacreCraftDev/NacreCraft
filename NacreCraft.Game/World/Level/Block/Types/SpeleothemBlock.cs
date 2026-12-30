@@ -80,7 +80,7 @@ public class SpeleothemBlock : BlockBehaviour, SimpleWaterloggedBlock, Fallable
     //Vanilla speleothem hardness 1.5
     public override float DestroySpeed => 1.5f;
 
-    protected static BlockState StateAt(ServerLevel level, BlockPos pos)
+    protected static BlockState StateAt(IBlockReader level, BlockPos pos)
         => level.GetBlockState(pos) ?? Blocks.AIR.DefaultBlockState;
 
     public override bool CanSurvive(IBlockReader level, BlockPos pos, BlockState state)
@@ -155,7 +155,7 @@ public class SpeleothemBlock : BlockBehaviour, SimpleWaterloggedBlock, Fallable
         return Thickness.middle;
     }
 
-    private bool IsValidSpeleothemPlacement(ServerLevel level, BlockPos pos, Direction tipDirection)
+    private bool IsValidSpeleothemPlacement(IBlockReader level, BlockPos pos, Direction tipDirection)
     {
         var behindPos = pos.Offset(tipDirection.Opposite);
         var behindState = StateAt(level, behindPos);

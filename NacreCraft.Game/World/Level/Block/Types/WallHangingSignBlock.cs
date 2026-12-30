@@ -82,7 +82,7 @@ public class WallHangingSignBlock : SignBlock, HangingSignBlock
         => ShapesPlank[state.GetValue(FacingProperty).ToPrimitive().AxisValue];
 
     //CanPlace whether either horizontal side has a valid attachment, maps to vanilla canPlace
-    public bool CanPlace(BlockState state, ServerLevel level, BlockPos pos)
+    public bool CanPlace(BlockState state, IBlockReader level, BlockPos pos)
     {
         var facing = state.GetValue(FacingProperty).ToPrimitive();
         var clockwise = facing.ClockWise;
@@ -92,7 +92,7 @@ public class WallHangingSignBlock : SignBlock, HangingSignBlock
     }
 
     //CanAttachTo whether a neighbor can hold the side of this sign, maps to vanilla canAttachTo
-    public bool CanAttachTo(ServerLevel level, BlockState state, BlockPos attachPos, Direction attachFace)
+    public bool CanAttachTo(IBlockReader level, BlockState state, BlockPos attachPos, Direction attachFace)
     {
         if (level.GetBlockState(attachPos) is not { } attachState) return false;
         if (attachState.Is(SignBlock.WallHangingSignsTag) || attachState.Owner is WallHangingSignBlock)

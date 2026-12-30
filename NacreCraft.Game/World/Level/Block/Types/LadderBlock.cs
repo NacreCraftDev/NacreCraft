@@ -48,7 +48,7 @@ public class LadderBlock : BlockBehaviour, SimpleWaterloggedBlock
         => LadderShapes[state.GetValue(FacingProperty).ToPrimitive()];
 
     //CanAttachTo whether the block at the position has a full sturdy face toward the direction, maps to vanilla canAttachTo
-    private static bool CanAttachTo(ServerLevel level, BlockPos pos, Direction direction)
+    private static bool CanAttachTo(IBlockReader level, BlockPos pos, Direction direction)
     {
         if (level.GetBlockState(pos) is not { } state) return false;
         return state.Owner is BlockBehaviour behaviour

@@ -1,4 +1,4 @@
-using NacreCraft.Game.Server;
+﻿using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Effect;
 using NacreCraft.Game.World.Entity;
 using NacreCraft.Game.World.Level.Material;
@@ -304,7 +304,7 @@ public class PotentSulfurBlock : BaseEntityBlock
             return level.GetFluidState(belowBlockPos).IsSourceOfType(Fluids.Water);
         }
 
-        private static BlockState StateAt(ServerLevel level, BlockPos pos)
+        private static BlockState StateAt(IBlockReader level, BlockPos pos)
             => level.GetBlockState(pos) ?? Blocks.AIR.DefaultBlockState;
 
         private static RandomSource GeyserPositionalRandom(BlockPos pos)

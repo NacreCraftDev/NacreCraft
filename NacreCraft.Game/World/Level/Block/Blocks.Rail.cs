@@ -131,7 +131,7 @@ public static partial class Blocks
 
         //CanSupportRigid whether the cell can support a rail, maps to vanilla canSupportRigidBlock
         //The empty world view suffices for the shape; rails need the RIGID tier (the outer frame supports it)
-        private static bool CanSupportRigid(ServerLevel level, BlockPos pos)
+        private static bool CanSupportRigid(IBlockReader level, BlockPos pos)
         {
             if (level.GetBlockState(pos) is not { } state) return false;
             return SupportType.Rigid.IsSupporting(state, EmptyBlockGetter.Instance, pos, Direction.Up);

@@ -99,6 +99,14 @@ public class MultifaceBlock : BlockBehaviour
         return CanAttachTo(towardsNeighbour, neighbourPos, neighbourState);
     }
 
+    //CanAttachTo read-only world overload used by survival checks and worldgen
+    public static bool CanAttachTo(IBlockReader level, BlockPos pos, Direction towardsNeighbour)
+    {
+        var neighbourPos = pos.Offset(towardsNeighbour);
+        if (level.GetBlockState(neighbourPos) is not { } neighbourState) return false;
+        return CanAttachTo(towardsNeighbour, neighbourPos, neighbourState);
+    }
+
     //CanAttachTo from an already known neighbour state
     //A support shape does not depend on what surrounds it, so an empty view of the world stands in, matching vanilla's
     //getBlockSupportShape, which a world generation region cannot answer either
@@ -195,7 +203,7 @@ public class MultifaceBlock : BlockBehaviour
         foreach (var face in Direction.Values)
         {
             if (!HasFace(state, face)) continue;
-            if (!CanAttachTo(new ServerLevelSculkAccess(level), pos, face)) return false;
+            if (!CanAttachTo(level, pos, face)) return false;
             attached = true;
         }
         return attached;

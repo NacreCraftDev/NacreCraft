@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using NacreCraft.Game.World.Level.LevelGen.Dimension;
 using NacreCraft.Primitives;
 using NacreCraft.Registry;
 using NacreCraft.Registry.State;
@@ -29,6 +28,10 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
 
     //MaxSectionY highest section Y, derived from the range start and count
     public int MaxSectionY => MinSectionY + SectionsCount - 1;
+
+    //Build height bounds exposed directly so callers do not need the interface dispatch
+    public int MinBuildHeight => MinSectionY * 16;
+    public int MaxBuildHeight => (MaxSectionY + 1) * 16;
 
     //WorldGenRegion with a ServerLevel; the real path delegates chunk queries to ServerLevel.GetChunk
     public WorldGenRegion(ServerLevel level, int minSectionY, int sectionsCount)
@@ -89,7 +92,8 @@ public sealed class WorldGenRegion : LevelHeightAccessor, IBlockReader
         {
             var dimension = HostLevel?.Dimension ?? _level?.Dimension;
             if (dimension is null) return false;
-            if (BuiltInRegistries.DIMENSION_TYPE.GetValue(dimension.Value) is DimensionType type)
+            if (BuiltInRegistries.DIMENSION_TYPE.GetValue(dimension.Value)
+                is NacreCraft.Game.World.Level.LevelGen.Dimension.DimensionType type)
                 return type.HasCeiling;
             return dimension.Value.Path is "the_nether" or "overworld_caves";
         }

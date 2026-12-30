@@ -79,4 +79,4 @@ NacreCraft.ClientHarness/
 NacreCraft.Experimental/
 .pslocal/
 .psctx.json
-iconttf.ttf
+*.ttf

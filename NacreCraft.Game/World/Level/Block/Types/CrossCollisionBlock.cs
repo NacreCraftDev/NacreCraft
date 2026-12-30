@@ -1,4 +1,4 @@
-using NacreCraft.Game.World.Level.Material;
+﻿using NacreCraft.Game.World.Level.Material;
 using NacreCraft.Game.World.Phys.Collision;
 using NacreCraft.Primitives;
 using NacreCraft.Primitives.Phys;
@@ -187,6 +187,6 @@ internal static class BlockConnectionRules
                == direction.ClockWise.GetAxis();
 
     //IsFaceSturdy whether the block at the position has a full sturdy face toward the direction
-    internal static bool IsFaceSturdy(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+    internal static bool IsFaceSturdy(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
         => state.Owner is BlockBehaviour behaviour && behaviour.IsFaceSturdy(level, pos, state, direction);
 }

@@ -425,7 +425,7 @@ public static partial class Blocks
         }
 
         //IsSupportSturdy whether the support face is sturdy enough; without a shape system a full solid block is used as an approximation
-        protected static bool IsSupportSturdy(ServerLevel level, BlockPos supportPos, Direction directionToSupport)
+        protected static bool IsSupportSturdy(IBlockReader level, BlockPos supportPos, Direction directionToSupport)
         {
             var support = level.GetBlockState(supportPos);
             return support is not null && support.Value.Owner is BlockBehaviour behaviour
@@ -775,7 +775,7 @@ public static partial class Blocks
         }
 
         //CanSurviveOn whether the upward face of the neighboring block is sturdy enough, maps to vanilla canSurviveOn
-        protected static bool CanSurviveOn(ServerLevel level, BlockPos neighbourPos, BlockState? neighbourState)
+        protected static bool CanSurviveOn(IBlockReader level, BlockPos neighbourPos, BlockState? neighbourState)
             => neighbourState?.Owner is BlockBehaviour behaviour
                 && behaviour.IsFaceSturdy(level, neighbourPos, neighbourState.Value, Direction.Up);
 

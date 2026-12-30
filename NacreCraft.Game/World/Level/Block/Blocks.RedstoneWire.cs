@@ -105,6 +105,9 @@ public static partial class Blocks
         public override bool IsFaceSturdy(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
             => false;
 
+        public override bool IsFaceSturdy(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
+            => false;
+
         //IsSignalSource is turned off while reading neighbors, maps to the vanilla shouldSignal field
         public override bool IsSignalSource => _shouldSignal;
 
@@ -133,7 +136,7 @@ public static partial class Blocks
 
         //CanSurviveOn whether it can support redstone wire, maps to vanilla canSurviveOn
         //Vanilla lets trapdoors through separately; trapdoors are still placeholders here and the full-solid approximation already covers them, so they are not listed
-        private static bool CanSurviveOn(ServerLevel level, BlockPos supportPos, BlockState supportState)
+        private static bool CanSurviveOn(IBlockReader level, BlockPos supportPos, BlockState supportState)
             => IsFaceSturdyAt(level, supportPos, supportState, Direction.Up)
                 || supportState.Owner.Id == RedstoneIds.Hopper;
 
@@ -444,7 +447,7 @@ public static partial class Blocks
         //IsFaceSturdyAt whether that cell's face toward a direction is sturdy enough, maps to vanilla BlockState.isFaceSturdy
         //Face sturdiness is not in the signal contract and only the block behavior knows it, so it is taken from BlockBehaviour
         //The name avoids the IsFaceSturdy overridden by this class
-        private static bool IsFaceSturdyAt(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+        private static bool IsFaceSturdyAt(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
             => state.Owner is BlockBehaviour behaviour && behaviour.IsFaceSturdy(level, pos, state, direction);
     }
 

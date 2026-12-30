@@ -145,7 +145,7 @@ public class GlowLichenBlock : MultifaceSpreadeableBlock, SimpleWaterloggedBlock
         return CanAttachToBoth(towardsNeighbour, neighbourPos, neighbourState);
     }
 
-    private static bool CanAttachToBoth(ServerLevel level, BlockPos pos, Direction towardsNeighbour)
+    private static bool CanAttachToBoth(IBlockReader level, BlockPos pos, Direction towardsNeighbour)
     {
         var neighbourPos = pos.Offset(towardsNeighbour);
         if (level.GetBlockState(neighbourPos) is not { } neighbourState) return false;

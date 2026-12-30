@@ -1,4 +1,4 @@
-using NacreCraft.Codec;
+﻿using NacreCraft.Codec;
 using NacreCraft.Game.Network.Protocol.Game;
 using NacreCraft.Game.Server;
 using NacreCraft.Game.World.Items;
@@ -442,7 +442,7 @@ public sealed class WoodType
 internal static class BlockSupport
 {
     //IsSolid matches the vanilla legacySolid collision-shape test, maps to BlockStateBase.calculateSolid
-    public static bool IsSolid(ServerLevel level, BlockPos pos, BlockState state)
+    public static bool IsSolid(IBlockReader level, BlockPos pos, BlockState state)
     {
         if (state.Owner is not BlockBehaviour behaviour) return false;
         var getter = level as BlockGetter ?? EmptyBlockGetter.Instance;
@@ -454,7 +454,7 @@ internal static class BlockSupport
     }
 
     //IsFaceSturdy checks one face with the given support tier using the live level when it is a BlockGetter
-    public static bool IsFaceSturdy(ServerLevel level, BlockPos pos, BlockState state, Direction direction, SupportType type)
+    public static bool IsFaceSturdy(IBlockReader level, BlockPos pos, BlockState state, Direction direction, SupportType type)
         => state.Owner is BlockBehaviour behaviour
             && type.IsSupporting(state, level as BlockGetter ?? EmptyBlockGetter.Instance, pos, direction);
 

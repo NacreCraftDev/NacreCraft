@@ -343,5 +343,8 @@ internal static class BlockFeatureSupport
 
         public override void ApplyBiomeDecoration(WorldGenRegion region, ChunkAccess chunk,
             StructureFeatureManager structures) { }
+
+        //Feature-only context never drives the SPAWN status
+        public override void SpawnOriginalMobs(WorldGenRegion region) { }
     }
 }

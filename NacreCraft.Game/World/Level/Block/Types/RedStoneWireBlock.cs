@@ -151,6 +151,9 @@ public class RedStoneWireBlock : BlockBehaviour
     public override bool IsFaceSturdy(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
         => false;
 
+    public override bool IsFaceSturdy(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
+        => false;
+
     public override bool IsSignalSource => _shouldSignal;
 
     private BlockState CrossState => _crossState ??= DefaultBlockState
@@ -165,7 +168,7 @@ public class RedStoneWireBlock : BlockBehaviour
         return level.GetBlockState(below) is { } support && CanSurviveOn(level, below, support);
     }
 
-    private static bool CanSurviveOn(ServerLevel level, BlockPos supportPos, BlockState supportState)
+    private static bool CanSurviveOn(IBlockReader level, BlockPos supportPos, BlockState supportState)
         => IsFaceSturdyAt(level, supportPos, supportState, Direction.Up)
            || supportState.Owner.Id == RedstoneIds.Hopper;
 
@@ -487,7 +490,7 @@ public class RedStoneWireBlock : BlockBehaviour
            && state.Owner is IBlockSignalBehaviour behaviour
            && behaviour.IsRedstoneConductor(level, pos, state);
 
-    private static bool IsFaceSturdyAt(ServerLevel level, BlockPos pos, BlockState state, Direction direction)
+    private static bool IsFaceSturdyAt(IBlockReader level, BlockPos pos, BlockState state, Direction direction)
         => state.Owner is BlockBehaviour behaviour && behaviour.IsFaceSturdy(level, pos, state, direction);
 
     private static EnumProperty<RedstoneSide>? PropertyByDirection(Direction direction) => direction.Id3D switch
