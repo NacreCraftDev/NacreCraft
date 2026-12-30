@@ -167,25 +167,25 @@ public sealed class ArmorStand : LivingEntity
     public static readonly Rotations DefaultRightLegPose = DEFAULT_RIGHT_LEG_POSE;
 
     public static readonly EntityDataAccessor<byte> DATA_CLIENT_FLAGS =
-        new(0, EntityDataSerializers.Byte);
+        new(15, EntityDataSerializers.Byte);
 
     public static readonly EntityDataAccessor<Rotations> DATA_HEAD_POSE =
-        new(1, EntityDataSerializers.RotationsId);
+        new(16, EntityDataSerializers.RotationsId);
 
     public static readonly EntityDataAccessor<Rotations> DATA_BODY_POSE =
-        new(2, EntityDataSerializers.RotationsId);
+        new(17, EntityDataSerializers.RotationsId);
 
     public static readonly EntityDataAccessor<Rotations> DATA_LEFT_ARM_POSE =
-        new(3, EntityDataSerializers.RotationsId);
+        new(18, EntityDataSerializers.RotationsId);
 
     public static readonly EntityDataAccessor<Rotations> DATA_RIGHT_ARM_POSE =
-        new(4, EntityDataSerializers.RotationsId);
+        new(19, EntityDataSerializers.RotationsId);
 
     public static readonly EntityDataAccessor<Rotations> DATA_LEFT_LEG_POSE =
-        new(5, EntityDataSerializers.RotationsId);
+        new(20, EntityDataSerializers.RotationsId);
 
     public static readonly EntityDataAccessor<Rotations> DATA_RIGHT_LEG_POSE =
-        new(6, EntityDataSerializers.RotationsId);
+        new(21, EntityDataSerializers.RotationsId);
 
     private static readonly EntityDimensions MARKER_DIMENSIONS = EntityDimensions.Fixed(0f, 0f);
 
@@ -855,13 +855,13 @@ public sealed class Mannequin : Avatar, DataComponentGetter
     public const byte ALL_LAYERS = 0x7F;
 
     public static readonly EntityDataAccessor<ResolvableProfile> DATA_PROFILE =
-        new(2, EntityDataSerializers.ResolvableProfileId);
+        new(17, EntityDataSerializers.ResolvableProfileId);
 
     public static readonly EntityDataAccessor<bool> DATA_IMMOVABLE =
-        new(3, EntityDataSerializers.BooleanId);
+        new(18, EntityDataSerializers.BooleanId);
 
     public static readonly EntityDataAccessor<ChatComponent?> DATA_DESCRIPTION =
-        new(4, EntityDataSerializers.OptionalComponentId);
+        new(19, EntityDataSerializers.OptionalComponentId);
 
     public static readonly ResolvableProfile DEFAULT_PROFILE = ResolvableProfile.Empty;
     public static readonly ResolvableProfile DefaultProfile = ResolvableProfile.Empty;

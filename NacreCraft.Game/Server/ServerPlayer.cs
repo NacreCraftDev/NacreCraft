@@ -638,13 +638,11 @@ public sealed class ServerPlayer : Player
     protected override void TeleportTo(double x, double y, double z)
     {
         var target = new Vec3(x, y, z);
-        var relX = x - Position.X;
-        var relY = y - Position.Y;
-        var relZ = z - Position.Z;
         SetPos(target, Yaw, Pitch);
         if (Listener is { } listener)
         {
-            listener.Teleport(target, Yaw, Pitch, relX, relY, relZ, Yaw, Pitch, 0);
+            //relatives=0 means the packet must carry the absolute coordinates and facing
+            listener.Teleport(target, Yaw, Pitch, x, y, z, Yaw, Pitch, 0);
             return;
         }
         Connection.Send(new ClientboundPlayerPositionPacket(x, y, z, Yaw, Pitch, 0, 0));

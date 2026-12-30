@@ -25,9 +25,9 @@ public sealed class Axolotl : Animal, Bucketable
     private const int MaxAirSupplyValue = 6000;
     private const int RehydrateAirSupply = 1800;
 
-    private static readonly EntityDataAccessor<int> DataVariant = new(0, EntityDataSerializers.IntId);
-    private static readonly EntityDataAccessor<bool> DataPlayingDead = new(1, EntityDataSerializers.BooleanId);
-    private static readonly EntityDataAccessor<bool> DataFromBucket = new(2, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<int> DataVariant = new(18, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<bool> DataPlayingDead = new(19, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataFromBucket = new(20, EntityDataSerializers.BooleanId);
     private static readonly EntityDimensions BabyDimensions =
         EntityDimensions.Scalable(0.375f, 0.21f).WithEyeHeight(0.09375f);
 

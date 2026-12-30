@@ -23,10 +23,10 @@ public abstract class Avatar : LivingEntity
 
     //Synced entity data accessors for the main-hand arm and the visible model-part mask
     public static readonly EntityDataAccessor<HumanoidArm> DATA_PLAYER_MAIN_HAND =
-        new(0, EntityDataSerializers.HumanoidArmId);
+        new(15, EntityDataSerializers.HumanoidArmId);
 
     public static readonly EntityDataAccessor<byte> DATA_PLAYER_MODE_CUSTOMISATION =
-        new(1, EntityDataSerializers.Byte);
+        new(16, EntityDataSerializers.Byte);
 
     public static readonly EntityDataAccessor<HumanoidArm> DataPlayerMainHand = DATA_PLAYER_MAIN_HAND;
     public static readonly EntityDataAccessor<byte> DataPlayerModeCustomisation = DATA_PLAYER_MODE_CUSTOMISATION;

@@ -16,7 +16,7 @@ namespace NacreCraft.Game.World.Entity.Raid;
 //Banner pickup goals and the raid pathfinder goals are simplified to the shared raid hooks and celebration state
 public abstract class Raider : PatrollingMonster
 {
-    protected static readonly EntityDataAccessor<bool> DataCelebrating = new(0, EntityDataSerializers.BooleanId);
+    protected static readonly EntityDataAccessor<bool> DataCelebrating = new(16, EntityDataSerializers.BooleanId);
 
     protected Raid? Raid;
     private int _wave;

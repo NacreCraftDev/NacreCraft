@@ -16,10 +16,10 @@ namespace NacreCraft.Game.World.Entity.Animal.Chicken;
 public class Chicken : Animal
 {
     private static readonly EntityDataAccessor<Holder<RegistryChickenVariant>> DataVariantId =
-        new(0, EntityDataSerializers.ChickenVariantId);
+        new(18, EntityDataSerializers.ChickenVariantId);
 
     private static readonly EntityDataAccessor<Holder<RegistryChickenSoundVariant>> DataSoundVariantId =
-        new(1, EntityDataSerializers.ChickenSoundVariantId);
+        new(19, EntityDataSerializers.ChickenSoundVariantId);
 
     private static readonly EntityDimensions BabyDimensions =
         EntityDimensions.Scalable(0.3f, 0.4f).WithEyeHeight(0.28125f);

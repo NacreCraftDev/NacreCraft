@@ -15,7 +15,7 @@ public class Phantom : Mob, Enemy
 {
     public const float FLAP_DEGREES_PER_TICK = 7.448451f;
     public const int TICKS_PER_FLAP = 25;
-    private static readonly EntityDataAccessor<int> DataSize = new(0, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<int> DataSize = new(16, EntityDataSerializers.IntId);
 
     private BlockPos? _anchorPoint;
     private int _attackCooldown;

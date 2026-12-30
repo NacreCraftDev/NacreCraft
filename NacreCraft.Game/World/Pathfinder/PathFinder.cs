@@ -78,6 +78,8 @@ public class PathFinder
                 for (var i = 0; i < neighborCount; i++)
                 {
                     var neighbor = _neighbors[i];
+                    if (neighbor is null)
+                        continue;
                     var distance = Distance(current, neighbor);
                     neighbor.WalkedDistance = current.WalkedDistance + distance;
                     var tentativeGScore = current.G + distance + neighbor.CostMalus;

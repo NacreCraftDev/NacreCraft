@@ -12,7 +12,7 @@ namespace NacreCraft.Game.World.Entity.Monster;
 //Ghast a floating hostile mob that charges and shoots large fireballs, maps to vanilla net.minecraft.world.entity.monster.Ghast
 public class Ghast : Mob, Enemy
 {
-    private static readonly EntityDataAccessor<bool> DataCharging = new(0, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataCharging = new(16, EntityDataSerializers.BooleanId);
     private const int DefaultExplosionPower = 1;
     private int _explosionPower = DefaultExplosionPower;
     private int _chargeTime = -1;

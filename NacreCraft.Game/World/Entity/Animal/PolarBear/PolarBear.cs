@@ -11,7 +11,7 @@ namespace NacreCraft.Game.World.Entity.Animal.PolarBear;
 //Sound playback, the standing animation sync and the fox target goal are degraded; they are listed in the batch notes
 public class PolarBear : Animal, NeutralMob
 {
-    private static readonly EntityDataAccessor<bool> DataStandingId = new(0, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataStandingId = new(18, EntityDataSerializers.BooleanId);
     private static readonly EntityDimensions BabyDimensions =
         EntityDimensions.Scalable(0.7f, 0.7f).WithEyeHeight(0.34375f);
 

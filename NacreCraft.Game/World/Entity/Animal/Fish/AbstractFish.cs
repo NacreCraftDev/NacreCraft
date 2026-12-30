@@ -16,8 +16,9 @@ namespace NacreCraft.Game.World.Entity.Animal.Fish;
 //Provides the from-bucket flag, fish move control, water physics, flopping on land and the bucket interaction hooks
 public abstract class AbstractFish : PathfinderMob, Bucketable
 {
+    //Vanilla AbstractFish metadata id 16 (global metadata allocation after Entity/LivingEntity/Mob)
     private static readonly EntityDataAccessor<bool> DataFromBucket =
-        new(0, EntityDataSerializers.BooleanId);
+        new(16, EntityDataSerializers.BooleanId);
 
     protected AbstractFish(EntityType<object> type) : base(type)
     {

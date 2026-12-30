@@ -129,8 +129,8 @@ public sealed class MinecartSpawner(EntityType<object> type, Func<Item> dropItem
 //MinecartCommandBlock a command block minecart, maps to vanilla net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock
 public sealed class MinecartCommandBlock : AbstractMinecart
 {
-    private static readonly EntityDataAccessor<string> DataCommandName = new(0, EntityDataSerializers.StringId);
-    private static readonly EntityDataAccessor<Component> DataLastOutput = new(1, EntityDataSerializers.ComponentId);
+    private static readonly EntityDataAccessor<string> DataCommandName = new(13, EntityDataSerializers.StringId);
+    private static readonly EntityDataAccessor<Component> DataLastOutput = new(14, EntityDataSerializers.ComponentId);
 
     //Executor injected by the server to run a command at the cart's position, mirroring CommandBlockEntity.Executor
     public static Func<ServerLevel, Vec3, string, (int Success, string Output)>? Executor { get; set; }

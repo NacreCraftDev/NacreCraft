@@ -85,34 +85,27 @@ public sealed class BinaryHeap
         while (true)
         {
             var leftIndex = 1 + (index << 1);
-            var rightIndex = leftIndex + 1;
             if (leftIndex >= _size) break;
             var leftNode = _heap[leftIndex]!;
-            var leftCost = leftNode.F;
-            Node? rightNode;
-            float rightCost;
-            if (rightIndex >= _size)
+            var bestNode = leftNode;
+            var bestCost = leftNode.F;
+            var bestIndex = leftIndex;
+            var rightIndex = leftIndex + 1;
+            if (rightIndex < _size)
             {
-                rightNode = null;
-                rightCost = float.PositiveInfinity;
+                var rightNode = _heap[rightIndex]!;
+                if (rightNode.F < bestCost)
+                {
+                    bestNode = rightNode;
+                    bestCost = rightNode.F;
+                    bestIndex = rightIndex;
+                }
             }
-            else
-            {
-                rightNode = _heap[rightIndex];
-                rightCost = rightNode!.F;
-            }
-            if (leftCost < rightCost)
-            {
-                if (leftCost >= cost) break;
-                _heap[index] = leftNode;
-                leftNode.HeapIndex = index;
-                index = leftIndex;
-                continue;
-            }
-            if (rightCost >= cost) break;
-            _heap[index] = rightNode;
-            rightNode!.HeapIndex = index;
-            index = rightIndex;
+            //The negated comparison also stops on NaN costs instead of selecting a missing child
+            if (!(bestCost < cost)) break;
+            _heap[index] = bestNode;
+            bestNode.HeapIndex = index;
+            index = bestIndex;
         }
         _heap[index] = node;
         node.HeapIndex = index;

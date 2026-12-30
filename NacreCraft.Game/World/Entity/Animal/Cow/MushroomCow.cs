@@ -31,7 +31,7 @@ public class MushroomCow : AbstractCow, Shearable
 
     private const int MutateChance = 1024;
 
-    private static readonly EntityDataAccessor<int> DataType = new(0, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<int> DataType = new(18, EntityDataSerializers.IntId);
 
     private static readonly EntityDimensions MushroomBabyDimensions =
         EntityDimensions.Scalable(0.45f, 0.7f).WithEyeHeight(0.69f);

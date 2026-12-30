@@ -27,13 +27,13 @@ public class ZombieVillager : Zombie, VillagerDataHolder
     private const int SpecialBlockRadius = 4;
 
     private static readonly EntityDataAccessor<bool> DataConvertingId =
-        new(3, EntityDataSerializers.BooleanId);
+        new(19, EntityDataSerializers.BooleanId);
 
     private static readonly EntityDataAccessor<VillagerData> DataVillagerData =
-        new(4, EntityDataSerializers.VillagerDataId);
+        new(20, EntityDataSerializers.VillagerDataId);
 
     private static readonly EntityDataAccessor<bool> DataVillagerDataFinalized =
-        new(5, EntityDataSerializers.BooleanId);
+        new(21, EntityDataSerializers.BooleanId);
 
     private int _villagerConversionTime = -1;
     private Guid? _conversionStarter;

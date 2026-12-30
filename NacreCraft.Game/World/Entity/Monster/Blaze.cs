@@ -12,7 +12,7 @@ namespace NacreCraft.Game.World.Entity.Monster;
 //Blaze a floating fire monster that charges and shoots small fireballs, maps to vanilla net.minecraft.world.entity.monster.Blaze
 public class Blaze : Monster
 {
-    private static readonly EntityDataAccessor<byte> DataFlags = new(0, EntityDataSerializers.Byte);
+    private static readonly EntityDataAccessor<byte> DataFlags = new(16, EntityDataSerializers.Byte);
 
     private int _attackStep;
     private int _attackTime;

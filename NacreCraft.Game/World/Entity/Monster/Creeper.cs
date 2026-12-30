@@ -17,9 +17,10 @@ namespace NacreCraft.Game.World.Entity.Monster;
 //Lingering effect clouds, sounds and lightning powering are wired; the cat/ocelot avoidance is not
 public class Creeper : Monster
 {
-    private static readonly EntityDataAccessor<int> DataSwellDir = new(0, EntityDataSerializers.IntId);
-    private static readonly EntityDataAccessor<bool> DataPowered = new(1, EntityDataSerializers.BooleanId);
-    private static readonly EntityDataAccessor<bool> DataIgnited = new(2, EntityDataSerializers.BooleanId);
+    //Vanilla 26.2 Creeper metadata ids follow the global Entity/LivingEntity/Mob allocation: swell dir is INT at 16
+    private static readonly EntityDataAccessor<int> DataSwellDir = new(16, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<bool> DataPowered = new(17, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataIgnited = new(18, EntityDataSerializers.BooleanId);
 
     private int _oldSwell;
     private int _swell;

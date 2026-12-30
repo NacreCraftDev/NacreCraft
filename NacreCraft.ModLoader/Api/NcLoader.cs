@@ -22,7 +22,7 @@ public static class NcLoader
     public static bool IsModLoaded(string id) => ModHost.Manager?.IsLoaded(id) ?? false;
 
     //GetAllMods: every mod in the set, in load order, failed and skipped ones included
-    //The fake dotnet.runtime entry of the mods page is host UI sugar and never appears here
+    //The fake nclr entry of the mods page is host UI sugar and never appears here
     public static IReadOnlyList<IModContainer> GetAllMods() => ModHost.Containers;
 
     //GetModContainer: one mod by id, null when not tracked

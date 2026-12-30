@@ -12,10 +12,10 @@ namespace NacreCraft.Game.World.Entity.Animal.Cow;
 public class Cow : AbstractCow
 {
     private static readonly EntityDataAccessor<Holder<RegistryCowVariant>> DataVariantId =
-        new(0, EntityDataSerializers.CowVariantId);
+        new(18, EntityDataSerializers.CowVariantId);
 
     private static readonly EntityDataAccessor<Holder<RegistryCowSoundVariant>> DataSoundVariantId =
-        new(1, EntityDataSerializers.CowSoundVariantId);
+        new(19, EntityDataSerializers.CowSoundVariantId);
 
     //Baby dimensions: 0.45 x 0.7 with the vanilla eye height, maps to vanilla Cow.BABY_DIMENSIONS
     private static readonly EntityDimensions CowBabyDimensions =

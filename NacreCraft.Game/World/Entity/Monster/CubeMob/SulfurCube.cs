@@ -27,8 +27,8 @@ public sealed class SulfurCube : AbstractCubeMob, Bucketable, Shearable
     public const float VehiclePushSpeedScale = 0.16f;
     public const float VerticalPushMultiplier = 0.3f;
 
-    private static readonly EntityDataAccessor<bool> DataFromBucket = new(1, EntityDataSerializers.BooleanId);
-    private static readonly EntityDataAccessor<int> DataMaxFuse = new(2, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<bool> DataFromBucket = new(20, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<int> DataMaxFuse = new(19, EntityDataSerializers.IntId);
 
     private int _pickupTimer;
     private int _pushSoundCooldown;

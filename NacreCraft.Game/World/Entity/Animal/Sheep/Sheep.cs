@@ -17,7 +17,7 @@ public class Sheep : Animal, Shearable
     private const byte ShearedFlag = 16;
     private const int EatAnimationTicks = 40;
 
-    private static readonly EntityDataAccessor<byte> DataWoolId = new(0, EntityDataSerializers.Byte);
+    private static readonly EntityDataAccessor<byte> DataWoolId = new(18, EntityDataSerializers.Byte);
     private static readonly EntityDimensions BabyDimensions = EntityDimensions.Scalable(0.45f, 0.65f).WithEyeHeight(0.65625f);
 
     private int _eatAnimationTick;

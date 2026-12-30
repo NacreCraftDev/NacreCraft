@@ -17,13 +17,13 @@ public class Pig : Animal, ItemSteerable, Leashable
 {
     //Metadata indices are NC-local; the vanilla metadata prefix is not ported
     private static readonly EntityDataAccessor<int> DataBoostTime =
-        new(0, EntityDataSerializers.IntId);
+        new(18, EntityDataSerializers.IntId);
 
     private static readonly EntityDataAccessor<Holder<RegistryPigVariant>> DataVariantId =
-        new(1, EntityDataSerializers.PigVariantId);
+        new(19, EntityDataSerializers.PigVariantId);
 
     private static readonly EntityDataAccessor<Holder<RegistryPigSoundVariant>> DataSoundVariantId =
-        new(2, EntityDataSerializers.PigSoundVariantId);
+        new(20, EntityDataSerializers.PigSoundVariantId);
 
     //Baby dimensions: 0.45 square with the vanilla eye height, maps to vanilla BABY_DIMENSIONS
     private static readonly EntityDimensions BabyDimensions =

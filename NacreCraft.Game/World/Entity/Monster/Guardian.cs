@@ -12,8 +12,8 @@ namespace NacreCraft.Game.World.Entity.Monster;
 //Guardian an aquatic monster that charges a laser beam at its target, maps to vanilla net.minecraft.world.entity.monster.Guardian
 public class Guardian : Monster
 {
-    private static readonly EntityDataAccessor<bool> DataMoving = new(0, EntityDataSerializers.BooleanId);
-    private static readonly EntityDataAccessor<int> DataAttackTarget = new(1, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<bool> DataMoving = new(16, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<int> DataAttackTarget = new(17, EntityDataSerializers.IntId);
     private int _attackTime;
 
     public Guardian(EntityType<object> type) : base(type)

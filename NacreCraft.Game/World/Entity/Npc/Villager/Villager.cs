@@ -30,10 +30,10 @@ public class Villager : AbstractVillager, VillagerDataHolder
     private const int MaxGossipTopics = 10;
 
     private static readonly EntityDataAccessor<VillagerData> DataVillagerData =
-        new(0, EntityDataSerializers.VillagerDataId);
+        new(19, EntityDataSerializers.VillagerDataId);
 
     private static readonly EntityDataAccessor<bool> DataVillagerDataFinalized =
-        new(1, EntityDataSerializers.BooleanId);
+        new(20, EntityDataSerializers.BooleanId);
 
     private readonly GossipContainer _gossips = new();
     private int _villagerXp;

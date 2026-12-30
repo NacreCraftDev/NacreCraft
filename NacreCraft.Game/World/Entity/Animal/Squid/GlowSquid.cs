@@ -11,7 +11,7 @@ namespace NacreCraft.Game.World.Entity.Animal.Squid;
 //Glow particles are not wired yet; the dark-tick state is kept
 public class GlowSquid : Squid
 {
-    private static readonly EntityDataAccessor<int> DataDarkTicksRemaining = new(0, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<int> DataDarkTicksRemaining = new(18, EntityDataSerializers.IntId);
 
     public GlowSquid(EntityType<object> type) : base(type)
     {

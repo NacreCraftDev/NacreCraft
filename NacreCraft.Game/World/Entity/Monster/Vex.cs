@@ -13,7 +13,9 @@ namespace NacreCraft.Game.World.Entity.Monster;
 //Copy/move ownership and the sword equipment drop are not wired yet
 public class Vex : Monster, OwnableEntity, TraceableEntity
 {
-    private static readonly EntityDataAccessor<bool> DataCharging = new(0, EntityDataSerializers.BooleanId);
+    //Vanilla Vex packs its flags into BYTE metadata id 16; bit 0 is the charging state
+    private const byte FlagCharging = 1;
+    private static readonly EntityDataAccessor<byte> DataFlags = new(16, EntityDataSerializers.Byte);
 
     private LivingEntity? _owner;
     private BlockPos? _boundOrigin;
@@ -21,12 +23,16 @@ public class Vex : Monster, OwnableEntity, TraceableEntity
 
     public Vex(EntityType<object> type) : base(type)
     {
-        SyncedData.Define(DataCharging, false);
+        SyncedData.Define(DataFlags, (byte)0);
     }
 
-    public bool IsCharging() => SyncedData.Get(DataCharging);
+    public bool IsCharging() => (SyncedData.Get(DataFlags) & FlagCharging) != 0;
 
-    public void SetIsCharging(bool charging) => SyncedData.Set(DataCharging, charging);
+    public void SetIsCharging(bool charging)
+    {
+        var flags = SyncedData.Get(DataFlags);
+        SyncedData.Set(DataFlags, charging ? (byte)(flags | FlagCharging) : (byte)(flags & ~FlagCharging));
+    }
 
     public LivingEntity? GetOwner() => _owner;
 

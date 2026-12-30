@@ -11,7 +11,7 @@ namespace NacreCraft.Game.World.Entity.Monster.Spider;
 //Wall climbing navigation, light-level target checks and the armadillo/golem goals are degraded; they are listed in the batch notes
 public class Spider : Monster
 {
-    private static readonly EntityDataAccessor<byte> DataFlagsId = new(0, EntityDataSerializers.Byte);
+    private static readonly EntityDataAccessor<byte> DataFlagsId = new(16, EntityDataSerializers.Byte);
 
     public Spider(EntityType<object> type) : base(type)
     {

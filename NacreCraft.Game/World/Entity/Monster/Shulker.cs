@@ -31,11 +31,11 @@ public class Shulker : Monster
     public const float MaxLidOpen = 1.0f;
 
     public static readonly EntityDataAccessor<Direction> DATA_ATTACH_FACE_ID =
-        new(8, EntityDataSerializers.DirectionId);
+        new(16, EntityDataSerializers.DirectionId);
     public static readonly EntityDataAccessor<byte> DATA_PEEK_ID =
-        new(9, EntityDataSerializers.Byte);
+        new(17, EntityDataSerializers.Byte);
     public static readonly EntityDataAccessor<byte> DATA_COLOR_ID =
-        new(10, EntityDataSerializers.Byte);
+        new(18, EntityDataSerializers.Byte);
 
     private static readonly Identifier CoveredArmorModifierId = Identifier.WithDefaultNamespace("covered");
     private static readonly AttributeModifier CoveredArmorModifier =

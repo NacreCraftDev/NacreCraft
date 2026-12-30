@@ -17,7 +17,7 @@ public abstract class AbstractCubeMob : AgeableMob
     public const int MinSize = 1;
     public const int MaxSize = 127;
 
-    protected static readonly EntityDataAccessor<int> IdSize = new(0, EntityDataSerializers.IntId);
+    protected static readonly EntityDataAccessor<int> IdSize = new(18, EntityDataSerializers.IntId);
 
     public float TargetSquish;
     public float Squish;

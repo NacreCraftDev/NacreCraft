@@ -16,9 +16,9 @@ namespace NacreCraft.Game.World.Entity.Monster.Zombie;
 //Reinforcements, door breaking, villager infection, baby jockeys and underwater conversion are wired; infection death-loot ordering follows the NC KilledEntity post-death hook
 public class Zombie : Monster
 {
-    private static readonly EntityDataAccessor<bool> DataBabyId = new(0, EntityDataSerializers.BooleanId);
-    private static readonly EntityDataAccessor<int> DataSpecialTypeId = new(1, EntityDataSerializers.IntId);
-    private static readonly EntityDataAccessor<bool> DataDrownedConversionId = new(2, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataBabyId = new(16, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<int> DataSpecialTypeId = new(17, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<bool> DataDrownedConversionId = new(18, EntityDataSerializers.BooleanId);
     private static readonly EntityDimensions BabyDimensions = EntityDimensions.Scalable(0.49f, 0.98f).WithEyeHeight(0.775f);
 
     private bool _canBreakDoors;

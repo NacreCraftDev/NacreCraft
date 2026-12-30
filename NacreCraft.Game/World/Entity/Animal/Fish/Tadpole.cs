@@ -19,7 +19,7 @@ public sealed class Tadpole : AbstractFish
     public static int TicksToBeFrog = 24000;
 
     private static readonly EntityDataAccessor<bool> DataAgeLocked =
-        new(1, EntityDataSerializers.BooleanId);
+        new(17, EntityDataSerializers.BooleanId);
 
     private int _age;
 

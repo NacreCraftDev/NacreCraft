@@ -147,35 +147,35 @@ public abstract class Display : NacreCraft.Registry.Entity
     }
 
     public static readonly EntityDataAccessor<int> DATA_TRANSFORMATION_INTERPOLATION_START_DELTA_TICKS_ID =
-        new(0, EntityDataSerializers.IntId);
-    public static readonly EntityDataAccessor<int> DATA_TRANSFORMATION_INTERPOLATION_DURATION_ID =
-        new(1, EntityDataSerializers.IntId);
-    public static readonly EntityDataAccessor<int> DATA_POS_ROT_INTERPOLATION_DURATION_ID =
-        new(2, EntityDataSerializers.IntId);
-    public static readonly EntityDataAccessor<Vector3> DATA_TRANSLATION_ID =
-        new(3, EntityDataSerializers.Vector3Id);
-    public static readonly EntityDataAccessor<Vector3> DATA_SCALE_ID =
-        new(4, EntityDataSerializers.Vector3Id);
-    public static readonly EntityDataAccessor<Quaternion> DATA_LEFT_ROTATION_ID =
-        new(5, EntityDataSerializers.QuaternionId);
-    public static readonly EntityDataAccessor<Quaternion> DATA_RIGHT_ROTATION_ID =
-        new(6, EntityDataSerializers.QuaternionId);
-    public static readonly EntityDataAccessor<byte> DATA_BILLBOARD_RENDER_CONSTRAINTS_ID =
-        new(7, EntityDataSerializers.Byte);
-    public static readonly EntityDataAccessor<int> DATA_BRIGHTNESS_OVERRIDE_ID =
         new(8, EntityDataSerializers.IntId);
+    public static readonly EntityDataAccessor<int> DATA_TRANSFORMATION_INTERPOLATION_DURATION_ID =
+        new(9, EntityDataSerializers.IntId);
+    public static readonly EntityDataAccessor<int> DATA_POS_ROT_INTERPOLATION_DURATION_ID =
+        new(10, EntityDataSerializers.IntId);
+    public static readonly EntityDataAccessor<Vector3> DATA_TRANSLATION_ID =
+        new(11, EntityDataSerializers.Vector3Id);
+    public static readonly EntityDataAccessor<Vector3> DATA_SCALE_ID =
+        new(12, EntityDataSerializers.Vector3Id);
+    public static readonly EntityDataAccessor<Quaternion> DATA_LEFT_ROTATION_ID =
+        new(13, EntityDataSerializers.QuaternionId);
+    public static readonly EntityDataAccessor<Quaternion> DATA_RIGHT_ROTATION_ID =
+        new(14, EntityDataSerializers.QuaternionId);
+    public static readonly EntityDataAccessor<byte> DATA_BILLBOARD_RENDER_CONSTRAINTS_ID =
+        new(15, EntityDataSerializers.Byte);
+    public static readonly EntityDataAccessor<int> DATA_BRIGHTNESS_OVERRIDE_ID =
+        new(16, EntityDataSerializers.IntId);
     public static readonly EntityDataAccessor<float> DATA_VIEW_RANGE_ID =
-        new(9, EntityDataSerializers.FloatId);
+        new(17, EntityDataSerializers.FloatId);
     public static readonly EntityDataAccessor<float> DATA_SHADOW_RADIUS_ID =
-        new(10, EntityDataSerializers.FloatId);
+        new(18, EntityDataSerializers.FloatId);
     public static readonly EntityDataAccessor<float> DATA_SHADOW_STRENGTH_ID =
-        new(11, EntityDataSerializers.FloatId);
+        new(19, EntityDataSerializers.FloatId);
     public static readonly EntityDataAccessor<float> DATA_WIDTH_ID =
-        new(12, EntityDataSerializers.FloatId);
+        new(20, EntityDataSerializers.FloatId);
     public static readonly EntityDataAccessor<float> DATA_HEIGHT_ID =
-        new(13, EntityDataSerializers.FloatId);
+        new(21, EntityDataSerializers.FloatId);
     public static readonly EntityDataAccessor<int> DATA_GLOW_COLOR_OVERRIDE_ID =
-        new(14, EntityDataSerializers.IntId);
+        new(22, EntityDataSerializers.IntId);
 
     private readonly EntityType<object> _type;
     private readonly InterpolationHandler _interpolation;
@@ -418,9 +418,9 @@ public abstract class Display : NacreCraft.Registry.Entity
         public const string TAG_ITEM = "item";
         public const string TAG_ITEM_DISPLAY = "item_display";
         public static readonly EntityDataAccessor<ItemStack> DATA_ITEM_STACK_ID =
-            new(15, EntityDataSerializers.ItemStackId);
+            new(23, EntityDataSerializers.ItemStackId);
         public static readonly EntityDataAccessor<byte> DATA_ITEM_DISPLAY_ID =
-            new(16, EntityDataSerializers.Byte);
+            new(24, EntityDataSerializers.Byte);
 
         private readonly SlotAccess _slot;
         private ItemRenderState? _itemRenderState;
@@ -481,7 +481,7 @@ public abstract class Display : NacreCraft.Registry.Entity
     {
         public const string TAG_BLOCK_STATE = "block_state";
         public static readonly EntityDataAccessor<int> DATA_BLOCK_STATE_ID =
-            new(15, EntityDataSerializers.BlockStateId);
+            new(23, EntityDataSerializers.BlockStateId);
 
         private BlockRenderState? _blockRenderState;
 
@@ -564,15 +564,15 @@ public abstract class Display : NacreCraft.Registry.Entity
         }
 
         public static readonly EntityDataAccessor<ChatComponent> DATA_TEXT_ID =
-            new(15, EntityDataSerializers.ComponentId);
+            new(23, EntityDataSerializers.ComponentId);
         public static readonly EntityDataAccessor<int> DATA_LINE_WIDTH_ID =
-            new(16, EntityDataSerializers.IntId);
+            new(24, EntityDataSerializers.IntId);
         public static readonly EntityDataAccessor<int> DATA_BACKGROUND_COLOR_ID =
-            new(17, EntityDataSerializers.IntId);
+            new(25, EntityDataSerializers.IntId);
         public static readonly EntityDataAccessor<byte> DATA_TEXT_OPACITY_ID =
-            new(18, EntityDataSerializers.Byte);
+            new(26, EntityDataSerializers.Byte);
         public static readonly EntityDataAccessor<byte> DATA_STYLE_FLAGS_ID =
-            new(19, EntityDataSerializers.Byte);
+            new(27, EntityDataSerializers.Byte);
 
         private TextRenderState? _textRenderState;
 

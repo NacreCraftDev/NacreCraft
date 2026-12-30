@@ -16,7 +16,7 @@ namespace NacreCraft.Game.World.Entity.Monster.Illager;
 //Crossbow charge state, inventory pickup and multishot/firework ammo are simplified to arrow shots
 public class Pillager : AbstractIllager, CrossbowAttackMob
 {
-    private static readonly EntityDataAccessor<bool> DataChargingCrossbow = new(1, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataChargingCrossbow = new(17, EntityDataSerializers.BooleanId);
 
     private int _crossbowCooldown;
 

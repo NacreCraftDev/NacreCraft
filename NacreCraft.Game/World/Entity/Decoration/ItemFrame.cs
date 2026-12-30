@@ -31,10 +31,10 @@ public class ItemFrame : HangingEntity, SlotProvider
     private const bool DefaultFixed = false;
 
     public static readonly EntityDataAccessor<ItemStack> DATA_ITEM =
-        new(0, EntityDataSerializers.ItemStackId);
+        new(9, EntityDataSerializers.ItemStackId);
 
     public static readonly EntityDataAccessor<int> DATA_ROTATION =
-        new(1, EntityDataSerializers.IntId);
+        new(10, EntityDataSerializers.IntId);
 
     private readonly EntityType<object> _type;
     private readonly RandomSource _random = RandomSource.Create();

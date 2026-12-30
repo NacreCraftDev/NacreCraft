@@ -21,7 +21,7 @@ public class Bat : AmbientCreature
     private const byte DefaultFlags = 0;
 
     private static readonly EntityDataAccessor<byte> DataFlags =
-        new(0, EntityDataSerializers.Byte);
+        new(16, EntityDataSerializers.Byte);
 
     private static readonly TargetingConditions BatRestingTargeting =
         TargetingConditions.ForNonCombat().Range(4.0);

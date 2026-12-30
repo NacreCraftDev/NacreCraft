@@ -35,7 +35,8 @@ public sealed class Cod : AbstractSchoolingFish
 //Salmon a schooling fish with small/medium/large size variants preserved in its bucket, maps to vanilla net.minecraft.world.entity.animal.fish.Salmon
 public sealed class Salmon : AbstractSchoolingFish
 {
-    private static readonly EntityDataAccessor<int> DataType = new(1, EntityDataSerializers.IntId);
+    //Salmon DATA_TYPE follows AbstractFish's FROM_BUCKET at id 16
+    private static readonly EntityDataAccessor<int> DataType = new(17, EntityDataSerializers.IntId);
 
     public Salmon(EntityType<object> type) : base(type)
     {
@@ -132,7 +133,8 @@ public sealed class Pufferfish : AbstractFish
     public const int StateMid = 1;
     public const int StateFull = 2;
 
-    private static readonly EntityDataAccessor<int> DataPuffState = new(1, EntityDataSerializers.IntId);
+    //Pufferfish metadata id 17, after AbstractFish's FROM_BUCKET at 16
+    private static readonly EntityDataAccessor<int> DataPuffState = new(17, EntityDataSerializers.IntId);
     private int _inflateCounter;
     private int _deflateTimer;
 
@@ -286,7 +288,8 @@ public sealed class Pufferfish : AbstractFish
 //TropicalFish a schooling fish with packed pattern and dye colors preserved in its bucket, maps to vanilla net.minecraft.world.entity.animal.fish.TropicalFish
 public sealed class TropicalFish : AbstractSchoolingFish
 {
-    private static readonly EntityDataAccessor<int> DataVariant = new(1, EntityDataSerializers.IntId);
+    //TropicalFish metadata id 17, after AbstractFish's FROM_BUCKET at 16
+    private static readonly EntityDataAccessor<int> DataVariant = new(17, EntityDataSerializers.IntId);
 
     public static readonly Variant DefaultVariant = new(TropicalFishPattern.Kob, DyeColor.White, DyeColor.White);
 

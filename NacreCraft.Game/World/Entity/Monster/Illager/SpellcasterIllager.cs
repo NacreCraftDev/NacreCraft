@@ -12,7 +12,8 @@ namespace NacreCraft.Game.World.Entity.Monster.Illager;
 //Casting particles and the vanilla spell goal pair are simplified to a synced spell id and tick count
 public abstract class SpellcasterIllager : AbstractIllager
 {
-    private static readonly EntityDataAccessor<int> DataSpellCastingId = new(1, EntityDataSerializers.IntId);
+    //Vanilla 26.2 stores the spell id as BYTE metadata id 17
+    private static readonly EntityDataAccessor<byte> DataSpellCastingId = new(17, EntityDataSerializers.Byte);
 
     protected int SpellCastingTickCount;
     private IllagerSpell _currentSpell = IllagerSpell.None;
@@ -29,7 +30,7 @@ public abstract class SpellcasterIllager : AbstractIllager
 
     protected SpellcasterIllager(EntityType<object> type) : base(type)
     {
-        SyncedData.Define(DataSpellCastingId, 0);
+        SyncedData.Define(DataSpellCastingId, (byte)0);
     }
 
     protected abstract SoundEvent GetCastingSoundEvent();
@@ -46,7 +47,7 @@ public abstract class SpellcasterIllager : AbstractIllager
     public void SetIsCastingSpell(IllagerSpell spell)
     {
         _currentSpell = spell;
-        SyncedData.Set(DataSpellCastingId, (int)spell);
+        SyncedData.Set(DataSpellCastingId, (byte)(int)spell);
     }
 
     protected IllagerSpell GetCurrentSpell() => _currentSpell;

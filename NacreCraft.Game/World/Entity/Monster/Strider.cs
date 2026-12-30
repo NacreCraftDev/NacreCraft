@@ -19,8 +19,8 @@ namespace NacreCraft.Game.World.Entity.Monster;
 //Freezing damage, warped fungus steering input and riding movement are not wired yet
 public class Strider : AnimalBase, ItemSteerable
 {
-    private static readonly EntityDataAccessor<int> DataBoostTime = new(0, EntityDataSerializers.IntId);
-    private static readonly EntityDataAccessor<bool> DataSuffocating = new(1, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<int> DataBoostTime = new(18, EntityDataSerializers.IntId);
+    private static readonly EntityDataAccessor<bool> DataSuffocating = new(19, EntityDataSerializers.BooleanId);
     private static readonly Identifier SuffocatingModifierId = Identifier.WithDefaultNamespace("suffocating");
 
     private readonly ItemBasedSteering _steering;

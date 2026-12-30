@@ -6,20 +6,26 @@ namespace NacreCraft.ModLoader;
 public static class ModHost
 {
     //RuntimeModId: the id of the easter-egg entry; it is not in the mods directory so this id identifies it
-    private const string RuntimeModId = "dotnet.runtime";
+    private const string RuntimeModId = "nclr";
+    //RuntimeVersion: the NCLR release version shown on the mod page
+    private const string RuntimeVersion = "10.0.13-nc.3";
     //RuntimeIconResource: the embedded resource name of the easter-egg icon
     private const string RuntimeIconResource = "logo_net.png";
 
-    //RuntimeMod: the .NET runtime showing up through the mod page
+    //RuntimeMod: the NacreCraft.Runtime CLR showing up through the mod page
     //It is not a mod and takes no part in loading, so its status is marked as loaded and injection rules are left empty
     private static readonly ModInfo RuntimeMod = new()
     {
         Name = RuntimeModId,
-        DisplayName = ".NET Runtime",
-        Version = System.Environment.Version.ToString(3),
-        Description = ".NET is a cross-platform runtime for cloud, mobile, desktop, and IoT apps.",
+        DisplayName = "NacreCraft.Runtime",
+        Version = RuntimeVersion,
+        Description = "A custom CLR 10 for NacreCraft.",
         License = "MIT",
-        Contact = new ModContact { Homepage = "https://github.com/dotnet/runtime" },
+        Contact = new ModContact
+        {
+            Homepage = "https://github.com/NacreCraftDev/NacreCraft.Runtime",
+            Sources = "https://github.com/NacreCraftDev/NacreCraft.Runtime",
+        },
         Environment = ModEnvironment.Both,
         Status = ModStatus.Running,
         //The initialization step is meaningless for the runtime, a negative value keeps the whole row from showing in the UI

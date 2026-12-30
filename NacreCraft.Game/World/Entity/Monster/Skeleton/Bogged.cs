@@ -12,7 +12,7 @@ namespace NacreCraft.Game.World.Entity.Monster.Skeleton;
 //Bogged a mossy skeleton with poison arrows, a longer attack interval and shearable mushrooms, maps to vanilla net.minecraft.world.entity.monster.skeleton.Bogged
 public class Bogged : AbstractSkeleton, Shearable
 {
-    private static readonly EntityDataAccessor<bool> DataShearedId = new(0, EntityDataSerializers.BooleanId);
+    private static readonly EntityDataAccessor<bool> DataShearedId = new(16, EntityDataSerializers.BooleanId);
 
     public Bogged(EntityType<object> type) : base(type)
     {
