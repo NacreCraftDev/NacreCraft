@@ -237,7 +237,7 @@ public sealed class SurfaceSystem
         var borderHits = Interlocked.Exchange(ref BiomeManager.BorderHits, 0);
         var fallbackSamples = Interlocked.Exchange(ref BiomeManager.FallbackSamples, 0);
         const int builds = 50;
-        NacreCraft.Logging.Log.Info($"[surface] per-chunk biome={(long)(biome * toMs / builds)}ms updateXZ={(long)(update * toMs / builds)}ms "
+        NacreCraft.Logging.Log.DebugInfo($"[surface] per-chunk biome={(long)(biome * toMs / builds)}ms updateXZ={(long)(update * toMs / builds)}ms "
             + $"state={(long)(state * toMs / builds)}ms rule={(long)(rule * toMs / builds)}ms blocks={blocks / builds} "
             + $"getBiome={(long)(getBiome * toMs / builds)}ms/{biomeCalls / builds} "
             + $"corner={(long)(corner * toMs / builds)}ms lookup={(long)(lookup * toMs / builds)}ms "

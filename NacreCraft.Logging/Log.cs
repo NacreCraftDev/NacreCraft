@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -1105,6 +1106,7 @@ public static class Log
 
     //Debug fast path: one volatile read and a branch, inlined at the call site
     //Slow path is NoInlining so the call site stays small and the JIT keeps inlining the fast path into hot loops
+    //The call stays in every build and is gated at runtime by DebugEnabled (--debug switches the sinks to Debug)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Debug(string message,
         [CallerFilePath] string filePath = "",
@@ -1129,6 +1131,15 @@ public static class Log
         if (!handler.Enabled) return;
         DebugSlow(handler.ToString(), filePath, lineNumber, memberName);
     }
+
+    //DebugInfo writes an Info line only in debug-log builds; the call and its formatted arguments disappear otherwise
+    //Used by the startup and profiling timing markers so Release and ReleaseNoMods do not carry their format strings
+    [Conditional("NC_DEBUG_LOGS")]
+    public static void DebugInfo(string message,
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0,
+        [CallerMemberName] string memberName = "")
+        => InfoSlow(message, filePath, lineNumber, memberName);
 
     //DebugLogHandler is kept as an alias so existing call sites and the public API do not break
     //It now derives from the shared handler and only checks DebugEnabled

@@ -70,7 +70,7 @@ public static class GameBootstrap
             void Mark(string stage)
             {
                 var now = bootWatch.ElapsedMilliseconds;
-                Log.Info($"[bootstrap] {stage} {now - lastMark}ms");
+                Log.DebugInfo($"[bootstrap] {stage} {now - lastMark}ms");
                 lastMark = now;
             }
 

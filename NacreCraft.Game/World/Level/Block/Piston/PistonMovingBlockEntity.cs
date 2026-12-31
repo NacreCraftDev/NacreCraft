@@ -233,7 +233,7 @@ public sealed class PistonMovingBlockEntity : BlockEntity
                 entity.Velocity = new Vec3(dx, dy, dz);
                 //Slime bounce is the exact case a TNT entity gets a sudden velocity change, log it for the motion desync trace
                 if (entity is PrimedTnt tnt)
-                    Log.Info($"[tnt-piston] id={tnt.EntityId} pos={Format(tnt.Pos)} oldVel={Format(velocity)} "
+                    Log.DebugInfo($"[tnt-piston] id={tnt.EntityId} pos={Format(tnt.Pos)} oldVel={Format(velocity)} "
                              + $"newVel={Format(tnt.Velocity)} dir={movement}");
             }
             var delta = 0.0;
@@ -280,7 +280,7 @@ public sealed class PistonMovingBlockEntity : BlockEntity
         double delta, Direction movement)
     {
         if (entity is PrimedTnt tnt)
-            Log.Info($"[tnt-piston-move] id={tnt.EntityId} pos={Format(tnt.Pos)} vel={Format(tnt.Velocity)} "
+            Log.DebugInfo($"[tnt-piston-move] id={tnt.EntityId} pos={Format(tnt.Pos)} vel={Format(tnt.Velocity)} "
                      + $"delta={delta.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} dir={movement}");
         Noclip.Value = pistonDirection;
         entity.Move(new Vec3(delta * movement.StepX, delta * movement.StepY, delta * movement.StepZ));

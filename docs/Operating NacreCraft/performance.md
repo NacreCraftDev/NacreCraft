@@ -7,11 +7,11 @@ NacreCraft ships its own measurement paths instead of relying on a JVM profiler.
 | Tool | Switch | Output |
 | --- | --- | --- |
 | `/perf start` / `/perf stop` | permission level 4 | Interval CPU time, managed allocation, Gen0/Gen1/Gen2 counts, and the tick-stage table. |
-| `[boot]` marks | always | Cumulative server startup time at each stage boundary. |
-| `[init]` marks | always | Time spent in each `DedicatedServer.InitServer` stage. |
-| `[bootstrap]` lines | always | Per-registry game bootstrap cost. |
+| `[boot]` marks | `Debug` / `DebugPublish` | Cumulative server startup time at each stage boundary. Compiled out of `Release` and `ReleaseNoMods`. |
+| `[init]` marks | `Debug` / `DebugPublish` | Time spent in each `DedicatedServer.InitServer` stage. Compiled out of `Release` and `ReleaseNoMods`. |
+| `[bootstrap]` lines | `Debug` / `DebugPublish` | Per-registry game bootstrap cost. Compiled out of `Release` and `ReleaseNoMods`. |
 | `[gen]` line | every 600 ticks | Chunk generation counters: generating, waiting, gate free slots, completed delta, loaded chunks, pending light, holders. |
-| `[gen-stage]` line | every 50 generated chunks | Per chunk-status average/max milliseconds. |
+| `[gen-stage]` line | every 50 generated chunks | Per chunk-status average/max milliseconds. `Debug` / `DebugPublish` only. |
 | `--trace` | startup flag | EventPipe capture with CPU samples, GC, JIT, loader, exceptions, contention and threading. |
 | `/debug trace` | `nc-debug-commands=true` | Starts/stops the same EventPipe recorder at runtime. |
 | GC/JIT monitors | on by default | Per-GC and per-method debug lines, plus the GUI memory graph dots. |

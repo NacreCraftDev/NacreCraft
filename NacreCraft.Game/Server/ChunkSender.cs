@@ -314,7 +314,7 @@ public sealed class ChunkSender
         if (_blockedSince == 0) _blockedSince = now;
         if (now - _lastBlockLog < 2000) return;
         _lastBlockLog = now;
-        Log.Info($"[chunk-send] headBlocked=[{pos.X},{pos.Z}] reason={reason} for={now - _blockedSince}ms pending={_pending.Count}");
+        Log.DebugInfo($"[chunk-send] headBlocked=[{pos.X},{pos.Z}] reason={reason} for={now - _blockedSince}ms pending={_pending.Count}");
     }
 
     //AreNeighboursGenerated checks the eight surrounding chunks, maps to vanilla PlayerChunkSender.areNeighboursGenerated

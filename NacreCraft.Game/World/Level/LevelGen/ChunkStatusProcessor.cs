@@ -118,13 +118,13 @@ public sealed class ChunkStatusProcessor
             var max = Interlocked.Exchange(ref timing.MaxTicks, 0);
             parts.Add($"{pair.Key}={ticks * toMs / count:F1}/{max * toMs:F0}");
         }
-        NacreCraft.Logging.Log.Info("[gen-stage] avg/max ms: " + string.Join(" ", parts));
+        NacreCraft.Logging.Log.DebugInfo("[gen-stage] avg/max ms: " + string.Join(" ", parts));
         //Temporary: the biome fill split, reported with the stage line
         var biomeSample = Interlocked.Exchange(ref _biomeSampleTicks, 0);
         var biomeWrite = Interlocked.Exchange(ref _biomeWriteTicks, 0);
         var biomeSamples = Interlocked.Exchange(ref _biomeSamples, 0);
         if (biomeSamples > 0)
-            NacreCraft.Logging.Log.Info($"[biomes] sample={(long)(biomeSample * toMs)}ms write={(long)(biomeWrite * toMs)}ms samples={biomeSamples}");
+            NacreCraft.Logging.Log.DebugInfo($"[biomes] sample={(long)(biomeSample * toMs)}ms write={(long)(biomeWrite * toMs)}ms samples={biomeSamples}");
     }
 
     //GetOrCreateRegion returns the shared neighbour region of a chunk, building the 3x3 around it on first use

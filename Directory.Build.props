@@ -25,6 +25,24 @@
   </PropertyGroup>
 
   <PropertyGroup>
+    <!--DebugPublish is the optimized publish configuration with debug-only diagnostics compiled in-->
+    <!--Debug and DebugPublish define NC_DEBUG_LOGS; Release and ReleaseNoMods leave it undefined so the conditional-->
+    <!--timing markers (Log.DebugInfo, such as [boot], [init], [bootstrap]) are stripped from their assemblies.-->
+    <!--Log.Debug stays in every build and is filtered at runtime by the debug launch flag. Test builds keep NC_DEBUG_LOGS on by default-->
+    <Configurations>Debug;Release;DebugPublish;ReleaseNoMods</Configurations>
+    <NcDebugLogs Condition="'$(NcDebugLogs)' == '' And ('$(Configuration)' == 'Debug' Or '$(Configuration)' == 'DebugPublish' Or '$(MSBuildProjectName)' == 'NacreCraft.Test')">true</NcDebugLogs>
+    <NcDebugLogs Condition="'$(NcDebugLogs)' == ''">false</NcDebugLogs>
+    <DefineConstants Condition="'$(NcDebugLogs)' == 'true'">$(DefineConstants);NC_DEBUG_LOGS</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'DebugPublish'">
+    <Optimize>true</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>portable</DebugType>
+    <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <Authors>NacreCraft Contributors</Authors>
     <Product>NacreCraft</Product>
     <Copyright>Copyright (c) NacreCraft Contributors</Copyright>

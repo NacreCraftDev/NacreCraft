@@ -6,9 +6,11 @@ This page covers the build switches, publish layout, native artifact and local c
 
 | Configuration / property | Effect |
 | --- | --- |
-| `Debug` | Normal debug build. |
-| `Release` | Optimized. On Windows, the runtime overlay also sets `RuntimeIdentifier=win-x64` and `SelfContained=true` for the start projects. |
-| `ReleaseNoMods` | Optimized, `EnableModLoader=false`; the loader assemblies are not referenced and `NC_NO_MODLOADER` removes the bootstrap call. |
+| `Debug` | Normal debug build. Defines `NC_DEBUG_LOGS` and carries the conditional timing markers. `Log.Debug` is available in every configuration and is enabled at runtime by `--debug`. |
+| `DebugPublish` | Optimized publish configuration. Defines `NC_DEBUG_LOGS` and `DEBUG`, so timing markers are compiled in; on Windows the runtime overlay applies like `Release`. |
+| `Release` | Optimized; conditional timing markers are compiled out (`NC_DEBUG_LOGS` undefined). `Log.Debug` stays in the build and `--debug` enables it at runtime. On Windows, the runtime overlay also sets `RuntimeIdentifier=win-x64` and `SelfContained=true` for the start projects. |
+| `ReleaseNoMods` | Optimized, `EnableModLoader=false`; the loader assemblies are not referenced and `NC_NO_MODLOADER` removes the bootstrap call. Conditional timing markers stay compiled out; `Log.Debug` remains available under `--debug`. |
+| `-p:NcDebugLogs=true/false` | Forces the debug-log conditional on or off independently of the configuration. Test builds default to on. |
 | `-p:EnableModLoader=false` | Same loader removal without changing the configuration. |
 | `-p:EnableTelemetry=true` | Compiles `NC_TELEMETRY` into the client. Off by default. |
 | `-p:NcRuntimeOverlay=false` | Publishes without replacing the CLR. |
@@ -23,7 +25,10 @@ The solution file is `NacreCraft.slnx`. `NacreCraft.Boot` and `NacreCraft.Loggin
 dotnet build NacreCraft.slnx -c Debug
 dotnet build NacreCraft.ServerStart/NacreCraft.ServerStart.csproj -c Release
 dotnet build NacreCraft.ClientStart/NacreCraft.ClientStart.csproj -c Release
+dotnet build NacreCraft.ServerStart/NacreCraft.ServerStart.csproj -c DebugPublish
 ```
+
+`NC_DEBUG_LOGS` controls the conditional timing markers (`Log.DebugInfo`, such as `[boot]`, `[init]`, `[bootstrap]` and `[gen-stage]`). `Debug`, `DebugPublish` and the test project define it; `Release` and `ReleaseNoMods` do not, so those call sites and their format strings are removed by conditional compilation. `Log.Debug` is not conditionally compiled: it stays in every build and is filtered at runtime, so launching any build with `--debug` still prints debug-level logs. The `[boot]`/`[init]`/`[bootstrap]` markers are therefore absent from Release logs.
 
 The start projects have a `BeforeBuild` target that kills a running `NacreCraft.ServerStart.exe` or `NacreCraft.ClientStart.exe` first. This is intentional: a running server keeps its assembly files open, and copying over them would fail. Do not rely on a build while a server is running in another terminal.
 
@@ -60,6 +65,7 @@ A stale `kernel/NacreCraft.Hook.dll` can remain after the keep list changes, bec
 ```powershell
 dotnet publish NacreCraft.ServerStart/NacreCraft.ServerStart.csproj -c Release -r win-x64 --self-contained true -o publish-server
 dotnet publish NacreCraft.ClientStart/NacreCraft.ClientStart.csproj -c Release -r win-x64 --self-contained true -o publish-client
+dotnet publish NacreCraft.ServerStart/NacreCraft.ServerStart.csproj -c DebugPublish -r win-x64 --self-contained true -o publish-server-debug
 ```
 
 On Windows, `NacreCraft.RuntimeOverlay.targets` downloads the pinned NCLR (NacreCraft.Runtime) zip (default `v10.0.13-nc.3`), extracts it under `obj/nc-runtime/`, and copies the CLR files over the publish directory. It refuses `PublishSingleFile` because the bundle would contain the stock CLR.
@@ -111,8 +117,8 @@ Useful development flags:
 
 ## Debugging the kernel
 
-- The `[boot]` and `[init]` marks split startup time by stage.
-- `[gen-stage]` prints per-chunk-status average/max times every fifty chunks.
+- The `[boot]`, `[init]` and `[bootstrap]` marks split startup time by stage; they are compiled in only for `Debug`, `DebugPublish` and test builds.
+- `[gen-stage]` prints per-chunk-status average/max times every fifty chunks in the same debug-log builds.
 - `NACRECRAFT_PACKET_LOG=1` logs every packet on both paths.
 - `NACRECRAFT_JIT_LOG` / `NACRECRAFT_JIT_WHITELIST` control the JIT monitor; `NACRECRAFT_GC_LOG` controls GC lines.
 - `--trace` captures CPU samples and runtime events for a profiler; no elevation is needed.

@@ -113,7 +113,7 @@ NacreCraft.ClientStart.Program.Main
 The start projects import three target files:
 
 - `NacreCraft.KernelDeploy.targets` performs the kernel split and the deps.json strip described above. NoModloader builds also keep the composite `.r2r` image beside the entry executable.
-- `NacreCraft.RuntimeOverlay.targets` turns a Release publish on Windows into a self-contained `win-x64` publish and replaces the stock CLR with the NCLR (NacreCraft.Runtime) build. The overlay is on by default, downloads the pinned runtime package (`v10.0.13-nc.3` by default), and refuses `PublishSingleFile` because the CLR would be inside the bundle. `-p:NcRuntimeOverlay=false` publishes without it.
+- `NacreCraft.RuntimeOverlay.targets` turns a `Release` or `DebugPublish` publish on Windows into a self-contained `win-x64` publish and replaces the stock CLR with the NCLR (NacreCraft.Runtime) build. The overlay is on by default, downloads the pinned runtime package (`v10.0.13-nc.3` by default), and refuses `PublishSingleFile` because the CLR would be inside the bundle. `-p:NcRuntimeOverlay=false` publishes without it.
 - `NacreCraft.ReadyToRun.targets` enables ReadyToRun for NoModloader builds: composite mode when the stock runtime is used, per-assembly ReadyToRun when the custom runtime overlay is active, and it aligns Crossgen2 with the pinned runtime and custom `System.Private.CoreLib`.
 
 The native layer is built by the Rust crate in `NacreCraft.Native` and copied to `runtimes/<rid>/native/nacrecraft_native.dll` (or the platform equivalent). The runtime loads it as a profiler through `CORECLR_*` variables after the one-time restart described in [Lifecycle](./lifecycle.md).

@@ -59,7 +59,7 @@ public sealed class ReloadableServerResources
         var lootWatch = Stopwatch.StartNew();
         NacreCraft.Game.World.Loot.LootTables.Active = NacreCraft.Game.World.Loot.LootTables.Load(rm);
         NacreCraft.Game.World.Loot.LootItemModifiers.Active = NacreCraft.Game.World.Loot.LootItemModifiers.Load(rm);
-        Log.Info($"[res] listeners={listenerMs}ms loot={lootWatch.ElapsedMilliseconds}ms");
+        Log.DebugInfo($"[res] listeners={listenerMs}ms loot={lootWatch.ElapsedMilliseconds}ms");
         //Log.Debug($"ReloadableServerResources.LoadResources exit");
         return rsr;
     }

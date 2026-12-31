@@ -22,9 +22,9 @@ What the startup lines mean:
 | `Mod init finished: N loaded, M skipped` | `preLaunch` and `main` ran. Skips include environment and dependency filtering. |
 | `Mod injection outcomes: X of Y rules landed` | How many hook rules were actually applied. Non-landed rules are printed one per line with a reason. |
 | `The native crash report handler is in place` | The native profiler is attached and accepted the report directory. |
-| `[boot] stage <ms>` | Cumulative time at a server startup boundary. |
-| `[init] stage <ms>` | Time spent in the dedicated server initialization stage. |
-| `[bootstrap] registry <ms>` | Per-registry game bootstrap cost. |
+| `[boot] stage <ms>` | Cumulative time at a server startup boundary. Only compiled in `Debug`, `DebugPublish` and test builds. |
+| `[init] stage <ms>` | Time spent in the dedicated server initialization stage. Only compiled in `Debug`, `DebugPublish` and test builds. |
+| `[bootstrap] registry <ms>` | Per-registry game bootstrap cost. Only compiled in `Debug`, `DebugPublish` and test builds. |
 | `Registry data loaded: N elements, M errors` | Result of the data-driven registry pass. Each failed element is a warning line. |
 | `Done (X.XXXs)! NacreCraft server ready` | The server finished initial chunk loading and is about to tick. |
 

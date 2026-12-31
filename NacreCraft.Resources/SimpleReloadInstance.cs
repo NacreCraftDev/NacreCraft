@@ -54,7 +54,7 @@ public sealed class SimpleReloadInstance : ReloadInstance
         try
         {
             listener.Reload(_rm, ctx);
-            Log.Info($"[reload] {ctx.Name} {watch.ElapsedMilliseconds}ms");
+            Log.DebugInfo($"[reload] {ctx.Name} {watch.ElapsedMilliseconds}ms");
         }
         catch (Exception ex)
         {

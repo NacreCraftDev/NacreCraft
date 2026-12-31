@@ -42,7 +42,7 @@ internal sealed class ClimateRTree<T>
         stats[1]++;
         if (stats[1] % 20000 == 0)
         {
-            NacreCraft.Logging.Log.Info($"[rtree] queries={stats[1]} visits/query={(long)((double)stats[0] / stats[1])}");
+            NacreCraft.Logging.Log.DebugInfo($"[rtree] queries={stats[1]} visits/query={(long)((double)stats[0] / stats[1])}");
             stats[0] = 0;
             stats[1] = 0;
         }

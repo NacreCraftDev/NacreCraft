@@ -99,7 +99,7 @@ public sealed class PrimedTnt : NacreCraft.Registry.Entity, TraceableEntity
         var blockPos = new BlockPos((int)Math.Floor(Pos.X), (int)Math.Floor(Pos.Y), (int)Math.Floor(Pos.Z));
         var block = (Level as NacreCraft.Storage.ServerLevel)?.GetBlockState(blockPos);
         var blockName = block is { } state && !state.Owner.IsAir ? state.Owner.Id.Path : "air";
-        Log.Info($"[tnt-trace] id={EntityId} tick={TickCount} pos={Format(Pos)} prev={Format(PreviousPos)} "
+        Log.DebugInfo($"[tnt-trace] id={EntityId} tick={TickCount} pos={Format(Pos)} prev={Format(PreviousPos)} "
                  + $"vel={Format(Velocity)} onGround={OnGround} hcol={HorizontalCollision} "
                  + $"vcol={VerticalCollision} block={blockName} fuse={Fuse}");
     }

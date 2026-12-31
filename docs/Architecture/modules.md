@@ -56,7 +56,7 @@ The split is by project, not by conditional compilation. There is no `#if CLIENT
 | Artifact | Owns |
 | --- | --- |
 | `NacreCraft.Native` | The Rust `cdylib` loaded as a CoreCLR profiler: hardware-fault crash reports, the managed mod snapshot, ReJIT request handling, IL and type helpers, logging, signals and the native error window. It is outside the solution and is copied into `runtimes/<rid>/native` by `NacreCraft.Native.targets`. |
-| `NacreCraft.Runtime` | NCLR, the customized CoreCLR fork. It is a separate repository and is applied to Windows x64 Release publishes by `NacreCraft.RuntimeOverlay.targets`. See [NCLR overview](../NCLR/runtime.md). |
+| `NacreCraft.Runtime` | NCLR, the customized CoreCLR fork. It is a separate repository and is applied to Windows x64 `Release` and `DebugPublish` publishes by `NacreCraft.RuntimeOverlay.targets`. See [NCLR overview](../NCLR/runtime.md). |
 | `NacreCraft.ModApi` | The mod-facing API package. It is a mod itself (`ncmod.json` plus facades) and is not part of the kernel build. |
 | PIT / NCWA | The mod toolchain and account client, documented under [Tooling](../PIT/pit.md). |
 | `NacreCraft.Deploy.*`, `NacreCraft.KernelDeploy.targets`, `NacreCraft.Native.targets`, `NacreCraft.RuntimeOverlay.targets`, `NacreCraft.ReadyToRun.targets`, `NacreCraft.StripKernelDeps.ps1` | Publish packaging: kernel assembly layout, native asset copy, custom runtime overlay, ReadyToRun preparation and deps.json cleanup. |

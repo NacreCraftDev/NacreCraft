@@ -730,7 +730,7 @@ public sealed class DedicatedServer : MinecraftServer, ServerHandshakeContext, S
         void InitMark(string stage)
         {
             var now = initWatch.ElapsedMilliseconds;
-            Log.Info($"[init] {stage} {now - lastMark}ms");
+            Log.DebugInfo($"[init] {stage} {now - lastMark}ms");
             lastMark = now;
         }
 

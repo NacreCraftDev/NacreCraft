@@ -56,7 +56,7 @@ public static class ServerMain
         //Boot timing starts here so the Done log covers kernel init, resource extraction, registry loading and world load
         var bootWatch = System.Diagnostics.Stopwatch.StartNew();
         //BootMark prints the cumulative boot time at a stage boundary; consecutive marks show where the seconds go
-        void BootMark(string stage) => Log.Info($"[boot] {stage} {bootWatch.ElapsedMilliseconds}ms");
+        void BootMark(string stage) => Log.DebugInfo($"[boot] {stage} {bootWatch.ElapsedMilliseconds}ms");
 
         //GUI is enabled by default, both --nogui and bare nogui disable it, matching vanilla Main's handling of both spellings
         //nogui is declared as a kernel flag for LaunchOptions to swallow, so it does not leak into GameOptions as an unknown argument

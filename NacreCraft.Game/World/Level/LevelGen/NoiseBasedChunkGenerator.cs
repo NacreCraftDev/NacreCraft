@@ -212,7 +212,7 @@ public class NoiseBasedChunkGenerator : ChunkGenerator
         var c2dHits = Interlocked.Exchange(ref NoiseChunk.Cache2DHits, 0);
         var c2dMisses = Interlocked.Exchange(ref NoiseChunk.Cache2DMisses, 0);
         var cellFills = Interlocked.Exchange(ref NoiseChunk.CellFills, 0);
-        NacreCraft.Logging.Log.Info($"[noise] per-chunk create={(long)(prof[0] * toMs / builds)}ms "
+        NacreCraft.Logging.Log.DebugInfo($"[noise] per-chunk create={(long)(prof[0] * toMs / builds)}ms "
             + $"fill={(long)(prof[1] * toMs / builds)}ms set={(long)(prof[3] * toMs / builds)}ms builds={builds} "
             + $"flat={flatHits}/{flatMisses} c2d={c2dHits}/{c2dMisses} cell={cellFills}");
         Array.Clear(prof);
@@ -335,7 +335,7 @@ public class NoiseBasedChunkGenerator : ChunkGenerator
     {
         var toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         var builds = prof[3];
-        NacreCraft.Logging.Log.Info($"[carvers] per-chunk biome={(long)(prof[0] * toMs / builds)}ms "
+        NacreCraft.Logging.Log.DebugInfo($"[carvers] per-chunk biome={(long)(prof[0] * toMs / builds)}ms "
             + $"carve={(long)(prof[1] * toMs / builds)}ms starts={prof[2] / builds} builds={builds}");
         Array.Clear(prof);
     }

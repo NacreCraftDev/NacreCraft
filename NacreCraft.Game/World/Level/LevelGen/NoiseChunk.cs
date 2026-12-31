@@ -114,7 +114,7 @@ public sealed class NoiseChunk : FunctionContext, ContextProvider
             var splineMs = spline is null ? 0 : (long)(spline[0] * toMs);
             var splineNodes = spline is null ? 0 : spline[1];
             if (spline is not null) Array.Clear(spline);
-            NacreCraft.Logging.Log.Info($"[create] mapAll={(long)(mapAllTicks * toMs)}ms "
+            NacreCraft.Logging.Log.DebugInfo($"[create] mapAll={(long)(mapAllTicks * toMs)}ms "
                 + $"aquifer={(long)(aquiferTicks * toMs)}ms full={(long)(fullTicks * toMs)}ms "
                 + $"calls={wrapVisitor.Applies} spline={splineMs}ms/{splineNodes}");
         }

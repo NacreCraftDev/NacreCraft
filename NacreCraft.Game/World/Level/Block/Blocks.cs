@@ -388,7 +388,7 @@ public static partial class Blocks
         FireBlock.BootStrap();
 
         static double ToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
-        Log.Info($"[blocks] table={tableMs}ms apply={(long)ToMs(applyTicks)}ms states={(long)ToMs(stateTicks)}ms "
+        Log.DebugInfo($"[blocks] table={tableMs}ms apply={(long)ToMs(applyTicks)}ms states={(long)ToMs(stateTicks)}ms "
                  + $"register={(long)ToMs(registryTicks)}ms factory={(long)ToMs(factoryTicks)}ms count={all.Count}");
     }
 }

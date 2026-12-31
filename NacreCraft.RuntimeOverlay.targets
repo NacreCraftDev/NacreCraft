@@ -15,7 +15,7 @@
 
     Properties:
       NcRuntimeOverlay        false turns the overlay off (default true).
-      NcRuntimeReleaseTag     release tag to download (default v10.0.13-nc.2).
+      NcRuntimeReleaseTag     release tag to download (default v10.0.13-nc.3).
       NcRuntimeZipUrl         full asset URL; overrides the tag-based URL.
       NcRuntimeZip            local zip path; the download is skipped when the file exists.
       NcRuntimeForceDownload  true downloads the asset again even when the cached zip exists.
@@ -33,9 +33,9 @@
     <NcRuntimeZip Condition="'$(NcRuntimeZip)' == ''">$(NcRuntimeCacheDir)$(NcRuntimeAssetName)</NcRuntimeZip>
   </PropertyGroup>
 
-  <!--Release builds are the installer payloads. On Windows they target the only platform the custom
+  <!--Release and DebugPublish builds are publish payloads. On Windows they target the only platform the custom
       runtime supports, and the runtime pack matches the 10.0.13 sources of the custom CoreLib.-->
-  <PropertyGroup Condition="'$(NcRuntimeOverlay)' != 'false' and ('$(Configuration)' == 'Release' or '$(Configuration)' == 'ReleaseNoMods') and $([MSBuild]::IsOSPlatform('Windows'))">
+  <PropertyGroup Condition="'$(NcRuntimeOverlay)' != 'false' and ('$(Configuration)' == 'Release' or '$(Configuration)' == 'DebugPublish' or '$(Configuration)' == 'ReleaseNoMods') and $([MSBuild]::IsOSPlatform('Windows'))">
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <SelfContained Condition="'$(RuntimeIdentifier)' == 'win-x64'">true</SelfContained>
     <RuntimeFrameworkVersion Condition="'$(RuntimeFrameworkVersion)' == '' and '$(RuntimeIdentifier)' == 'win-x64'">10.0.13</RuntimeFrameworkVersion>

@@ -242,7 +242,7 @@ public sealed class StructureFeatureManager
         var generated = structure.Generate(context);
         var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - start;
         if (elapsed * 1000.0 / System.Diagnostics.Stopwatch.Frequency > 100.0)
-            NacreCraft.Logging.Log.Info($"[structure] {structure.Id} assembly={(long)(elapsed * 1000.0 / System.Diagnostics.Stopwatch.Frequency)}ms "
+            NacreCraft.Logging.Log.DebugInfo($"[structure] {structure.Id} assembly={(long)(elapsed * 1000.0 / System.Diagnostics.Stopwatch.Frequency)}ms "
                 + $"pieces={generated.Pieces.Count} templates={StructureTemplateManager.LoadCount - loadsBefore} at {chunk.Pos}");
         if (!generated.IsValid) return false;
         AddStructureStart(chunk.Pos, generated);
